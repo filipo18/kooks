@@ -10,10 +10,9 @@ const row = (name: string, value: string) => console.log(name.padEnd(44), value)
   row('Steady ride at 8 m/s tow', `${speed.toFixed(2)} m/s, rope ${tension.toFixed(0)} N, nose up ${(pitch * DEG).toFixed(1)} deg`);
 }
 
-for (const [name, options, trim] of [
-  ['Full carve', {}, 0],
-  ['Full carve, weight back (S)', {}, -1],
-  ['Full carve, assists off', { assists: NO_ASSISTS }, 0],
+for (const [name, options] of [
+  ['Full carve', {}],
+  ['Full carve, assists off', { assists: NO_ASSISTS }],
 ] as const) {
   const w = world(options);
   let rate = 0;
@@ -21,9 +20,9 @@ for (const [name, options, trim] of [
   let lean = 0;
   let heading = 0;
   // Half a second to lean in, then watch how sharply the rider's path bends.
-  ride(w, 0.5, () => ({ edge: 1, trim }));
+  ride(w, 0.5, () => ({ edge: 1 }));
   const smooth: number[] = [];
-  ride(w, 1, () => ({ edge: 1, trim }), () => {
+  ride(w, 1, () => ({ edge: 1 }), () => {
     const now = Math.atan2(w.boardVel[2], w.boardVel[0]);
     smooth.push(now);
     if (smooth.length > 24) {
@@ -37,13 +36,13 @@ for (const [name, options, trim] of [
   row(name, `radius ${radius.toFixed(1)} m, ${(rate * DEG).toFixed(0)} deg/s, lean ${(lean * DEG).toFixed(0)} deg, ${w.mode}`);
 }
 
-{
-  let widest = 0;
+for (const [name, from] of [['Slide (S and an edge, on the water)', 0], ['Slide (the same, out of a pop)', 0.35]] as const) {
+  const slides: number[] = [];
   const w = world();
-  ride(w, 3, (t) => (t < 0.35 ? { crouch: true } : t < 1.4 ? { edge: 1, trim: -1 } : {}), () => {
-    if (w.mode === 'riding') widest = Math.max(widest, Math.abs(w.telemetry.tailSlide) * DEG);
+  ride(w, 4, (t) => (t < from ? { crouch: true } : t < from + 2.5 ? { edge: 1, trim: -1 } : {}), (t) => {
+    if (t > from + 1 && t < from + 2.5) slides.push(Math.abs(w.telemetry.slide) * DEG);
   });
-  row('Biggest slide (pop, then S and an edge)', `${widest.toFixed(0)} deg at the tail, ${w.mode}`);
+  row(name, `holds ${Math.min(...slides).toFixed(0)} to ${Math.max(...slides).toFixed(0)} deg, ${w.mode}`);
 }
 
 {
