@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0d4a5e" />
+    <title>Kooks</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d4a5e'/%3E%3Cpath d='M5 21c7 3 16-1 22-11-3 10-11 17-22 11z' fill='%23f3efe4'/%3E%3C/svg%3E" />
+  </head>
+  <body data-state="loading">
+    <canvas id="view" aria-label="A rider on a surfboard towed over flat water"></canvas>
+
+    <div id="readout">
+      <p class="speed"><span id="speed">0</span> km/h</p>
+      <p id="tow-speed">Tow 8.0 m/s</p>
+    </div>
+    <pre id="meter"></pre>
+    <p id="message" role="status"></p>
+
+    <main id="cover">
+      <h1>Kooks</h1>
+      <p id="cover-action">Click or press any key to ride.</p>
+      <dl>
+        <div><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Lean on an edge to carve</dd></div>
+        <div><dt><kbd>W</kbd> <kbd>S</kbd></dt><dd>Weight forward or back</dd></div>
+        <div><dt><kbd>Space</kbd></dt><dd>Hold to crouch, let go to pop</dd></div>
+        <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Tow faster or slower</dd></div>
+        <div><dt><kbd>X</kbd></dt><dd>Let go of the rope</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>Start again</dd></div>
+        <div><dt><kbd>T</kbd></dt><dd>Tuning</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
+      </dl>
+    </main>
+
+    <button id="panel-button" type="button" aria-controls="panel" aria-expanded="false">Tuning</button>
+    <aside id="panel" aria-label="Tuning" hidden></aside>
+    <noscript>Kooks needs JavaScript to run.</noscript>
+    <script type="module" src="/src/app/main.ts"></script>
+  </body>
+</html>

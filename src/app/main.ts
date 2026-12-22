@@ -1,0 +1,138 @@
+import './style.css';
+import { Sound } from '../audio/sound.ts';
+import { Keyboard } from '../input/keyboard.ts';
+import { View } from '../render/view.ts';
+import { neutralControls } from '../sim/controls.ts';
+import { defaultTuning } from '../sim/tuning.ts';
+import type { CrashCause } from '../sim/world.ts';
+import { Game } from './game.ts';
+import { Meter } from './meter.ts';
+import { Panel } from './panel.ts';
+
+const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = find<HTMLCanvasElement>('view');
+const cover = find('cover');
+const coverAction = find('cover-action');
+const message = find('message');
+const panelBox = find('panel');
+const panelButton = find<HTMLButtonElement>('panel-button');
+
+const CAUSES: Record<CrashCause, string> = {
+  'fell in': 'You fell in',
+  flipped: 'The board flipped',
+  'hard landing': 'Too hard a landing',
+  overstretched: 'You lost the board',
+};
+
+function stopWith(text: string): void {
+  document.body.dataset.state = 'broken';
+  coverAction.textContent = text;
+}
+
+if (!document.createElement('canvas').getContext('webgl2')) {
+  stopWith('This browser can’t draw the game. It needs WebGL2, so try a current version of Chrome, Edge, Safari or Firefox, and check that hardware acceleration is on.');
+} else {
+  start();
+}
+
+function start(): void {
+  const game = new Game(defaultTuning(), { steadyCarving: true, softLanding: true });
+  const view = new View(canvas, game.tuning);
+  const keyboard = new Keyboard();
+  const sound = new Sound();
+  const meter = new Meter(find('meter'));
+  const speed = find('speed');
+  const towSpeed = find('tow-speed');
+  type State = 'waiting' | 'playing' | 'paused' | 'broken';
+  let state: State = 'waiting';
+  let last = 0;
+  let said = '';
+
+  new Panel(panelBox, game.tuning, game.assists, {
+    change: (key, value) => {
+      if (game.change(key, value)) view.rebuild(game.tuning);
+    },
+    sound: (on) => (sound.on = on),
+    ride: () => JSON.stringify(game.recording),
+  });
+
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const setCalm = () => (view.chase.calm = calm.matches);
+  calm.addEventListener('change', setCalm);
+  setCalm();
+
+  function go(next: State): void {
+    if (state === 'broken') return;
+    if (state === 'waiting' && next === 'playing') game.newRide();
+    state = next;
+    document.body.dataset.state = next;
+    keyboard.releaseAll();
+    keyboard.enabled = next === 'playing';
+    game.stepper.reset();
+    meter.reset();
+    last = 0;
+    if (next === 'playing') sound.start();
+    else sound.update(null);
+    if (next === 'paused') coverAction.textContent = 'Paused. Click or press any key to carry on.';
+  }
+
+  function toggleTuning(): void {
+    panelBox.hidden = !panelBox.hidden;
+    panelButton.setAttribute('aria-expanded', String(!panelBox.hidden));
+  }
+
+  cover.addEventListener('click', () => go('playing'));
+  panelButton.addEventListener('click', (event) => {
+    toggleTuning();
+    if (event.detail > 0) panelButton.blur();
+  });
+  window.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(event.key)) return;
+    const typing = event.target instanceof Element && event.target.closest('input, textarea, button');
+    if (state === 'playing') {
+      if (event.code === 'Escape') go('paused');
+      else if (event.code === 'KeyT' && !typing) toggleTuning();
+    } else if (!typing && event.code !== 'Escape' && state !== 'broken') {
+      event.preventDefault();
+      go('playing');
+    }
+  });
+  const pause = () => state === 'playing' && go('paused');
+  window.addEventListener('blur', pause);
+  document.addEventListener('visibilitychange', () => document.hidden && pause());
+  window.addEventListener('resize', () => {
+    view.resize();
+    if (state === 'paused') view.render(game.pose, 0);
+  });
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    if (state === 'playing') go('paused');
+    state = 'broken';
+    stopWith('The graphics card stopped responding. Reload the page to carry on.');
+  });
+
+  const neutral = neutralControls();
+  const say = (text: string) => {
+    if (text !== said) message.textContent = said = text;
+  };
+
+  function frame(now: number): void {
+    requestAnimationFrame(frame);
+    if (state === 'paused' || state === 'broken') return;
+    const took = last ? now - last : 0;
+    last = now;
+    game.frame(took / 1000, () => (state === 'playing' ? keyboard.read() : neutral));
+    view.render(game.pose, Math.min(0.1, took / 1000));
+    if (state === 'playing') sound.update(game.pose);
+    if (took) meter.add(took, game.physicsTime, game.physicsSteps, game.stepper.dropped);
+
+    speed.textContent = String(Math.round(game.pose.speed * 3.6));
+    towSpeed.textContent = game.pose.roped ? `Tow ${game.world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
+    const { world } = game;
+    if (world.mode === 'crashed') say(`${CAUSES[world.crashCause!]}. Press R, or wait a moment.`);
+    else if (world.mode === 'swimming') say('You stopped. Press R to ride again.');
+    else say('');
+  }
+  document.body.dataset.state = 'waiting';
+  requestAnimationFrame(frame);
+}
