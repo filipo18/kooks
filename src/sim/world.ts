@@ -83,6 +83,11 @@ const KICK_FROM = 4.5;
 const SLIDE_EASE = 0.35;
 /** How far the rider shifts their weight to steer a slide, m for each radian off the angle they want. */
 const SLIDE_FEET = 0.6;
+/** The rope pulls less in a slide, so the hips come in to this far back, m, where the back foot can still hold them. They get there at this speed, m/s. */
+const SLIDE_REACH = 0.36;
+const SLIDE_GATHER = 0.8;
+/** The rider stops unwinding their body once the board turns with it this fast, rad/s. */
+const UNWIND_UNTIL = 0.5;
 /** How fast the rider goes into a kick and eases out of it, 1/s. */
 const KICK_IN = 15;
 const KICK_OUT = 4;
@@ -739,6 +744,7 @@ export class World {
         wantedPress - STANCE_GAIN * (e - this.reach) + STANCE_CALM * aheadVel, -FOOT_SPREAD, noseRoom);
       const hurry = pressAhead > wantedPress && this.reach < HIPS_FORWARD ? CATCH_UP : 1;
       this.reach = clamp(this.reach + LEAN_LEARNING * hurry * (pressAhead - wantedPress) * wetness * H, -0.3, 0.55);
+      if (this.reach > SLIDE_REACH) this.reach = Math.max(SLIDE_REACH, this.reach - SLIDE_GATHER * sliding * H);
 
       const air = 1 - wetness;
       const pressAcross = clamp(rollTorque / roughForce, -0.19, 0.19);
@@ -757,17 +763,20 @@ export class World {
       // finish a pop and for the body to lean into the turn, and is pointless on a slow board.
       // Otherwise the hips line the board up with where it's going, whenever the fins aren't doing it.
       const into = Math.sign(this.edge);
+      const quickEnough = smoothstep(KICK_FROM, KICK_FROM + 2.5, speed);
       const wantedKick = into * smoothstep(0.4, 0.8, Math.max(0, -this.trim) * Math.abs(this.edge))
-        * smoothstep(KICK_FROM, KICK_FROM + 2.5, speed) * smoothstep(5 * DEG, 16 * DEG, lean * into);
+        * quickEnough * smoothstep(5 * DEG, 16 * DEG, lean * into);
       const harder = wantedKick * this.kicking >= 0 && Math.abs(wantedKick) > Math.abs(this.kicking);
       this.kicking = approach(this.kicking, wantedKick, (harder ? KICK_IN : KICK_OUT) * H);
       const kick = this.popping > 0 ? 0 : this.kicking;
       const swung = -slip - t.slideAngle * DEG * kick;
       const effort = Math.max(45 * Math.max(air, this.airDown), t.hipTwist * Math.abs(kick));
       const turnTo = clamp(effort * (3 * swung - 0.33 * w[1]), -effort, effort);
-      // Twisting the board one way winds the body up the other way. It unwinds against the water.
+      // Twisting the board one way winds the body up the other way. It unwinds against the water. At speeds where the
+      // hips kick, it waits while the board is giving way, or it would swing the nose out from under the rider.
       const twistRoom = clamp(1 + (this.bodySpin[1] * Math.sign(turnTo)) / (HIP_SHARE * t.bodySwing + 1e-6), 0, 1);
-      const yawTwist = turnTo * twistRoom + 2 * this.bodySpin[1] * wetness;
+      const holding = clamp(1 - (quickEnough * w[1] * Math.sign(this.bodySpin[1])) / UNWIND_UNTIL, 0, 1);
+      const yawTwist = turnTo * twistRoom + 2 * this.bodySpin[1] * wetness * holding;
       twist[0] = rollLeft * f0 + pitchTwist * r0;
       twist[1] = yawTwist;
       twist[2] = rollLeft * f2 + pitchTwist * r2;

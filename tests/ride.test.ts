@@ -193,6 +193,31 @@ test.each([11, 14])('letting go of W and a full turn together does not catch the
   }
 });
 
+test.each([8, 11, 14])('tapping S over and over in a full turn does not throw the rider, at %i m/s', (towSpeed) => {
+  for (const from of [0.5, 0.9]) {
+    for (const tap of [0.15, 0.2, 0.25, 0.3, 0.35]) {
+      const w = world({ tuning: { towSpeed } });
+      const pressed = (t: number) => t > from && t < 4 && Math.floor((t - from) / tap) % 2 === 0;
+      let widest = 0;
+      ride(w, 5.2, (t) => ({ edge: t < 4 ? 1 : 0, trim: pressed(t) ? -1 : 0 }), () => {
+        widest = Math.max(widest, Math.abs(w.telemetry.slide) * DEG);
+      });
+      const what = `${tap} s taps from ${from} s`;
+      expect(w.crashCause, what).toBeNull();
+      // A tap still does something. A plain turn slips under 5 degrees.
+      expect(widest, what).toBeGreaterThan(5);
+    }
+  }
+});
+
+test('S late in a long turn, then the other edge, does not throw the rider', () => {
+  for (const turn of [2.2, 2.6, 3, 3.4]) {
+    const w = world({ tuning: { towSpeed: 14 } });
+    ride(w, turn + 3, (t) => ({ edge: t < turn ? 1 : t < turn + 1.5 ? -1 : 0, trim: t > turn - 0.3 && t < turn + 1.5 ? -1 : 0 }));
+    expect(w.crashCause, `after ${turn} s`).toBeNull();
+  }
+});
+
 test('letting go of the rope brings the rider to a stop without a crash', () => {
   const w = world();
   ride(w, 10, () => ({ release: true }));
