@@ -1,6 +1,13 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, Group, Line, LineBasicMaterial, Mesh, MeshStandardMaterial, TorusGeometry, Vector3 } from 'three';
+import { smoothstep } from '../sim/math.ts';
 
 const SEGMENTS = 48;
+/** A rope pulling this hard is drawn all but straight, N. */
+const TIGHT_PULL = 400;
+/** The most a rope pulling that hard still sags, m. */
+const TIGHT_SAG = 0.05;
+/** The pull arrives all at once, so the drawn sag takes this long to close most of the gap, s. */
+const SAG_EASE = 0.06;
 
 /** Eases the rope onto the water instead of bending it sharply there. */
 const float = (y: number) => 0.02 + 0.2 * Math.log1p(Math.exp(Math.min(40, y / 0.2)));
@@ -12,6 +19,8 @@ export class Tow {
   private readonly rope: Line;
   private readonly points = new BufferAttribute(new Float32Array((SEGMENTS + 1) * 3), 3);
   private readonly bar: Mesh;
+  /** The sag as drawn, m, or null to draw the next one without easing. */
+  private sag: number | null = null;
 
   constructor(height: number) {
     const hull = new MeshStandardMaterial({ color: '#f2b134', roughness: 0.5 });
@@ -41,11 +50,22 @@ export class Tow {
     this.group.add(this.bar);
   }
 
-  /** `slack` is how much longer the rope is than the gap it has to cross, m. */
-  update(top: Vector3, handle: Vector3, slack: number, held: boolean, across: Vector3): void {
+  /** Forgets the last ride's sag. */
+  cut(): void {
+    this.sag = null;
+  }
+
+  /** `slack` is how much longer the rope is than the gap it has to cross, m. `pull` is in N. */
+  update(top: Vector3, handle: Vector3, slack: number, pull: number, held: boolean, across: Vector3, dt: number): void {
     this.sled.position.set(top.x, 0, top.z);
     const end = held ? handle : new Vector3(top.x - 14, 0.03, top.z);
-    const sag = held ? Math.min(2.2, Math.sqrt(Math.max(0, slack) * 6)) : 1.1;
+    let sag = 1.1;
+    if (held) {
+      const loose = Math.min(2.2, Math.sqrt(Math.max(0, slack) * 6));
+      const target = loose + (Math.min(loose, TIGHT_SAG) - loose) * smoothstep(0, TIGHT_PULL, pull);
+      sag = this.sag === null ? target : target + (this.sag - target) * Math.exp(-dt / SAG_EASE);
+      this.sag = sag;
+    }
     for (let i = 0; i <= SEGMENTS; i++) {
       const t = i / SEGMENTS;
       const y = top.y + (end.y - top.y) * t - sag * 4 * t * (1 - t);

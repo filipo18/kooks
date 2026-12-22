@@ -99,6 +99,7 @@ export class View {
       this.towWake.clear();
       this.spray.clear();
       this.chase.cut();
+      this.tow.cut();
     }
 
     this.board.position.set(pose.boardPos[0] - originX, pose.boardPos[1], pose.boardPos[2]);
@@ -110,7 +111,7 @@ export class View {
     const line = top.clone().sub(hips);
     const slack = this.ropeLength - line.length();
     const held = pose.roped && pose.mode === 'riding';
-    this.tow.update(top, this.rider.handle, slack, held, new Vector3(-line.z, 0, line.x).normalize());
+    this.tow.update(top, this.rider.handle, slack, pose.tension, held, new Vector3(-line.z, 0, line.x).normalize(), dt);
 
     const { boardVel: v, boardPos: p } = pose;
     const wet = pose.mode === 'riding' && pose.clearance < 0.01 ? Math.min(1, pose.speed / 5) : 0;
