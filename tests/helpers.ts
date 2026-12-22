@@ -67,6 +67,43 @@ export function ropeOf(w: World) {
   };
 }
 
+/** Adds up how far something has turned, in degrees, right positive. Give it the heading at every step. */
+export function turned() {
+  let last = 0;
+  let total = 0;
+  return (x: number, z: number) => {
+    const now = Math.atan2(z, x);
+    total += Math.atan2(Math.sin(now - last), Math.cos(now - last)) * DEG;
+    last = now;
+    return total;
+  };
+}
+
+/** Where the nose points, along x and z. */
+export function noseOf(w: World): [number, number] {
+  const rot = new Float64Array(9);
+  rotationMatrix(w.boardRot, rot);
+  return [rot[0], rot[2]];
+}
+
+/** Lets go of the rope and turns until the board is slower than `slowest`, m/s. */
+export function freeTurn(towSpeed: number, plan: (t: number) => Partial<Controls>, slowest = 2.5) {
+  const w = ride(world({ tuning: { towSpeed } }), 1);
+  const path = turned();
+  let all = 0;
+  let quarter = Infinity;
+  let fell: string | null = null;
+  let done = false;
+  ride(w, 7, (t) => ({ release: true, ...plan(t) }), (t) => {
+    fell ??= w.crashCause;
+    done ||= fell !== null || w.telemetry.speed < slowest;
+    if (done) return;
+    all = Math.abs(path(w.boardVel[0], w.boardVel[2]));
+    if (all >= 90) quarter = Math.min(quarter, t);
+  });
+  return { all, quarter, fell };
+}
+
 /** Every number that makes up the state of a ride. */
 export const state = (w: World) => [
   w.tick, w.restarts, w.mode, ...w.boardPos, ...w.boardRot, ...w.boardVel, ...w.boardSpin, ...w.riderPos, ...w.riderVel,

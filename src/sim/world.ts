@@ -81,6 +81,38 @@ const SETTLE_STEPS = 6 / STEP;
 const KICK_FROM = 4.5;
 /** How much of the lean the rider gives up in a full slide, when there is little grip to lean against. */
 const SLIDE_EASE = 0.35;
+/** With no rope to hold, weight back in a turn drives it: the rider leans this much further, and the board tilts with them. */
+const DRIVE = 0.2;
+/** With no rope the rider holds their lean until this much slower, m/s: on the edge alone, and with all their weight back. */
+const HOLD_ON = 0.55;
+const HOLD_ON_DRIVING = 0.22;
+/** A slowing board drops its nose. In a turn with no rope the rider sits back by this much, m, between these speeds, m/s. */
+const SIT_BACK = 0.2;
+const SIT_BACK_FROM = 7.5;
+const SIT_BACK_FULL = 4.5;
+/** And their hips stay at least this far back in it, m. They get there at this speed, m/s. */
+const HIPS_BACK = 0.16;
+const HIPS_BACK_SPEED = 0.8;
+/** The tail only drifts this far in such a turn, degrees. A wide slide with nothing pulling just stops the board. */
+const DRIFT = 20;
+/** The hips' height above the water, as a share of leg length, where a rider with no rope starts to come up, and where they have
+ * given up half the lean. */
+const HIPS_CLEAR = 0.75;
+const HIPS_LOW = 0.57;
+/** How far ahead a rider feels their hips drop, s. */
+const SINK_AHEAD = 0.3;
+/** Stamping on the back foot in a turn slower than this, with no rope, spins the board round, m/s. */
+const SPIN_BELOW = 5.2;
+/** How fast the hips spin the board, rad/s, for how long, s, and how firmly, N m for each rad/s short of that. */
+const SPIN_RATE = 4.5;
+const SPIN_TIME = 0.6;
+const SPIN_GAIN = 150;
+/** A stamp has to catch the turn within this time, s. */
+const STAMP_TIME = 0.35;
+/** Riding sideways or backwards, the hips hang back this far from where the board is going, m. Slowing down tips them forward. */
+const SPIN_BRACE = 0.12;
+/** How fast the hips get there, 1/s. */
+const SPIN_CATCH = 6;
 /** How far the rider shifts their weight to steer a slide, m for each radian off the angle they want. */
 const SLIDE_FEET = 0.6;
 /** The rope pulls less in a slide, so the hips come in to this far back, m, where the back foot can still hold them. They get there at this speed, m/s. */
@@ -268,6 +300,11 @@ export class World {
   private kicking = 0;
   /** Seconds since the player let go of the edge. */
   private letGo = 0;
+  /** Seconds since the weight went onto the back foot. */
+  private stamped = 0;
+  /** Seconds left of throwing the board round, and whether it still has to come out of that. */
+  private spinLeft = 0;
+  private spun = false;
   private wasCrouched = false;
   private popping = 0;
   private absorbing = 0;
@@ -340,7 +377,8 @@ export class World {
     this.airDown = this.airSide = this.letGo = 0;
     this.pressure.fill(0);
     this.wasCrouched = false;
-    this.popping = this.absorbing = this.kicking = 0;
+    this.popping = this.absorbing = this.kicking = this.spinLeft = this.stamped = 0;
+    this.spun = false;
     this.storedEnergy = this.mechanicalEnergy();
     this.measure();
   }
@@ -739,6 +777,12 @@ export class World {
     /** Which way the board really goes, measured from its nose. Right is positive. */
     const slip = speed > 1 ? Math.atan2(boardVel[0] * r0 + boardVel[2] * r2, boardVel[0] * f0 + boardVel[2] * f2) : 0;
 
+    /** How much the rider drives the turn off the back foot. On the rope, weight back on an edge throws the tail out instead. */
+    const driving = this.roped ? 0 : Math.max(0, -this.trim);
+    const slideAngle = (this.roped ? t.slideAngle : Math.min(DRIFT, t.slideAngle)) * DEG;
+
+    const into = Math.sign(this.edge);
+
     const twist: Vec3 = [0, 0, 0];
     let shoveAhead = 0;
     let shoveAcross = 0;
@@ -746,12 +790,29 @@ export class World {
       // --- Side to side: lean into the turn, and bank the board to stay under the lean.
       const steady = this.assists.steadyCarving;
       // A slow board can't hold a deep lean. Assisted riders ease off before they find out.
-      const carving = steady ? clamp((speed - LEAN_FROM) / (LEAN_FULL - LEAN_FROM), 0, 1) : smoothstep(1.5, 6, speed);
+      const holdOn = this.roped ? 0 : HOLD_ON + (HOLD_ON_DRIVING - HOLD_ON) * driving;
+      const carving = steady ? clamp((speed + holdOn - LEAN_FROM) / (LEAN_FULL - LEAN_FROM), 0, 1) : smoothstep(1.5, 6, speed);
       const wantedLean = this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving + this.leanHome(speed);
       const quick = t.leanQuickness;
       const eased = 1 - SLIDE_EASE * this.airDown * smoothstep(10 * DEG, 30 * DEG, Math.abs(slip));
+      this.water.sample(riderPos[0], riderPos[1], riderPos[2], this.time, this.sample);
+      const hips = (SINK_AHEAD * riderVel[1] - this.sample.depth) / this.legTarget;
+      // A fresh stamp on the back foot in a slow turn, with no rope, spins the board round for as long as the keys are held.
+      this.stamped = this.trim < -0.4 ? this.stamped + H : 0;
+      const turningIn = Math.min(-w[1] * into, lean * into * 4) > 0.5;
+      if (this.stamped > 0 && this.stamped < STAMP_TIME && this.spinLeft === 0 && turningIn && !this.roped
+        && speed > 1 && speed < SPIN_BELOW && wetness > 0.5) {
+        this.spinLeft = SPIN_TIME;
+        this.spun = true;
+      }
+      this.spinLeft = driving * Math.abs(this.edge) > 0.4 ? Math.max(0, this.spinLeft - H) : 0;
+      const spinning = this.spinLeft > 0;
+      if (!spinning && speed > 1 && Math.abs(slip) < 30 * DEG) this.spun = false;
+      /** How much the rider stands for a board going sideways or backwards. */
+      const round = spinning ? 1 : this.spun ? smoothstep(30 * DEG, 60 * DEG, Math.abs(slip)) : 0;
+      const drive = (1 + DRIVE * driving * carving) * (this.roped ? 1 : 0.5 + 0.5 * smoothstep(HIPS_LOW, HIPS_CLEAR, hips));
       // In the air there is nothing to lean against, so the rider swings the board back underneath to land on.
-      const aim = wantedLean * eased * (AIR_LEAN + (1 - AIR_LEAN) * wetness);
+      const aim = (wantedLean * eased * drive * (1 - round) - (round * SPIN_BRACE * Math.sin(slip)) / STANDING) * (AIR_LEAN + (1 - AIR_LEAN) * wetness);
       this.leanGoalVel += (quick * quick * (aim - this.leanGoal) - 2 * quick * this.leanGoalVel) * H;
       const fastest = steady ? 2.3 : FREE_SWING;
       this.leanGoalVel = clamp(this.leanGoalVel, -fastest, fastest);
@@ -764,7 +825,7 @@ export class World {
       const touch = Math.min(1, (QUICK_SPEED / Math.max(speed, 1)) ** 2);
       const steer = clamp(touch * (t.balanceStrength * leanError + t.leanDamping * (steady ? 1.4 : 1) * leanVelError), -0.6, 0.6);
       // Feet can only tilt the board so far. Lean harder than that and the rails and fins must hold the rest.
-      const tilt = t.boardTilt * DEG;
+      const tilt = t.boardTilt * (1 + DRIVE * driving) * DEG;
       const held = clamp(lean + this.bankHabit * wetness, -tilt, tilt);
       const wantedBank = clamp(held + steer * wetness, -BANK_LIMIT, BANK_LIMIT) * (0.4 + 0.6 * wetness);
       const rollTorque = ANKLE_STIFFNESS * (wantedBank - bank);
@@ -776,16 +837,20 @@ export class World {
       const noseRoom = clamp(FOOT_SPREAD + 5 * pitch, 0.05, FOOT_SPREAD);
       // In a slide, weight on the front foot brings the tail back and weight on the back foot lets it go further.
       const sliding = Math.abs(this.kicking) * this.airDown;
-      const tooFar = clamp(Math.abs(slip) - t.slideAngle * DEG, -0.5, 0.5) * sliding;
+      const tooFar = clamp(Math.abs(slip) - slideAngle, -0.5, 0.5) * sliding;
       // Never ask for so much weight on one foot that there is nothing left to catch a stumble with.
       const furthestBack = FOOT_RESERVE - FOOT_SPREAD;
-      const shifted = Math.max(furthestBack, 0.02 + this.trim * t.weightShift * clamp(speed / 7, 0.3, 1));
+      const sitBack = this.roped ? 0 : SIT_BACK * Math.abs(this.edge) * (1 - smoothstep(SIT_BACK_FULL, SIT_BACK_FROM, speed));
+      const shifted = Math.max(furthestBack, 0.02 + (this.trim * t.weightShift * clamp(speed / 7, 0.3, 1) - sitBack) * (1 - round));
       const wantedPress = clamp(shifted + SLIDE_FEET * tooFar, furthestBack, noseRoom - FOOT_RESERVE);
       const pressAhead = clamp(
         wantedPress - STANCE_GAIN * (e - this.reach) + STANCE_CALM * aheadVel, -FOOT_SPREAD, noseRoom);
       const hurry = pressAhead > wantedPress && this.reach < HIPS_FORWARD ? CATCH_UP : 1;
       this.reach = clamp(this.reach + LEAN_LEARNING * hurry * (pressAhead - wantedPress) * wetness * H, -0.3, 0.55);
+      this.reach += (SPIN_BRACE * Math.cos(slip) - this.reach) * round * SPIN_CATCH * H;
       if (this.reach > SLIDE_REACH) this.reach = Math.max(SLIDE_REACH, this.reach - SLIDE_GATHER * sliding * H);
+      const braced = this.roped ? 0 : HIPS_BACK * Math.abs(this.edge) * (1 - Math.max(0, this.trim));
+      if (braced > 0 && round < 0.5 && this.reach < braced) this.reach = Math.min(braced, this.reach + HIPS_BACK_SPEED * H);
 
       const air = 1 - wetness;
       const pressAcross = clamp(rollTorque / roughForce, -0.19, 0.19);
@@ -803,21 +868,20 @@ export class World {
       // Weight back in a turn, the hips kick the tail out. A kick is all or nothing. It waits for the legs to
       // finish a pop and for the body to lean into the turn, and is pointless on a slow board.
       // Otherwise the hips line the board up with where it's going, whenever the fins aren't doing it.
-      const into = Math.sign(this.edge);
       const quickEnough = smoothstep(KICK_FROM, KICK_FROM + 2.5, speed);
       const wantedKick = into * smoothstep(0.4, 0.8, Math.max(0, -this.trim) * Math.abs(this.edge))
         * quickEnough * smoothstep(5 * DEG, 16 * DEG, lean * into);
       const harder = wantedKick * this.kicking >= 0 && Math.abs(wantedKick) > Math.abs(this.kicking);
       this.kicking = approach(this.kicking, wantedKick, (harder ? KICK_IN : KICK_OUT) * H);
       const kick = this.popping > 0 ? 0 : this.kicking;
-      const swung = -slip - t.slideAngle * DEG * kick;
-      const effort = Math.max(45 * Math.max(air, this.airDown), t.hipTwist * Math.abs(kick));
-      const turnTo = clamp(effort * (3 * swung - 0.33 * w[1]), -effort, effort);
+      const swung = -slip * (1 - round) - slideAngle * kick;
+      const effort = spinning ? t.hipTwist : Math.max(45 * Math.max(air, this.airDown), t.hipTwist * Math.abs(kick));
+      const turnTo = clamp(spinning ? SPIN_GAIN * (-into * SPIN_RATE - w[1]) : effort * (3 * swung - 0.33 * w[1]), -effort, effort);
       // Twisting the board one way winds the body up the other way. It unwinds against the water. At speeds where the
       // hips kick, it waits while the board is giving way, or it would swing the nose out from under the rider.
       const twistRoom = clamp(1 + (this.bodySpin[1] * Math.sign(turnTo)) / (HIP_SHARE * t.bodySwing + 1e-6), 0, 1);
-      const holding = clamp(1 - (quickEnough * w[1] * Math.sign(this.bodySpin[1])) / UNWIND_UNTIL, 0, 1);
-      const yawTwist = turnTo * twistRoom + 2 * this.bodySpin[1] * wetness * holding;
+      const holding = clamp(1 - ((this.roped ? quickEnough : 1) * w[1] * Math.sign(this.bodySpin[1])) / UNWIND_UNTIL, 0, 1);
+      const yawTwist = turnTo * twistRoom + 2 * this.bodySpin[1] * wetness * holding * (1 - round);
       twist[0] = rollLeft * f0 + pitchTwist * r0;
       twist[1] = yawTwist;
       twist[2] = rollLeft * f2 + pitchTwist * r2;

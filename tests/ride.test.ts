@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Controls } from '../src/sim/controls.ts';
-import { cutBack, DEG, NO_ASSISTS, random, ride, ropeOf, world } from './helpers.ts';
+import { cutBack, DEG, freeTurn, noseOf, NO_ASSISTS, random, ride, ropeOf, turned, world } from './helpers.ts';
 
 test('with no assists and no input, the rider planes steadily for 30 seconds', () => {
   const w = world({ assists: NO_ASSISTS });
@@ -217,6 +217,76 @@ test('S late in a long turn, then the other edge, does not throw the rider', () 
     ride(w, turn + 3, (t) => ({ edge: t < turn ? 1 : t < turn + 1.5 ? -1 : 0, trim: t > turn - 0.3 && t < turn + 1.5 ? -1 : 0 }));
     expect(w.crashCause, `after ${turn} s`).toBeNull();
   }
+});
+
+test.each([[8, 145], [11, 195], [14, 230]])('with no rope, an edge alone keeps turning as the board slows, from %i m/s', (towSpeed, least) => {
+  for (const side of [-1, 1]) {
+    const turn = freeTurn(towSpeed, () => ({ edge: side }));
+    expect(turn.fell).toBeNull();
+    expect(turn.all).toBeGreaterThan(least);
+  }
+});
+
+test.each([
+  [8, 145, 2.3], [11, 195, 2.3], [14, 210, 3],
+])('with speed and no rope, S and an edge turn the board right round, at %i m/s', (towSpeed, least, soon) => {
+  const edgeOnly = freeTurn(towSpeed, () => ({ edge: 1 }));
+  for (const side of [-1, 1]) {
+    for (const from of [0, 0.3, 1]) {
+      const turn = freeTurn(towSpeed, (t) => ({ edge: side, trim: t >= from ? -1 : 0 }));
+      const what = `side ${side}, S after ${from} s`;
+      expect(turn.fell, what).toBeNull();
+      expect(turn.all, what).toBeGreaterThan(least);
+      expect(turn.quarter, what).toBeLessThan(soon);
+      expect(turn.quarter, what).toBeLessThan(edgeOnly.quarter);
+    }
+  }
+});
+
+test.each([[11, 325], [14, 360]])('S late in a turn with no rope spins the board, from %i m/s', (towSpeed, least) => {
+  for (const side of [-1, 1]) {
+    const w = ride(world({ tuning: { towSpeed } }), 1);
+    const nose = turned();
+    let round = 0;
+    let from = 0;
+    let since = -1;
+    let swung = 0;
+    ride(w, 7, () => ({ release: true, edge: side, trim: since >= 0 ? -1 : 0 }), () => {
+      round = Math.max(round, side * nose(...noseOf(w)));
+      if (since < 0 && w.telemetry.speed > 3.9) return;
+      if (since < 0) {
+        from = round;
+        since = 0;
+      }
+      since += 1 / 120;
+      if (since < 0.8) swung = round - from;
+    });
+    expect(w.crashCause).toBeNull();
+    expect(swung).toBeGreaterThan(90);
+    expect(round).toBeGreaterThan(least);
+    // It takes the last of the speed. With no rope the rider ends up in the water.
+    expect(w.mode).toBe('swimming');
+  }
+});
+
+test('letting go of the keys after a half turn lets the board run straight on, back the way it came', () => {
+  const w = ride(world({ tuning: { towSpeed: 14 } }), 1);
+  const path = turned();
+  let all = 0;
+  let turning = true;
+  let since = 0;
+  ride(w, 5, () => ({ release: true, edge: turning ? 1 : 0, trim: turning ? -1 : 0 }), () => {
+    if (w.telemetry.speed < 1.5) return;
+    all = path(w.boardVel[0], w.boardVel[2]);
+    turning &&= all < 170;
+    if (turning) return;
+    since += 1 / 120;
+    if (since < 0.9) return;
+    expect(Math.abs(w.telemetry.slide) * DEG).toBeLessThan(10);
+    expect(Math.abs(all - 180)).toBeLessThan(25);
+  });
+  expect(since).toBeGreaterThan(1);
+  expect(w.crashCause).toBeNull();
 });
 
 /** Turns hard to one side, lets go, and watches the way back. Metres are towards the side they went to. */
