@@ -95,6 +95,25 @@ const KICK_OUT = 4;
 const AIR_ENTERS = 25;
 const AIR_LEAVES = 6;
 
+/** With no edge held, the rider leans at most this far to come back behind the tow. */
+const HOME_LEAN = 24 * DEG;
+/** Below the first speed the board can't hold them up in it, and from the second they use all of it, m/s. */
+const HOME_SLOW = 3.5;
+const HOME_FULL = 6;
+/** They head for a spot straight behind the tow, this many seconds ahead. */
+const HOME_AHEAD = 1;
+/** They never cut in steeper than this push can straighten out before the middle, m/s2. */
+const HOME_STRAIGHTEN = 1.2;
+/** How briskly they turn, rad/s for each radian off. */
+const HOME_TURN = 2;
+/** They start this long after letting go of the edge, and do it fully from the second time, s. A pause between turns is shorter. */
+const HOME_FROM = 0.15;
+const HOME_BY = 0.6;
+/** They stand up first: still this far into the last turn they hold off, rad of extra bank. */
+const HOME_UPRIGHT = 6 * DEG;
+/** With less pull than this they lean less, down to not at all on a slack rope, N. Much lower and they rock, as leaning in eases the pull. */
+const HOME_PULL = 150;
+
 /** Lumps of the rider's body, as a fraction of the way from the feet (0) to the hips (1) and beyond. */
 const BODY = [
   { at: 0.25, volume: 0.012, drag: 0.05 },
@@ -247,6 +266,8 @@ export class World {
   private grounded = 1;
   /** How hard the hips are throwing the tail out, -1 to 1. Right is a right turn. */
   private kicking = 0;
+  /** Seconds since the player let go of the edge. */
+  private letGo = 0;
   private wasCrouched = false;
   private popping = 0;
   private absorbing = 0;
@@ -316,7 +337,7 @@ export class World {
     this.leanGoal = this.leanGoalVel = this.bankHabit = 0;
     this.feltLeanVel = this.feltAheadVel = 0;
     this.grounded = 1;
-    this.airDown = this.airSide = 0;
+    this.airDown = this.airSide = this.letGo = 0;
     this.pressure.fill(0);
     this.wasCrouched = false;
     this.popping = this.absorbing = this.kicking = 0;
@@ -359,6 +380,7 @@ export class World {
     const wanted = clamp(controls.edge, -1, 1);
     const easing = Math.abs(wanted) < Math.abs(this.edge) || wanted * this.edge < 0;
     this.edge = approach(this.edge, wanted, (easing ? t.edgeRampOut : t.edgeRampIn) * STEP);
+    this.letGo = wanted === 0 ? this.letGo + STEP : 0;
     this.trim = approach(this.trim, clamp(controls.trim, -1, 1), t.trimRamp * STEP);
     if (this.options.passiveLegs) return;
 
@@ -645,6 +667,25 @@ export class World {
     }
   }
 
+  /**
+   * How far a rider with no edge held leans to follow the rope back behind the tow. Upright, only the sideways part
+   * of the pull turns the board, which is slow, and nothing straightens it in the middle.
+   * This is for the tow rope alone. A kite pulls from the side all the time, and the rider holds a course across it.
+   */
+  private leanHome(speed: number): number {
+    if (this.switches.kite || !this.roped || speed < HOME_SLOW) return 0;
+    const out = this.riderPos[2];
+    const steepest = Math.acos(Math.max(-1, 1 - (HOME_STRAIGHTEN * Math.abs(out)) / speed ** 2));
+    const heading = -Math.sign(out) * Math.min(Math.atan(Math.abs(out) / (HOME_AHEAD * speed)), steepest);
+    // Where the rider's weight is going. The board swings the other way first as they lean, and following that would wobble.
+    const off = heading - Math.atan2(this.riderVel[2], this.riderVel[0]);
+    const most = HOME_LEAN * smoothstep(HOME_SLOW, HOME_FULL, speed);
+    const lean = clamp(Math.atan((HOME_TURN * off * speed) / GRAVITY), -most, most);
+    const ready = smoothstep(HOME_FROM, HOME_BY, this.letGo)
+      * (1 - smoothstep(HOME_UPRIGHT, 2 * HOME_UPRIGHT, Math.abs(this.bankHabit)));
+    return lean * ready * smoothstep(0, HOME_PULL, this.telemetry.tension) * (1 - this.airDown);
+  }
+
   // What the legs did this substep, kept for the energy account.
   private readonly legJ = new Float64Array(N);
   private legPush = 0;
@@ -706,7 +747,7 @@ export class World {
       const steady = this.assists.steadyCarving;
       // A slow board can't hold a deep lean. Assisted riders ease off before they find out.
       const carving = steady ? clamp((speed - LEAN_FROM) / (LEAN_FULL - LEAN_FROM), 0, 1) : smoothstep(1.5, 6, speed);
-      const wantedLean = this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving;
+      const wantedLean = this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving + this.leanHome(speed);
       const quick = t.leanQuickness;
       const eased = 1 - SLIDE_EASE * this.airDown * smoothstep(10 * DEG, 30 * DEG, Math.abs(slip));
       // In the air there is nothing to lean against, so the rider swings the board back underneath to land on.

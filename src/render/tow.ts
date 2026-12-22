@@ -6,7 +6,7 @@ const SEGMENTS = 48;
 const TIGHT_PULL = 400;
 /** The most a rope pulling that hard still sags, m. */
 const TIGHT_SAG = 0.05;
-/** The pull arrives all at once, so the drawn sag takes this long to close most of the gap, s. */
+/** The drawn sag takes this long to close most of the gap, so a pull that comes quickly doesn't make the rope jump, s. */
 const SAG_EASE = 0.06;
 
 /** Eases the rope onto the water instead of bending it sharply there. */

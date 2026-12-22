@@ -161,7 +161,8 @@ test.each([5, 8, 11, 14])('the pull of a slack rope builds up instead of startin
   expect(pull[0]).toBeLessThan(40);
   const built = (pull.findIndex((tension) => tension > 0.9 * hardest) - pull.findIndex((tension) => tension > 40)) / 120;
   expect(built).toBeGreaterThan(0.3);
-  expect(built).toBeLessThan(1);
+  // Leaning home while it builds puts the peak a little later.
+  expect(built).toBeLessThan(1.2);
 });
 
 test.each<[string, number, (t: number) => Partial<Controls>]>([
@@ -216,6 +217,77 @@ test('S late in a long turn, then the other edge, does not throw the rider', () 
     ride(w, turn + 3, (t) => ({ edge: t < turn ? 1 : t < turn + 1.5 ? -1 : 0, trim: t > turn - 0.3 && t < turn + 1.5 ? -1 : 0 }));
     expect(w.crashCause, `after ${turn} s`).toBeNull();
   }
+});
+
+/** Turns hard to one side, lets go, and watches the way back. Metres are towards the side they went to. */
+function wayBack(towSpeed: number, side: number, held: number, assists = {}) {
+  const w = world({ tuning: { towSpeed }, assists });
+  const back = { behindAt: Infinity, past: 0, settledAt: 0, lean: 0, rocking: 0, slack: 0 };
+  let last = 0;
+  ride(w, held + 11, (t) => ({ edge: t < held ? side : 0 }), (t) => {
+    const after = t - held;
+    if (after < 0.7) return;
+    const out = w.riderPos[2] * side;
+    if (out < 1) back.behindAt = Math.min(back.behindAt, after);
+    back.past = Math.max(back.past, -out);
+    if (Math.abs(out) > 1.5) back.settledAt = after;
+    const lean = w.telemetry.lean * DEG;
+    back.lean = Math.max(back.lean, Math.abs(lean));
+    if (after > 0.8) back.rocking += Math.abs(lean - last);
+    last = lean;
+    back.slack = Math.max(back.slack, ropeOf(w).slack);
+  });
+  expect(w.mode).toBe('riding');
+  expect(w.restarts).toBe(0);
+  return back;
+}
+
+test.each([
+  // Wider and slower takes longer: the board has to lose its speed first, or it would outrun the rope.
+  [5, 1.5, 5.7], [8, 1.5, 7], [8, 2.5, 8.8], [11, 2.5, 7.4], [14, 2.5, 6.5],
+])('with the keys let go, the rider comes back behind the rope and stays there, at %i m/s after %f s', (towSpeed, held, soon) => {
+  for (const side of [-1, 1]) {
+    const { behindAt, past, settledAt, lean, rocking, slack } = wayBack(towSpeed, side, held);
+    expect(behindAt).toBeLessThan(soon);
+    expect(past).toBeLessThan(2);
+    expect(settledAt).toBeLessThan(9);
+    expect(lean).toBeLessThan(26);
+    // Every degree of lean, back and forth. One lean in and one to straighten up come to about 100.
+    expect(rocking).toBeLessThan(125);
+    expect(slack).toBeLessThan(0.5);
+  }
+});
+
+test('with no assists, the rider comes back behind the rope too', () => {
+  const { behindAt, past, lean, slack } = wayBack(11, 1, 1.5, NO_ASSISTS);
+  expect(behindAt).toBeLessThan(7.2);
+  expect(past).toBeLessThan(2);
+  expect(lean).toBeLessThan(26);
+  expect(slack).toBeLessThan(0.5);
+});
+
+test('with the kite on, the rider does not steer back behind the tow', () => {
+  const w = world({ switches: { kite: true } });
+  ride(w, 1.5, () => ({ edge: 1 }));
+  let lean = 0;
+  ride(w, 3, undefined, (t) => {
+    if (t > 1) lean = Math.max(lean, Math.abs(w.telemetry.lean) * DEG);
+  });
+  expect(lean).toBeLessThan(4);
+});
+
+test.each([8, 14])('a short pause between two turns does not steer the board, at %i m/s', (towSpeed) => {
+  // The same ride with the pause filled by the lightest touch of an edge, which keeps the rider from heading back.
+  const [free, held] = [0, 1e-9].map((pause) => {
+    const w = world({ tuning: { towSpeed } });
+    ride(w, 1.2, () => ({ edge: 1 }));
+    ride(w, 0.3, () => ({ edge: pause }));
+    const lean = w.telemetry.lean * DEG;
+    ride(w, 1.2, () => ({ edge: -1 }));
+    return { lean, out: w.boardPos[2] };
+  });
+  expect(Math.abs(free.lean - held.lean)).toBeLessThan(2);
+  expect(Math.abs(free.out - held.out)).toBeLessThan(0.1);
 });
 
 test('letting go of the rope brings the rider to a stop without a crash', () => {
