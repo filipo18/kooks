@@ -1,0 +1,94 @@
+import type { Quat, Vec3 } from '../sim/math.ts';
+import type { Mode, World } from '../sim/world.ts';
+
+/** A copy of everything the picture needs from one physics step. */
+export interface Pose {
+  mode: Mode;
+  boardPos: Vec3;
+  boardRot: Quat;
+  boardVel: Vec3;
+  riderPos: Vec3;
+  /** Only meaningful once the rider has come off. */
+  bodyRot: Quat;
+  towX: number;
+  pressure: [number, number];
+  roped: boolean;
+  speed: number;
+  slide: number;
+  lean: number;
+  bank: number;
+  tension: number;
+  splash: number;
+  grip: number;
+  clearance: number;
+  flail: number;
+  restarts: number;
+}
+
+export const emptyPose = (): Pose => ({
+  mode: 'riding', boardPos: [0, 0, 0], boardRot: [0, 0, 0, 1], boardVel: [0, 0, 0], riderPos: [0, 0, 0],
+  bodyRot: [0, 0, 0, 1], towX: 0, pressure: [0, 0], roped: true, speed: 0, slide: 0, lean: 0, bank: 0,
+  tension: 0, splash: 0, grip: 0, clearance: 0, flail: 0, restarts: 0,
+});
+
+export function readPose(world: World, out: Pose): void {
+  const { telemetry: t } = world;
+  out.mode = world.mode;
+  for (let i = 0; i < 3; i++) {
+    out.boardPos[i] = world.boardPos[i];
+    out.boardVel[i] = world.boardVel[i];
+    out.riderPos[i] = world.riderPos[i];
+  }
+  for (let i = 0; i < 4; i++) {
+    out.boardRot[i] = world.boardRot[i];
+    out.bodyRot[i] = world.tumble ? world.tumble.rotation[i] : i === 3 ? 1 : 0;
+  }
+  out.towX = world.towX;
+  out.pressure[0] = world.pressure[0];
+  out.pressure[1] = world.pressure[1];
+  out.roped = world.roped;
+  out.speed = t.speed;
+  out.slide = t.slide;
+  out.lean = t.lean;
+  out.bank = t.bank;
+  out.tension = t.tension;
+  out.splash = t.splash;
+  out.grip = t.grip;
+  out.clearance = t.clearance;
+  out.flail = t.flail;
+  out.restarts = world.restarts;
+}
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+function mixAll(a: number[], b: number[], t: number, out: number[]): void {
+  for (let i = 0; i < out.length; i++) out[i] = mix(a[i], b[i], t);
+}
+
+function turn(a: Quat, b: Quat, t: number, out: Quat): void {
+  const flip = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
+  let size = 0;
+  for (let i = 0; i < 4; i++) {
+    out[i] = mix(a[i], b[i] * flip, t);
+    size += out[i] * out[i];
+  }
+  size = Math.sqrt(size) || 1;
+  for (let i = 0; i < 4; i++) out[i] /= size;
+}
+
+/** The picture part way between two steps. Never blends across a restart or a fall. */
+export function blendPose(a: Pose, b: Pose, t: number, out: Pose): void {
+  const from = a.restarts === b.restarts && a.mode === b.mode ? a : b;
+  out.mode = b.mode;
+  out.roped = b.roped;
+  out.restarts = b.restarts;
+  mixAll(from.boardPos, b.boardPos, t, out.boardPos);
+  mixAll(from.boardVel, b.boardVel, t, out.boardVel);
+  mixAll(from.riderPos, b.riderPos, t, out.riderPos);
+  mixAll(from.pressure, b.pressure, t, out.pressure);
+  turn(from.boardRot, b.boardRot, t, out.boardRot);
+  turn(from.bodyRot, b.bodyRot, t, out.bodyRot);
+  for (const key of ['towX', 'speed', 'slide', 'lean', 'bank', 'tension', 'splash', 'grip', 'clearance', 'flail'] as const) {
+    out[key] = mix(from[key], b[key], t);
+  }
+}

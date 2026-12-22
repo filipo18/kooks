@@ -1,0 +1,88 @@
+// Prints the numbers that describe the ride, and how long a physics step takes here.
+import { cpus, platform } from 'node:os';
+import { roughRiding, ride, world, DEG, NO_ASSISTS } from '../tests/helpers.ts';
+
+const row = (name: string, value: string) => console.log(name.padEnd(44), value);
+
+{
+  const w = ride(world(), 10);
+  const { speed, tension, pitch } = w.telemetry;
+  row('Steady ride at 8 m/s tow', `${speed.toFixed(2)} m/s, rope ${tension.toFixed(0)} N, nose up ${(pitch * DEG).toFixed(1)} deg`);
+}
+
+for (const [name, options, trim] of [
+  ['Full carve', {}, 0],
+  ['Full carve, weight back (S)', {}, -1],
+  ['Full carve, assists off', { assists: NO_ASSISTS }, 0],
+] as const) {
+  const w = world(options);
+  let rate = 0;
+  let radius = Infinity;
+  let lean = 0;
+  let heading = 0;
+  // Half a second to lean in, then watch how sharply the rider's path bends.
+  ride(w, 0.5, () => ({ edge: 1, trim }));
+  const smooth: number[] = [];
+  ride(w, 1, () => ({ edge: 1, trim }), () => {
+    const now = Math.atan2(w.boardVel[2], w.boardVel[0]);
+    smooth.push(now);
+    if (smooth.length > 24) {
+      const turn = (now - smooth[smooth.length - 25]) / 0.2;
+      if (turn > 0.05) radius = Math.min(radius, w.telemetry.speed / turn);
+      rate = Math.max(rate, turn);
+    }
+    lean = Math.max(lean, w.telemetry.lean);
+    heading = Math.max(heading, now);
+  });
+  row(name, `radius ${radius.toFixed(1)} m, ${(rate * DEG).toFixed(0)} deg/s, lean ${(lean * DEG).toFixed(0)} deg, ${w.mode}`);
+}
+
+{
+  let widest = 0;
+  const w = world();
+  ride(w, 3, (t) => (t < 0.35 ? { crouch: true } : t < 1.4 ? { edge: 1, trim: -1 } : {}), () => {
+    if (w.mode === 'riding') widest = Math.max(widest, Math.abs(w.telemetry.tailSlide) * DEG);
+  });
+  row('Biggest slide (pop, then S and an edge)', `${widest.toFixed(0)} deg at the tail, ${w.mode}`);
+}
+
+{
+  let best = { height: 0, hold: 0, air: 0 };
+  for (let hold = 0.1; hold <= 1; hold += 0.05) {
+    const w = world();
+    let height = 0;
+    let air = 0;
+    ride(w, hold + 1.5, (t) => ({ crouch: t < hold }), () => {
+      height = Math.max(height, w.telemetry.clearance);
+      if (w.telemetry.airborne) air += 1 / 120;
+    });
+    if (w.mode === 'riding' && height > best.height) best = { height, hold, air };
+  }
+  row('Best pop', `${(best.height * 100).toFixed(0)} cm under the board, ${best.air.toFixed(2)} s of air, crouch held ${best.hold.toFixed(2)} s`);
+}
+
+{
+  const w = world();
+  let stopped = 0;
+  ride(w, 12, () => ({ release: true }), (t) => {
+    if (!stopped && Math.hypot(w.riderVel[0], w.riderVel[2]) < 0.5) stopped = t;
+  });
+  row('Rope let go at 8 m/s', `stopped after ${stopped.toFixed(1)} s and ${w.boardPos[0].toFixed(0)} m, ${w.mode}`);
+}
+
+{
+  const w = world();
+  for (const controls of roughRiding(9, 3000)) w.step(controls);
+  const times: number[] = [];
+  for (const controls of roughRiding(11, 24000)) {
+    const restarts = w.restarts;
+    const start = performance.now();
+    w.step(controls);
+    const took = performance.now() - start;
+    if (w.restarts === restarts) times.push(took);
+  }
+  times.sort((a, b) => a - b);
+  const at = (share: number) => times[Math.floor(times.length * share)].toFixed(3);
+  row('One physics step', `median ${at(0.5)} ms, 95% ${at(0.95)} ms, 99% ${at(0.99)} ms`);
+  row('Measured on', `${cpus()[0].model.trim()}, ${platform()}, Node ${process.version}`);
+}

@@ -1,0 +1,72 @@
+import { expect, test } from 'vitest';
+import { Stepper } from '../src/app/stepper.ts';
+import { blendPose, emptyPose, readPose } from '../src/render/pose.ts';
+import { parseRecording, playback, record, replay, startRecording } from '../src/sim/recording.ts';
+import { defaultTuning } from '../src/sim/tuning.ts';
+import { STEP, World } from '../src/sim/world.ts';
+import { roughRiding, state } from './helpers.ts';
+
+const STEPS = 60 * 120;
+const assists = { steadyCarving: true, softLanding: true };
+
+function recordedRide() {
+  const recording = startRecording(defaultTuning(), assists, 7);
+  const w = new World({ tuning: recording.tuning, assists });
+  for (const controls of roughRiding(7, STEPS)) {
+    record(recording, controls);
+    w.step(controls);
+  }
+  return { recording, end: state(w) };
+}
+
+test('a recorded minute ends exactly the same when drawn at 30, 60 and 144 fps', () => {
+  const { recording, end } = recordedRide();
+  for (const fps of [30, 60, 144]) {
+    const w = new World({ tuning: recording.tuning, assists });
+    const controls = playback(recording);
+    const stepper = new Stepper(STEP);
+    const [before, now, shown] = [emptyPose(), emptyPose(), emptyPose()];
+    let done = 0;
+    let most = 0;
+    while (done < STEPS) {
+      const steps = stepper.advance(1 / fps);
+      most = Math.max(most, steps);
+      for (let i = 0; i < steps && done < STEPS; i++, done++) {
+        readPose(w, before);
+        w.step(controls.next().value!);
+        readPose(w, now);
+      }
+      blendPose(before, now, stepper.blend, shown);
+    }
+    expect(stepper.dropped).toBe(0);
+    expect(most).toBeGreaterThanOrEqual(fps === 30 ? 4 : 1);
+    expect(state(w), `${fps} fps`).toEqual(end);
+  }
+});
+
+test('a ride survives being saved as text', () => {
+  const { recording, end } = recordedRide();
+  expect(state(replay(parseRecording(JSON.stringify(recording))))).toEqual(end);
+});
+
+test('a long stall drops time and counts it, instead of racing to catch up', () => {
+  const stepper = new Stepper(STEP, 12);
+  expect(stepper.advance(2)).toBe(12);
+  expect(stepper.dropped).toBeCloseTo(2 - 0.1, 6);
+  expect(stepper.advance(1 / 60)).toBeLessThanOrEqual(3);
+});
+
+test('a frame between two steps is drawn between them, but never across a restart', () => {
+  const w = new World();
+  const [a, b, out] = [emptyPose(), emptyPose(), emptyPose()];
+  readPose(w, a);
+  w.step();
+  readPose(w, b);
+  blendPose(a, b, 0.5, out);
+  expect(out.boardPos[0]).toBeCloseTo((a.boardPos[0] + b.boardPos[0]) / 2, 9);
+  readPose(w, a);
+  w.restart();
+  readPose(w, b);
+  blendPose(a, b, 0.25, out);
+  expect(out.riderPos).toEqual(b.riderPos);
+});

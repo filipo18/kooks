@@ -1,0 +1,77 @@
+/**
+ * Every number worth playing with, in one place. The tuning panel is built from this list.
+ * Numbers that only keep the maths stable stay next to the code that needs them.
+ */
+export interface TuningEntry {
+  value: number;
+  min: number;
+  max: number;
+  unit: string;
+  note: string;
+  group: 'Board' | 'Water grip' | 'Rider' | 'Legs' | 'Controls' | 'Rope';
+}
+
+const define = <K extends string>(entries: Record<K, TuningEntry>) => entries;
+
+export const TUNING = define({
+  boardLength: { group: 'Board', value: 1.78, min: 1.4, max: 3.2, unit: 'm', note: 'Longer glides better and turns slower' },
+  boardWidth: { group: 'Board', value: 0.48, min: 0.38, max: 0.8, unit: 'm', note: 'Wider planes earlier and resists tipping' },
+  boardVolume: { group: 'Board', value: 28, min: 18, max: 180, unit: 'L', note: 'How much it floats when slow' },
+  boardMass: { group: 'Board', value: 3.5, min: 2, max: 12, unit: 'kg', note: 'Weight of the board' },
+  noseRocker: { group: 'Board', value: 0.12, min: 0, max: 0.25, unit: 'm', note: 'Nose lift. More saves nose dives' },
+  tailRocker: { group: 'Board', value: 0.05, min: 0, max: 0.12, unit: 'm', note: 'Tail lift. More turns tighter' },
+
+  planingLift: { group: 'Water grip', value: 0.9, min: 0.4, max: 2, unit: '', note: 'Lift from the bottom at a given angle' },
+  skinFriction: { group: 'Water grip', value: 0.005, min: 0.001, max: 0.02, unit: '', note: 'Drag from water sliding along the board' },
+  railGrip: { group: 'Water grip', value: 0.15, min: 0, max: 1, unit: '', note: 'Peak sideways hold of a sunken rail' },
+  railPeakAngle: { group: 'Water grip', value: 22, min: 8, max: 45, unit: 'deg', note: 'Slide angle where the rail starts to let go' },
+  finGrip: { group: 'Water grip', value: 0.6, min: 0, max: 2, unit: '', note: 'Peak sideways hold of the fins' },
+  finPeakAngle: { group: 'Water grip', value: 14, min: 6, max: 40, unit: 'deg', note: 'Slide angle where the fins start to let go' },
+  gripLoss: { group: 'Water grip', value: 0.7, min: 0, max: 0.95, unit: '', note: 'How much grip vanishes once a slide starts' },
+  finArea: { group: 'Water grip', value: 0.016, min: 0, max: 0.08, unit: 'm2', note: 'Total side area of the fins' },
+
+  riderMass: { group: 'Rider', value: 75, min: 45, max: 110, unit: 'kg', note: 'Weight of the rider' },
+  maxLean: { group: 'Rider', value: 42, min: 15, max: 70, unit: 'deg', note: 'Lean at full edge, with assists on' },
+  boardTilt: { group: 'Rider', value: 44, min: 20, max: 60, unit: 'deg', note: 'How far the feet tilt the board in a held turn. Leaning past this strains the grip' },
+  leanQuickness: { group: 'Rider', value: 8, min: 3, max: 20, unit: '1/s', note: 'How fast the rider moves into a lean' },
+  balanceStrength: { group: 'Rider', value: 2, min: 0, max: 3, unit: '', note: 'How firmly the board steers back under a fall' },
+  leanDamping: { group: 'Rider', value: 0.45, min: 0, max: 1, unit: 's', note: 'Calms wobble while leaning' },
+  bodySwing: { group: 'Rider', value: 28, min: 0, max: 80, unit: 'N m s', note: 'How much the arms and hips can throw' },
+  weightShift: { group: 'Rider', value: 0.26, min: 0.05, max: 0.4, unit: 'm', note: 'How far W and S move the weight' },
+  hipTwist: { group: 'Rider', value: 110, min: 0, max: 400, unit: 'N m', note: 'How hard the hips throw the tail out with S and an edge' },
+  slideAngle: { group: 'Rider', value: 40, min: 0, max: 80, unit: 'deg', note: 'How far the hips try to swing the tail out' },
+
+  legStiffness: { group: 'Legs', value: 7000, min: 2000, max: 20000, unit: 'N/m', note: 'Springiness of the legs' },
+  legDamping: { group: 'Legs', value: 900, min: 100, max: 3000, unit: 'N s/m', note: 'How much the legs soak up' },
+  legStrength: { group: 'Legs', value: 2600, min: 1000, max: 5000, unit: 'N', note: 'Hardest push of the legs' },
+  crouchDepth: { group: 'Legs', value: 0.4, min: 0.1, max: 0.5, unit: 'm', note: 'How far Space bends the legs' },
+  popSpeed: { group: 'Legs', value: 3.2, min: 1, max: 6, unit: 'm/s', note: 'How fast the legs extend on release' },
+
+  edgeRampIn: { group: 'Controls', value: 4.5, min: 1, max: 15, unit: '1/s', note: 'How fast a held key reaches full edge' },
+  edgeRampOut: { group: 'Controls', value: 6, min: 1, max: 15, unit: '1/s', note: 'How fast edge eases off on release' },
+  trimRamp: { group: 'Controls', value: 5, min: 1, max: 15, unit: '1/s', note: 'How fast W and S move the weight' },
+
+  towSpeed: { group: 'Rope', value: 8, min: 0, max: 14, unit: 'm/s', note: 'Tow speed after a restart' },
+  towAcceleration: { group: 'Rope', value: 2.5, min: 0.5, max: 8, unit: 'm/s2', note: 'How fast the arrows change tow speed' },
+  ropeLength: { group: 'Rope', value: 18, min: 8, max: 30, unit: 'm', note: 'Length of the tow rope' },
+});
+
+export type TuningKey = keyof typeof TUNING;
+export type Tuning = Record<TuningKey, number>;
+
+export function defaultTuning(): Tuning {
+  return Object.fromEntries(Object.entries(TUNING).map(([key, entry]) => [key, entry.value])) as Tuning;
+}
+
+/** Reads a pasted set. Unknown names are ignored and values are kept inside their range. */
+export function parseTuning(text: string): Tuning {
+  const pasted: unknown = JSON.parse(text);
+  if (typeof pasted !== 'object' || pasted === null) throw new Error('Expected a list of settings');
+  const tuning = defaultTuning();
+  for (const key of Object.keys(TUNING) as TuningKey[]) {
+    const value = (pasted as Record<string, unknown>)[key];
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    tuning[key] = Math.min(TUNING[key].max, Math.max(TUNING[key].min, value));
+  }
+  return tuning;
+}
