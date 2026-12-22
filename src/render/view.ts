@@ -13,6 +13,7 @@ import { foamTexture, SKY, skyTexture } from './textures.ts';
 import { Tow } from './tow.ts';
 import { Wake } from './wake.ts';
 import { WaterSurface } from './water.ts';
+import { waveHeight } from '../sim/waves.ts';
 
 /** Never draw more than a 1080p screen's worth of pixels, however sharp the display is. */
 const MOST_PIXELS = 1920 * 1080;
@@ -26,8 +27,8 @@ export class View {
   private readonly rider = new RiderFigure();
   private readonly tow = new Tow(TOW_HEIGHT);
   private readonly foam = foamTexture();
-  private readonly wake = new Wake(this.foam);
-  private readonly towWake = new Wake(this.foam, 0.5);
+  private readonly wake = new Wake(this.foam, this.water.sea);
+  private readonly towWake = new Wake(this.foam, this.water.sea, 0.5);
   private readonly sun = new DirectionalLight('#fff1d6', 2.6);
   private readonly sky: Mesh;
   private board;
@@ -111,22 +112,22 @@ export class View {
     const line = top.clone().sub(hips);
     const slack = this.ropeLength - line.length();
     const held = pose.roped && pose.mode === 'riding';
-    this.tow.update(top, this.rider.handle, slack, pose.tension, held, new Vector3(-line.z, 0, line.x).normalize(), dt);
+    this.tow.update(top, this.rider.handle, slack, pose.tension, held, new Vector3(-line.z, 0, line.x).normalize(), dt, (x, z) => waveHeight(pose.sea, x + originX, z));
 
     const { boardVel: v, boardPos: p } = pose;
     const wet = pose.mode === 'riding' && pose.clearance < 0.01 ? Math.min(1, pose.speed / 5) : 0;
     const width = 0.42 + 0.5 * Math.min(1, Math.abs(pose.bank) + Math.abs(pose.slide));
     const size = Math.hypot(v[0], v[2]) || 1;
-    this.wake.update(dt, p[0] - (v[0] / size) * 0.8, p[2] - (v[2] / size) * 0.8, v[0], v[2], width, wet, originX);
-    this.towWake.update(dt, pose.towX - 0.9, 0, 1, 0, 1.3, 0.8, originX);
+    this.wake.update(dt, p[0] - (v[0] / size) * 0.8, p[2] - (v[2] / size) * 0.8, v[0], v[2], width, wet, originX, pose.sea);
+    this.towWake.update(dt, pose.towX - 0.9, 0, 1, 0, 1.3, 0.8, originX, pose.sea);
     this.spray.update(pose, dt, originX);
 
     this.chase.update(pose, dt, originX);
     const { camera } = this.chase;
-    this.water.follow(camera.position.x + originX, camera.position.z, originX);
+    this.water.follow(pose.sea, camera.position.x + originX, camera.position.z, originX);
     this.sky.position.set(camera.position.x, 0, camera.position.z);
     this.sun.target.position.copy(hips);
-    this.sun.position.set(hips.x - 7, 14, hips.z - 8);
+    this.sun.position.set(hips.x - 7, 14 + waveHeight(pose.sea, pose.riderPos[0], pose.riderPos[2]), hips.z - 8);
     this.renderer.render(this.scene, camera);
   }
 }

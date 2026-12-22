@@ -7,7 +7,8 @@ import {
 import { choleskyFactor, choleskySolve } from './solver.ts';
 import { createTumble, stepTumble, type Tumble } from './tumble.ts';
 import { defaultTuning, type Tuning } from './tuning.ts';
-import { emptySample, flatWater, type Water } from './water.ts';
+import { emptySample, type Water } from './water.ts';
+import { Sea } from './waves.ts';
 
 export const GRAVITY = 9.81;
 export const WATER_DENSITY = 1025;
@@ -126,6 +127,26 @@ const KICK_OUT = 4;
 /** How fast air gets dragged down the fins once they slip, and how fast it washes away again, 1/s. */
 const AIR_ENTERS = 25;
 const AIR_LEAVES = 6;
+/** The rider reads the swell from the water this far around them, m, looking at so many spots. Chop evens out over that. */
+const LOOK_AROUND = 4;
+const LOOKS = Array.from({ length: 12 }, (_, i) => {
+  const [far, way] = [LOOK_AROUND * Math.sqrt((i + 0.5) / 12), i * 2.399963];
+  return [far * Math.cos(way), far * Math.sin(way)];
+});
+/** How quickly the ankles take over from the feet's pressure as a crest makes the rider light. Fully at 1 over this, in g. */
+const CREST_LIGHT = 4;
+/** Share of the rise and fall of the chop, and of the swell, that the knees soak up. */
+const CHOP_GIVE = 0.8;
+const SWELL_GIVE = 0.2;
+/** How fast the knees come back to where they were, 1/s, and the most they bend and stretch for the water, m. */
+const KNEES_BACK = 1;
+const KNEES_BEND = 0.15;
+const KNEES_REACH = 0.12;
+/** Bend and stretch they always keep back for landings, m, and how fast they give way, m/s. */
+const KNEES_SPARE = 0.06;
+const KNEES_FASTEST = 2;
+/** How much less gap a popping rider waits for in heavy water before pulling the board up, m per g. */
+const TUCK_SOONER = 0.3;
 
 /** With no edge held, the rider leans at most this far to come back behind the tow. */
 const HOME_LEAN = 24 * DEG;
@@ -176,6 +197,8 @@ export interface WorldOptions {
   assists?: Partial<Assists>;
   switches?: Partial<Switches>;
   water?: Water;
+  /** Decides which waves turn up. */
+  seed?: number;
   /** Hull samples along and across the board. */
   stations?: number;
   across?: number;
@@ -230,6 +253,7 @@ export class World {
   readonly assists: Assists;
   readonly switches: Switches;
   readonly water: Water;
+  readonly sea: Sea;
   readonly board: BoardShape;
 
   tick = 0;
@@ -307,6 +331,8 @@ export class World {
   private spun = false;
   private wasCrouched = false;
   private popping = 0;
+  /** Time left after a pop to pull the board up, s. */
+  private sprung = 0;
   private absorbing = 0;
   private storedEnergy = 0;
 
@@ -315,7 +341,8 @@ export class World {
     this.tuning = options.tuning ?? defaultTuning();
     this.assists = { steadyCarving: true, softLanding: true, ...options.assists };
     this.switches = { kite: false, waves: false, ...options.switches };
-    this.water = options.water ?? flatWater;
+    this.sea = new Sea(options.seed);
+    this.water = options.water ?? this.sea;
     this.board = buildBoard(this.tuning, options.stations, options.across);
     const { boardMass: m, boardLength: l, boardWidth: w } = this.tuning;
     const t = this.board.thickness;
@@ -356,6 +383,9 @@ export class World {
     this.crashCause = null;
     this.crashedFor = 0;
     this.tumble = null;
+    this.sea.begin(this.tuning);
+    this.footing.fill(0);
+    this.gives = this.knees = this.heave = 0;
     this.roped = this.options.roped ?? true;
     this.towSpeed = towSpeed;
 
@@ -377,7 +407,7 @@ export class World {
     this.airDown = this.airSide = this.letGo = 0;
     this.pressure.fill(0);
     this.wasCrouched = false;
-    this.popping = this.absorbing = this.kicking = this.spinLeft = this.stamped = 0;
+    this.popping = this.sprung = this.absorbing = this.kicking = this.spinLeft = this.stamped = 0;
     this.spun = false;
     this.storedEnergy = this.mechanicalEnergy();
     this.measure();
@@ -389,6 +419,7 @@ export class World {
       this.restart();
       return;
     }
+    this.sea.follow(this.tuning, this.switches.waves, STEP);
     this.ride(controls);
     if (this.mode === 'crashed') {
       this.crashedFor += STEP;
@@ -401,6 +432,7 @@ export class World {
     if (controls.release) this.roped = false;
     this.towSpeed = clamp(this.towSpeed + clamp(controls.power, -1, 1) * towAcceleration * STEP, 0, 14);
 
+    this.readSwell();
     this.easeControls(controls);
     this.telemetry.splash = 0;
     for (let i = 0; i < SUBSTEPS; i++) {
@@ -422,24 +454,30 @@ export class World {
     this.trim = approach(this.trim, clamp(controls.trim, -1, 1), t.trimRamp * STEP);
     if (this.options.passiveLegs) return;
 
-    if (this.wasCrouched && !controls.crouch) this.popping = 0.45;
+    this.sprung = Math.max(0, this.sprung - STEP);
+    if (this.wasCrouched && !controls.crouch) {
+      this.popping = 0.45;
+      this.sprung = 0.8;
+    }
     this.wasCrouched = controls.crouch;
     this.popping = this.telemetry.clearance > 0.03 ? 0 : Math.max(0, this.popping - STEP);
 
-    if (this.assists.softLanding && this.telemetry.airborne && this.riderVel[1] < -0.5) this.absorbing = 0.3;
+    if (this.assists.softLanding && this.telemetry.airborne && this.riderVel[1] - this.footing[4] < -0.5) this.absorbing = 0.3;
     else this.absorbing = Math.max(0, this.absorbing - STEP);
 
+    // Water that is coming up closes the gap, so after a pop it counts as off the water sooner.
+    const leftBelow = this.sprung > 0 ? 0.03 - TUCK_SOONER * Math.max(0, this.heave) : 0.03;
     let target = STANDING;
     let speed = 0.9;
     // With soft landings on, the legs come down to meet the water even if Space is still held.
-    const reaching = this.assists.softLanding && this.telemetry.airborne && this.riderVel[1] < -0.6;
+    const reaching = this.assists.softLanding && this.telemetry.airborne && this.riderVel[1] - this.footing[4] < -0.6;
     if (controls.crouch && !reaching) {
       target = STANDING - t.crouchDepth;
       speed = 1.7;
     } else if (this.popping > 0) {
       target = LEG_MAX;
       speed = t.popSpeed;
-    } else if (this.telemetry.clearance > 0.03 && this.riderVel[1] > -0.6) {
+    } else if (this.telemetry.clearance > leftBelow && this.riderVel[1] - this.footing[4] > -0.6) {
       // Off the water and still going up: pull the board up after you.
       target = 0.62;
       speed = 2.5;
@@ -505,11 +543,19 @@ export class World {
       }
     }
     integrateRotation(this.boardRot, this.boardSpin, H);
+    // Water that rises under the board lifts it. That work is the water's, and shows as what moving the sea alone adds.
+    const waves = this.mode === 'riding' && this.sea.fade > 0;
+    const before = waves ? this.mechanicalEnergy() : 0;
+    this.sea.advance(H, this.boardPos[0], this.boardPos[2]);
     this.telemetry.tension = tension;
 
     if (this.mode === 'riding') {
       const now = this.mechanicalEnergy();
       this.energy.error += now - this.storedEnergy;
+      if (waves) {
+        this.energy.water += now - before;
+        this.energy.error -= now - before;
+      }
       this.storedEnergy = now;
     } else if (this.tumble) {
       stepTumble(this.tumble, this.water, this.time, H, this.mode === 'swimming');
@@ -692,7 +738,8 @@ export class World {
       const push = WATER_DENSITY * GRAVITY * lump.volume * under * H;
       for (let i = 0; i < N; i++) b[i] += push * this.j[i];
 
-      const k = 0.5 * WATER_DENSITY * lump.drag * under * (length(riderVel) + 0.3);
+      const through: Vec3 = [riderVel[0] - sample.velocity[0], riderVel[1] - sample.velocity[1], riderVel[2] - sample.velocity[2]];
+      const k = 0.5 * WATER_DENSITY * lump.drag * under * (length(through) + 0.3);
       for (let i = 0; i < 3; i++) {
         this.aim(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0, foot, s);
         this.addDrag(k, sample.velocity[i]);
@@ -703,6 +750,54 @@ export class World {
       this.aim(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0, foot, 1);
       this.addDrag(air, 0, true);
     }
+  }
+
+  /**
+   * What the rider sees the swell doing where they are, all of it 0 on flat water: how fast the water moves along x
+   * and z, how it slopes along x and z, and how fast the surface lifts someone riding over it.
+   */
+  private readonly footing: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+  /** How far the knees are bent to let the water rise under the rider, m, and how fast they are bending, m/s. */
+  private knees = 0;
+  private gives = 0;
+
+  /** How fast the surface at the last sample lifts someone who rides over it at the board's speed, m/s. */
+  private riseHere(): number {
+    const { boardVel: v, sample: { normal: n, velocity: u } } = this;
+    return u[1] - ((v[0] - u[0]) * n[0] + (v[2] - u[2]) * n[2]) / n[1];
+  }
+
+  /** How hard the swell throws the rider up, in units of gravity. Negative over a crest. */
+  private heave = 0;
+
+  private readSwell(): void {
+    const { boardPos: p, sample, footing } = this;
+    const [, , slopeX, slopeZ, before] = footing;
+    footing.fill(0);
+    for (const [x, z] of LOOKS) {
+      this.water.sample(p[0] + x, p[1] + slopeX * x + slopeZ * z, p[2] + z, this.time, sample);
+      const { normal: n, velocity: u } = sample;
+      footing[0] += u[0] / LOOKS.length;
+      footing[1] += u[2] / LOOKS.length;
+      footing[2] -= n[0] / n[1] / LOOKS.length;
+      footing[3] -= n[2] / n[1] / LOOKS.length;
+      footing[4] += this.riseHere() / LOOKS.length;
+    }
+    this.heave += ((footing[4] - before) / STEP / GRAVITY - this.heave) * 0.15;
+  }
+
+  /** Bends and stretches the knees to the water, as far as this stance leaves them room to. */
+  private soakUp(stance: number): void {
+    const { boardPos: p, footing } = this;
+    this.water.sample(p[0], p[1], p[2], this.time, this.sample);
+    const most = clamp(stance - LEG_MIN - KNEES_SPARE, 0, KNEES_BEND);
+    const least = -clamp(LEG_MAX - KNEES_SPARE - stance, 0, KNEES_REACH);
+    let giving = this.grounded * (CHOP_GIVE * (this.riseHere() - footing[4]) + SWELL_GIVE * footing[4]) - KNEES_BACK * this.knees;
+    // A pop takes the whole leg.
+    if (this.popping > 0) giving = -KNEES_FASTEST * Math.sign(this.knees);
+    if (giving > 0 ? this.knees >= most : this.knees <= least) giving = 0;
+    this.gives += (giving - this.gives) * (1 - Math.exp(-H / REACTION));
+    this.knees = approach(this.knees, clamp(this.knees + this.gives * H, least, most), KNEES_FASTEST * H);
   }
 
   /**
@@ -738,7 +833,7 @@ export class World {
    * amount of spin.
    */
   private addLegs(): void {
-    const { tuning: t, rot, a, b, boardPos: p, boardVel, boardSpin: w, riderPos, riderVel, foot, options } = this;
+    const { tuning: t, rot, a, b, boardPos: p, boardVel, boardSpin: w, riderPos, riderVel, foot, options, footing } = this;
     const fwdLength = Math.hypot(rot[0], rot[2]) || 1;
     const f0 = rot[0] / fwdLength, f2 = rot[2] / fwdLength;
     // Right is forward x up.
@@ -763,19 +858,22 @@ export class World {
     const aheadVel = this.feltAheadVel;
     const leanVel = this.feltLeanVel;
     const bank = -Math.asin(clamp(rot[7], -1, 1));
-    const pitch = Math.asin(clamp(rot[1], -1, 1));
+    // On a slope the rider stands square to the water, and level means along it.
+    const uphill = footing[2] * f0 + footing[3] * f2;
+    const pitch = Math.asin(clamp(rot[1], -1, 1)) - Math.atan(uphill);
     const bankVel = w[0] * f0 + w[2] * f2;
     const pitchVel = w[0] * r0 + w[2] * r2;
 
     const hipDistance = length(rel);
     const roughForce = clamp(this.telemetry.legForce, 200, 3000);
-    const speed = Math.hypot(boardVel[0], boardVel[2]);
+    const through0 = boardVel[0] - footing[0], through2 = boardVel[2] - footing[1];
+    const speed = Math.hypot(through0, through2);
     const support = Math.abs(this.telemetry.lift) + 0.5 * Math.abs(this.telemetry.grip) + this.telemetry.floating;
     this.grounded = approach(this.grounded, smoothstep(20, 260, support), 25 * H);
     const wetness = this.grounded;
 
     /** Which way the board really goes, measured from its nose. Right is positive. */
-    const slip = speed > 1 ? Math.atan2(boardVel[0] * r0 + boardVel[2] * r2, boardVel[0] * f0 + boardVel[2] * f2) : 0;
+    const slip = speed > 1 ? Math.atan2(through0 * r0 + through2 * r2, through0 * f0 + through2 * f2) : 0;
 
     /** How much the rider drives the turn off the back foot. On the rope, weight back on an edge throws the tail out instead. */
     const driving = this.roped ? 0 : Math.max(0, -this.trim);
@@ -792,11 +890,16 @@ export class World {
       // A slow board can't hold a deep lean. Assisted riders ease off before they find out.
       const holdOn = this.roped ? 0 : HOLD_ON + (HOLD_ON_DRIVING - HOLD_ON) * driving;
       const carving = steady ? clamp((speed + holdOn - LEAN_FROM) / (LEAN_FULL - LEAN_FROM), 0, 1) : smoothstep(1.5, 6, speed);
-      const wantedLean = this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving + this.leanHome(speed);
+      // In a trough the rider weighs more, so the same turn takes less lean. The board can only bank so far from the
+      // water either, which leaves less lean for turning up into a face.
+      const heavier = 1 + Math.max(0, this.heave);
+      const tipped = -Math.atan(footing[2] * r0 + footing[3] * r2);
+      const intoFace = tipped * this.edge < 0 ? Math.abs(this.edge) * tipped : 0;
+      const wantedLean = (this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving + this.leanHome(speed)) / heavier + intoFace;
       const quick = t.leanQuickness;
       const eased = 1 - SLIDE_EASE * this.airDown * smoothstep(10 * DEG, 30 * DEG, Math.abs(slip));
       this.water.sample(riderPos[0], riderPos[1], riderPos[2], this.time, this.sample);
-      const hips = (SINK_AHEAD * riderVel[1] - this.sample.depth) / this.legTarget;
+      const hips = (SINK_AHEAD * (riderVel[1] - footing[4]) - this.sample.depth) / this.legTarget;
       // A fresh stamp on the back foot in a slow turn, with no rope, spins the board round for as long as the keys are held.
       this.stamped = this.trim < -0.4 ? this.stamped + H : 0;
       const turningIn = Math.min(-w[1] * into, lean * into * 4) > 0.5;
@@ -826,12 +929,12 @@ export class World {
       const steer = clamp(touch * (t.balanceStrength * leanError + t.leanDamping * (steady ? 1.4 : 1) * leanVelError), -0.6, 0.6);
       // Feet can only tilt the board so far. Lean harder than that and the rails and fins must hold the rest.
       const tilt = t.boardTilt * (1 + DRIVE * driving) * DEG;
-      const held = clamp(lean + this.bankHabit * wetness, -tilt, tilt);
+      const held = clamp(lean + this.bankHabit * wetness, tipped - tilt, tipped + tilt);
       const wantedBank = clamp(held + steer * wetness, -BANK_LIMIT, BANK_LIMIT) * (0.4 + 0.6 * wetness);
       const rollTorque = ANKLE_STIFFNESS * (wantedBank - bank);
 
       // --- Front to back: keep the board under the hips, and learn how far to lean on the rope.
-      const e = -ahead;
+      const e = -ahead - uphill * up;
       // A nose below level is a warning to come off the front foot. Until then the rider needs all of it: pressing
       // there is the only way to stop falling forward.
       const noseRoom = clamp(FOOT_SPREAD + 5 * pitch, 0.05, FOOT_SPREAD);
@@ -859,8 +962,8 @@ export class World {
       this.pressure[0] = approach(this.pressure[0], pressAhead, slide);
       this.pressure[1] = approach(this.pressure[1], pressAcross, slide);
 
-      // --- Ankles: small twists, mostly to hold the board level in the air.
-      const rollLeft = clamp((rollTorque - roughForce * this.pressure[1]) * air, -45, 45);
+      // --- Ankles: small twists, mostly to hold the board level in the air, or in line with the lean over a crest.
+      const rollLeft = clamp((rollTorque - roughForce * this.pressure[1]) * Math.max(air, clamp(-CREST_LIGHT * this.heave, 0, 1)), -45, 45);
       const wantedPitch = 4 * DEG - this.trim * 10 * DEG;
       const pitchTwist = clamp(60 * air * (wantedPitch - pitch), -45, 45);
       this.addAnkle(f0, f2, bankVel, ANKLE_DAMPING);
@@ -918,7 +1021,9 @@ export class World {
     const carve = clamp((1 - Math.cos(lean)) / 0.36, 0, 1);
     // Legs stretch in a carve, and reach for the water when the board goes light.
     const stretchOut = this.popping > 0 || this.wasCrouched ? 0 : Math.max(carve, 1 - wetness);
-    const settled = options.passiveLegs ? this.legTarget : this.legTarget + (STRETCHED - STANDING) * stretchOut;
+    const stance = this.legTarget + (STRETCHED - STANDING) * stretchOut;
+    if (!options.passiveLegs) this.soakUp(stance);
+    const settled = options.passiveLegs ? this.legTarget : stance - this.knees;
     let push = t.legStiffness * (settled - legLength);
     let damp = t.legDamping;
     if (!options.passiveLegs) {
@@ -926,8 +1031,9 @@ export class World {
       let effort = (wetness * 0.9 * t.riderMass * GRAVITY) / Math.max(0.45, Math.cos(lean));
       // Knees go soft when the body is rising by itself, as it does swinging from edge to edge.
       // They go firm when it drops, to catch it.
-      if (this.popping === 0) effort *= clamp(1 - (riderVel[1] > 0 ? 0.9 : CATCH) * riderVel[1], 0, CATCH_MOST);
-      push += effort;
+      const rising = riderVel[1] - (1 - SWELL_GIVE) * footing[4];
+      if (this.popping === 0) effort *= clamp(1 - (rising > 0 ? 0.9 : CATCH) * rising, 0, CATCH_MOST);
+      push += effort - damp * this.gives * d[1];
       const total = push - damp * stretch;
       const strongest = t.legStrength * clamp(1.35 - 0.2 * Math.max(0, stretch), 0.2, 1.35);
       if (total > strongest || total < -STRAP_PULL) {
@@ -1123,11 +1229,12 @@ export class World {
     const head = (i: number) => p[i] + foot[i] + body[i] * HEAD_AT;
     this.water.sample(head(0), head(1), head(2), this.time, sample);
     const headDepth = sample.depth;
-    const speed = length(riderVel);
     const upright = (body[0] * rot[3] + body[1] * rot[4] + body[2] * rot[5]) / length(body);
 
     this.water.sample(riderPos[0], riderPos[1], riderPos[2], this.time, sample);
     const sunk = sample.depth > -HIPS_SINK;
+    const { velocity: u } = sample;
+    const speed = length([riderVel[0] - u[0], riderVel[1] - u[1], riderVel[2] - u[2]]);
     let cause: CrashCause | null = null;
     if (headDepth > 0) cause = 'fell in';
     else if (rot[4] < -0.1 || upright < 0.3) cause = 'flipped';
@@ -1156,9 +1263,12 @@ export class World {
   }
 
   private measure(): void {
-    const { boardVel: v, boardSpin: w, rot, telemetry: tel } = this;
+    const { boardVel, boardPos: p, boardSpin: w, rot, sample, telemetry: tel } = this;
     rotationMatrix(this.boardRot, rot);
-    tel.speed = Math.hypot(v[0], v[2]);
+    tel.speed = Math.hypot(boardVel[0], boardVel[2]);
+    // The slide is through the water, which moves too.
+    this.water.sample(p[0], p[1], p[2], this.time, sample);
+    const v = [boardVel[0] - sample.velocity[0], 0, boardVel[2] - sample.velocity[2]];
     const fwd = v[0] * rot[0] + v[2] * rot[2];
     const flat = Math.hypot(rot[0], rot[2]) || 1;
     const right = (-v[0] * rot[2] + v[2] * rot[0]) / flat;

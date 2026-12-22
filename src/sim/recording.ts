@@ -8,7 +8,7 @@ import { World, type Assists, type Switches } from './world.ts';
  */
 export interface Recording {
   version: 1;
-  /** Seed for anything random in the ride. Stage 1 has nothing random, so it only labels test rides. */
+  /** Seed for anything random in the ride, such as which waves turn up. */
   seed: number;
   tuning: Tuning;
   assists: Assists;
@@ -51,7 +51,7 @@ export function* playback(recording: Recording): Generator<Controls> {
 }
 
 export function replay(recording: Recording): World {
-  const world = new World({ tuning: { ...recording.tuning }, assists: recording.assists, switches: recording.switches });
+  const world = new World({ tuning: { ...recording.tuning }, assists: recording.assists, switches: recording.switches, seed: recording.seed });
   let step = 0;
   let change = 0;
   for (const controls of playback(recording)) {

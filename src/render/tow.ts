@@ -19,6 +19,8 @@ export class Tow {
   private readonly rope: Line;
   private readonly points = new BufferAttribute(new Float32Array((SEGMENTS + 1) * 3), 3);
   private readonly bar: Mesh;
+  private readonly mast: Mesh;
+  private readonly ring: Mesh;
   /** The sag as drawn, m, or null to draw the next one without easing. */
   private sag: number | null = null;
 
@@ -37,9 +39,10 @@ export class Tow {
       nose.rotation.z = -Math.PI / 2;
     }
     add(new Mesh(new BoxGeometry(1.3, 0.07, 1.4), dark), -0.1, 0.27, 0);
-    add(new Mesh(new CylinderGeometry(0.04, 0.06, height - 0.27, 10), dark), 0, (height + 0.27) / 2, 0);
-    add(new Mesh(new TorusGeometry(0.09, 0.025, 8, 16), hull), 0, height, 0);
-    this.group.add(this.sled);
+    // The rope is pulled from a fixed height, so the mast slides up and down through the sled as it bobs.
+    this.mast = add(new Mesh(new CylinderGeometry(0.04, 0.06, height - 0.27, 10), dark), 0, (height + 0.27) / 2, 0);
+    this.ring = add(new Mesh(new TorusGeometry(0.09, 0.025, 8, 16), hull), 0, height, 0);
+    this.group.add(this.sled, this.mast, this.ring);
 
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', this.points);
@@ -55,10 +58,15 @@ export class Tow {
     this.sag = null;
   }
 
-  /** `slack` is how much longer the rope is than the gap it has to cross, m. `pull` is in N. */
-  update(top: Vector3, handle: Vector3, slack: number, pull: number, held: boolean, across: Vector3, dt: number): void {
-    this.sled.position.set(top.x, 0, top.z);
-    const end = held ? handle : new Vector3(top.x - 14, 0.03, top.z);
+  /** `slack` is how much longer the rope is than the gap it has to cross, m. `pull` is in N. `sea` gives the water's height. */
+  update(top: Vector3, handle: Vector3, slack: number, pull: number, held: boolean, across: Vector3, dt: number, sea: (x: number, z: number) => number): void {
+    this.sled.position.set(top.x, sea(top.x, top.z), top.z);
+    this.sled.rotation.z = Math.atan((sea(top.x + 1, top.z) - sea(top.x - 1, top.z)) / 2);
+    this.sled.rotation.x = -Math.atan((sea(top.x, top.z + 0.5) - sea(top.x, top.z - 0.5)));
+    this.mast.position.set(top.x, (top.y + 0.27 + this.sled.position.y) / 2, top.z);
+    this.mast.scale.y = Math.max(0.05, top.y - 0.27 - this.sled.position.y) / (top.y - 0.27);
+    this.ring.position.copy(top);
+    const end = held ? handle : new Vector3(top.x - 14, 0.03 + sea(top.x - 14, top.z), top.z);
     let sag = 1.1;
     if (held) {
       const loose = Math.min(2.2, Math.sqrt(Math.max(0, slack) * 6));
@@ -68,8 +76,10 @@ export class Tow {
     }
     for (let i = 0; i <= SEGMENTS; i++) {
       const t = i / SEGMENTS;
-      const y = top.y + (end.y - top.y) * t - sag * 4 * t * (1 - t);
-      this.points.setXYZ(i, top.x + (end.x - top.x) * t, held ? float(y) : Math.max(0.02, y), top.z + (end.z - top.z) * t);
+      const [x, z] = [top.x + (end.x - top.x) * t, top.z + (end.z - top.z) * t];
+      const level = sea(x, z);
+      const y = top.y + (end.y - top.y) * t - sag * 4 * t * (1 - t) - level;
+      this.points.setXYZ(i, x, level + (held ? float(y) : Math.max(0.02, y)), z);
     }
     this.points.needsUpdate = true;
     this.bar.position.copy(end);

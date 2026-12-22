@@ -31,11 +31,12 @@ export class Game {
 
   private begin(): [World, Recording] {
     // The world keeps its own copies, so a recording can tell what changed and when.
-    const world = new World({ tuning: { ...this.tuning }, assists: this.assists, switches: this.switches });
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    const world = new World({ tuning: { ...this.tuning }, assists: this.assists, switches: this.switches, seed });
     readPose(world, this.now);
     readPose(world, this.before);
     readPose(world, this.pose);
-    return [world, startRecording(this.tuning, this.assists, 0, this.switches)];
+    return [world, startRecording(this.tuning, this.assists, seed, this.switches)];
   }
 
   newRide(): void {

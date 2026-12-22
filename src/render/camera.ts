@@ -1,5 +1,9 @@
 import { PerspectiveCamera, Vector3 } from 'three';
+import { SWELL_COUNT, waveHeight } from '../sim/waves.ts';
 import type { Pose } from './pose.ts';
+
+/** The lens stays this far above the water, m. */
+const DRY = 0.5;
 
 /** Follows behind the rider. Speed widens the view and pulls the camera low and back. */
 export class ChaseCamera {
@@ -31,7 +35,10 @@ export class ChaseCamera {
     const back = 4.6 + 1.5 * quick;
     const height = 1.75 - 0.25 * quick;
     const [cos, sin] = [Math.cos(this.heading), Math.sin(this.heading)];
-    const focus = [pose.riderPos[0], Math.max(0.2, pose.riderPos[1]), pose.riderPos[2]];
+    // The whole view goes up and down with the swell, but not with the chop, and never tips. That keeps the horizon still.
+    const swell = 0.5 * waveHeight(pose.sea, pose.riderPos[0], pose.riderPos[2], SWELL_COUNT)
+      + 0.5 * waveHeight(pose.sea, this.position[0], this.position[2], SWELL_COUNT);
+    const focus = [pose.riderPos[0], Math.max(0.2, pose.riderPos[1] - swell), pose.riderPos[2]];
     const goal = [focus[0] - cos * back, height + 0.35 * Math.max(0, focus[1] - 0.85), focus[2] - sin * back];
     const look = [focus[0] + cos * 5, 0.75 + 0.45 * Math.max(0, focus[1] - 0.85), focus[2] + sin * 5];
 
@@ -55,11 +62,11 @@ export class ChaseCamera {
     const jolt = this.calm ? 0 : this.shake * 0.05;
     camera.position.set(
       this.position[0] - originX + (Math.random() - 0.5) * jolt,
-      Math.max(0.5, this.position[1] + (Math.random() - 0.5) * jolt),
+      Math.max(DRY + waveHeight(pose.sea, this.position[0], this.position[2]), swell + this.position[1] + (Math.random() - 0.5) * jolt),
       this.position[2] + (Math.random() - 0.5) * jolt,
     );
     camera.up.set(0, 1, 0);
-    camera.lookAt(new Vector3(this.target[0] - originX, this.target[1], this.target[2]));
+    camera.lookAt(new Vector3(this.target[0] - originX, swell + this.target[1], this.target[2]));
     this.tilt += ((this.calm || !riding ? 0 : pose.lean * 0.12) - this.tilt) * (1 - Math.exp(-4 * dt));
     camera.rotateZ(-this.tilt);
     const width = this.calm ? 60 : 55 + 17 * quick;

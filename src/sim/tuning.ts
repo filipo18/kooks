@@ -8,7 +8,7 @@ export interface TuningEntry {
   max: number;
   unit: string;
   note: string;
-  group: 'Board' | 'Water grip' | 'Rider' | 'Legs' | 'Controls' | 'Rope';
+  group: 'Board' | 'Water grip' | 'Rider' | 'Legs' | 'Controls' | 'Rope' | 'Waves';
 }
 
 const define = <K extends string>(entries: Record<K, TuningEntry>) => entries;
@@ -55,6 +55,11 @@ export const TUNING = define({
   towSpeed: { group: 'Rope', value: 8, min: 0, max: 14, unit: 'm/s', note: 'Tow speed after a restart' },
   towAcceleration: { group: 'Rope', value: 2.5, min: 0.5, max: 8, unit: 'm/s2', note: 'How fast the arrows change tow speed' },
   ropeLength: { group: 'Rope', value: 18, min: 8, max: 30, unit: 'm', note: 'Length of the tow rope' },
+
+  swellHeight: { group: 'Waves', value: 1, min: 0, max: 3, unit: 'm', note: 'Trough to crest. A second swell adds up to 40%. Short swell stays lower than asked' },
+  swellLength: { group: 'Waves', value: 45, min: 20, max: 120, unit: 'm', note: 'Crest to crest. Longer swell travels faster and slopes less' },
+  swellDirection: { group: 'Waves', value: 24, min: -180, max: 180, unit: 'deg', note: 'Where the swell runs. 0 is across the ride with the wind, 90 straight at you, -90 the way you ride' },
+  chop: { group: 'Waves', value: 0.13, min: 0, max: 0.4, unit: 'm', note: 'Height of the short waves, 4 to 9 m long, that run with the wind' },
 });
 
 export type TuningKey = keyof typeof TUNING;

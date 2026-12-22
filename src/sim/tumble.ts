@@ -68,7 +68,7 @@ export function stepTumble(body: Tumble, water: Water, time: number, dt: number,
     // An arm that is slowed to a stop within one step has nothing left to give.
     const share = body.mass / LUMPS.length;
     for (let i = 0; i < 3; i++) push[i] = -u[i] * (share / dt) * (1 - Math.exp((-k * (i === 1 ? slap : 0.5) * dt) / share));
-    push[1] += DENSITY * 9.81 * lump.volume * under;
+    for (let i = 0; i < 3; i++) push[i] += DENSITY * 9.81 * lump.volume * under * sample.normal[i];
     const turn = cross(arm, push);
     for (let i = 0; i < 3; i++) {
       v[i] += (push[i] / body.mass) * dt;

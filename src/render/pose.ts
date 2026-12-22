@@ -1,4 +1,5 @@
 import type { Quat, Vec3 } from '../sim/math.ts';
+import { blendWaves, emptyWaves, type WaveList } from '../sim/waves.ts';
 import type { Mode, World } from '../sim/world.ts';
 
 /** A copy of everything the picture needs from one physics step. */
@@ -15,6 +16,7 @@ export interface Pose {
   roped: boolean;
   kite: boolean;
   waves: boolean;
+  sea: WaveList;
   speed: number;
   slide: number;
   lean: number;
@@ -29,7 +31,7 @@ export interface Pose {
 
 export const emptyPose = (): Pose => ({
   mode: 'riding', boardPos: [0, 0, 0], boardRot: [0, 0, 0, 1], boardVel: [0, 0, 0], riderPos: [0, 0, 0],
-  bodyRot: [0, 0, 0, 1], towX: 0, pressure: [0, 0], roped: true, kite: false, waves: false, speed: 0, slide: 0, lean: 0, bank: 0,
+  bodyRot: [0, 0, 0, 1], towX: 0, pressure: [0, 0], roped: true, kite: false, waves: false, sea: emptyWaves(), speed: 0, slide: 0, lean: 0, bank: 0,
   tension: 0, splash: 0, grip: 0, clearance: 0, flail: 0, restarts: 0,
 });
 
@@ -51,6 +53,7 @@ export function readPose(world: World, out: Pose): void {
   out.roped = world.roped;
   out.kite = world.switches.kite;
   out.waves = world.switches.waves;
+  blendWaves(world.sea.waves, world.sea.waves, 1, out.sea);
   out.speed = t.speed;
   out.slide = t.slide;
   out.lean = t.lean;
@@ -87,6 +90,7 @@ export function blendPose(a: Pose, b: Pose, t: number, out: Pose): void {
   out.roped = b.roped;
   out.kite = b.kite;
   out.waves = b.waves;
+  blendWaves(from.sea, b.sea, t, out.sea);
   out.restarts = b.restarts;
   mixAll(from.boardPos, b.boardPos, t, out.boardPos);
   mixAll(from.boardVel, b.boardVel, t, out.boardVel);

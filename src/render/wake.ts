@@ -1,4 +1,6 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, MeshBasicMaterial, type DataTexture } from 'three';
+import { restingSpot, type WaveList } from '../sim/waves.ts';
+import type { SeaUniforms } from './water.ts';
 
 const POINTS = 170;
 const SPACING = 0.3;
@@ -30,7 +32,7 @@ export class Wake {
   private readonly uv = new BufferAttribute(new Float32Array(POINTS * COLUMNS.length * 2), 2);
   private readonly spread: number;
 
-  constructor(foam: DataTexture, spread = 0.75) {
+  constructor(foam: DataTexture, sea: SeaUniforms, spread = 0.75) {
     this.spread = spread;
     const geometry = new BufferGeometry();
     for (const [name, attribute] of [['position', this.position], ['color', this.colour], ['uv', this.uv]] as const) {
@@ -46,7 +48,9 @@ export class Wake {
       }
     }
     geometry.setIndex(index);
-    this.mesh = new Mesh(geometry, new MeshBasicMaterial({ map: foam, vertexColors: true, transparent: true, depthWrite: false, side: 2 }));
+    const material = new MeshBasicMaterial({ map: foam, vertexColors: true, transparent: true, depthWrite: false, side: 2 });
+    sea.lay(material);
+    this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
   }
@@ -55,8 +59,9 @@ export class Wake {
     this.crumbs.length = 0;
   }
 
-  /** x and z are where the wake starts. Strength 0 leaves a gap, as in the air. */
-  update(dt: number, x: number, z: number, dirX: number, dirZ: number, width: number, strength: number, originX: number): void {
+  /** startX and startZ are where the wake starts. Strength 0 leaves a gap, as in the air. */
+  update(dt: number, startX: number, startZ: number, dirX: number, dirZ: number, width: number, strength: number, originX: number, waves: WaveList): void {
+    const [x, z] = restingSpot(waves, startX, startZ);
     for (const c of this.crumbs) c.age += dt;
     while (this.crumbs.length && this.crumbs.at(-1)!.age > LIFE) this.crumbs.pop();
     const last = this.crumbs[0];

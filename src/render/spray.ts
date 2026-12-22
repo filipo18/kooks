@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Points, PointsMaterial } from 'three';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { BoardShape } from '../sim/boardShape.ts';
+import { waveHeight } from '../sim/waves.ts';
 import type { Pose } from './pose.ts';
 import { dropTexture } from './textures.ts';
 
@@ -40,6 +41,11 @@ export class Spray {
 
   update(pose: Pose, dt: number, originX: number): void {
     const kilowatts = pose.splash / 1000;
+    // Drops live and die near the board, where the water is as good as one tilted sheet.
+    const [bx, , bz] = pose.boardPos;
+    const level = waveHeight(pose.sea, bx, bz);
+    const tiltX = (waveHeight(pose.sea, bx + 1, bz) - waveHeight(pose.sea, bx - 1, bz)) / 2;
+    const tiltZ = (waveHeight(pose.sea, bx, bz + 1) - waveHeight(pose.sea, bx, bz - 1)) / 2;
     if (pose.mode !== 'swimming' && pose.clearance < 0.01 && dt > 0) {
       // Straight running loses about 1 kW, a hard carve 3, and a heavy landing more than 10.
       this.owed += Math.min(48, 0.8 * kilowatts + 3 * Math.max(0, kilowatts - 1.1) ** 1.25) * 60 * dt;
@@ -57,7 +63,7 @@ export class Spray {
         const away = side !== 0 && hard > 0.15 && Math.random() < 0.7 ? -side * rail : 1;
         const speed = (0.7 + 2.6 * Math.random()) * (0.6 + 1.5 * hard);
         this.throwDrop(
-          pose.boardPos[0] + local.x, 0.02, pose.boardPos[2] + local.z,
+          pose.boardPos[0] + local.x, 0.02 + level + tiltX * local.x + tiltZ * local.z, pose.boardPos[2] + local.z,
           pose.boardVel[0] * (0.25 + 0.35 * Math.random()) + out.x * speed * away + (Math.random() - 0.5) * 0.8,
           (0.5 + 2.4 * Math.random()) * (0.55 + 1.5 * hard),
           pose.boardVel[2] * (0.25 + 0.35 * Math.random()) + out.z * speed * away + (Math.random() - 0.5) * 0.8,
@@ -77,7 +83,7 @@ export class Spray {
       drops[o + 3] *= slow;
       drops[o + 5] *= slow;
       for (let k = 0; k < 3; k++) drops[o + k] += drops[o + 3 + k] * dt;
-      if (left <= 0 || drops[o + 1] < -0.02) {
+      if (left <= 0 || drops[o + 1] < level + tiltX * (drops[o] - bx) + tiltZ * (drops[o + 2] - bz) - 0.02) {
         drops[o + 7] = 0;
         this.colour.setXYZW(i, 1, 1, 1, 0);
         continue;
