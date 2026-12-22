@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Controls } from '../src/sim/controls.ts';
-import { DEG, NO_ASSISTS, random, ride, world } from './helpers.ts';
+import { cutBack, DEG, NO_ASSISTS, random, ride, ropeOf, world } from './helpers.ts';
 
 test('with no assists and no input, the rider planes steadily for 30 seconds', () => {
   const w = world({ assists: NO_ASSISTS });
@@ -79,17 +79,83 @@ test.each([8, 11, 14])('coming out of a slide does not crash, at %i m/s', (towSp
       'let go of the edge first': (t) => ({ edge: t < slid ? side : 0, trim: t < after ? -1 : 0 }),
       'swap edges': (t) => ({ edge: t < slid ? side : t < after ? -side : 0, trim: t < after ? -1 : 0 }),
       'let go of the rope': (t) => ({ edge: t < slid ? side : 0, trim: t < slid ? -1 : 0, release: t >= slid }),
+      'throw the weight forward': (t) => ({ edge: t < after ? side : 0, trim: t < slid ? -1 : t < after ? 1 : 0 }),
     };
-    // At full speed, weight forward out of a hard turn can catch the nose, slide or no slide.
-    if (towSpeed < 14) {
-      waysOut['throw the weight forward'] = (t) => ({ edge: t < after ? side : 0, trim: t < slid ? -1 : t < after ? 1 : 0 });
-    }
     for (const [name, plan] of Object.entries(waysOut)) {
       const w = ride(world({ tuning: { towSpeed } }), after + 2, plan);
       const what = `${name}, after ${slid.toFixed(2)} s`;
       expect(w.crashCause, what).toBeNull();
       expect(w.restarts, what).toBe(0);
     }
+  }
+});
+
+test.each([
+  // Rides in which a rope that snatches throws the rider 2 to 4 times out of 12.
+  [5, 36], [8, 1], [11, 58], [14, 26],
+])('a slack rope coming tight with the nose along the pull does not throw the rider, at %i m/s', (towSpeed, seed) => {
+  const next = random(seed);
+  let pulls = 0;
+  for (let i = 0; i < 12; i++) {
+    const { seconds, plan } = cutBack(next, i % 2 ? 1 : -1);
+    const w = world({ tuning: { towSpeed } });
+    let fell: string | null = null;
+    let slackest = 0;
+    let off = 0;
+    ride(w, seconds, plan, () => {
+      fell ??= w.crashCause;
+      if (fell) return;
+      const rope = ropeOf(w);
+      if (w.telemetry.tension === 0) slackest = Math.max(slackest, rope.slack);
+      else {
+        if (slackest > 0.25) {
+          off = rope.off;
+          if (off < 40) pulls++;
+        }
+        slackest = 0;
+      }
+    });
+    // Further off than this the rope pulls from the side, and a fall is fair.
+    if (off < 40) expect(fell, `ride ${i}`).toBeNull();
+  }
+  expect(pulls).toBeGreaterThan(3);
+});
+
+test.each([5, 8, 11, 14])('a rope with over 1 m of slack brings the board back up to speed without a yank, at %i m/s', (towSpeed) => {
+  const w = world({ tuning: { towSpeed } });
+  let slackest = 0;
+  let tightAt = Infinity;
+  let slowest = Infinity;
+  let backAt = Infinity;
+  let hardest = 0;
+  ride(w, 12, (t) => ({ edge: t < 3 ? -1 : t < 5 ? 1 : 0 }), (t) => {
+    const { tension, speed } = w.telemetry;
+    if (tightAt === Infinity) {
+      if (tension === 0) slackest = Math.max(slackest, ropeOf(w).slack);
+      else if (slackest > 1) tightAt = t;
+      else slackest = 0;
+    }
+    if (tightAt === Infinity) return;
+    slowest = Math.min(slowest, speed);
+    hardest = Math.max(hardest, tension);
+    if (speed > 0.95 * towSpeed) backAt = Math.min(backAt, t);
+  });
+  expect(w.mode).toBe('riding');
+  expect(slowest).toBeLessThan(0.7 * towSpeed);
+  // The rider weighs 736 N. A steady tow is under 300 N, so this is still a proper pull.
+  expect(hardest).toBeGreaterThan(400);
+  expect(hardest).toBeLessThan(850);
+  expect(backAt - tightAt).toBeLessThan(2.5);
+});
+
+test.each([11, 14])('letting go of W and a full turn together does not catch the nose, at %i m/s', (towSpeed) => {
+  const next = random(4);
+  for (let i = 0; i < 6; i++) {
+    const side = i % 2 ? 1 : -1;
+    const from = 0.3 + next();
+    const to = from + 0.6 + 1.5 * next();
+    const w = ride(world({ tuning: { towSpeed } }), to + 2, (t) => ({ edge: t < to ? side : 0, trim: t > from && t < to ? 1 : 0 }));
+    expect(w.crashCause, `W from ${from.toFixed(2)} to ${to.toFixed(2)} s`).toBeNull();
   }
 });
 

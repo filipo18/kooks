@@ -31,8 +31,14 @@ const STANCE_GAIN = 3;
 const STANCE_CALM = 0.32;
 /** How fast the rider learns how far to lean against the pull, 1/s. */
 const LEAN_LEARNING = 1.5;
+/** With the rope slack the hips stay at least this far back, ready for the pull, m. They get there at this speed, m/s. */
+const BRACED = 0.1;
+const BRACE_SPEED = 0.8;
 /** Rolled further than this the board stops holding the rider up, so the feet don't go there. */
 const BANK_LIMIT = 1.1;
+/** Assisted riders stay upright below the first speed and use their full lean from the second, m/s. */
+const LEAN_FROM = 2.2;
+const LEAN_FULL = 8;
 /** With steady carving off, riders lean further than maxLean by this much, and swing faster, rad/s. */
 const FREE_LEAN = 1.2;
 /** How much of the lean the rider keeps in the air. */
@@ -59,8 +65,8 @@ const ANKLE_LIMIT = 150;
 /** Seconds over which the rider senses movement. */
 const REACTION = 0.015;
 const LANDING_LIMIT = 6500;
-/** How hard the arms let a tightening rope slow the rider's slide away from it, m/s2. */
-const ARMS_TAKE = 13;
+/** How hard a slack rope pulls as it straightens, m/s2. It has to drag through the water, and the arms give with it. */
+const SLACK_PULL = 4;
 const RESTART_AFTER = 3;
 /** Slower than this, a fall is just getting wet, m/s. */
 const STOPPING_SPEED = 2.2;
@@ -681,7 +687,7 @@ export class World {
       // --- Side to side: lean into the turn, and bank the board to stay under the lean.
       const steady = this.assists.steadyCarving;
       // A slow board can't hold a deep lean. Assisted riders ease off before they find out.
-      const carving = steady ? clamp((speed - 2.8) / 4.6, 0, 1) : smoothstep(1.5, 6, speed);
+      const carving = steady ? clamp((speed - LEAN_FROM) / (LEAN_FULL - LEAN_FROM), 0, 1) : smoothstep(1.5, 6, speed);
       const wantedLean = this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving;
       const quick = t.leanQuickness;
       const eased = 1 - SLIDE_EASE * this.airDown * smoothstep(10 * DEG, 30 * DEG, Math.abs(slip));
@@ -706,8 +712,9 @@ export class World {
 
       // --- Front to back: keep the board under the hips, and learn how far to lean on the rope.
       const e = -ahead;
-      // A dropping nose is a warning to come off the front foot.
-      const noseRoom = clamp(0.25 + 5 * pitch, 0.05, FOOT_SPREAD);
+      // A nose below level is a warning to come off the front foot. Until then the rider needs all of it: pressing
+      // there is the only way to stop falling forward.
+      const noseRoom = clamp(FOOT_SPREAD + 5 * pitch, 0.05, FOOT_SPREAD);
       // In a slide, weight on the front foot brings the tail back and weight on the back foot lets it go further.
       const sliding = Math.abs(this.kicking) * this.airDown;
       const tooFar = clamp(Math.abs(slip) - t.slideAngle * DEG, -0.5, 0.5) * sliding;
@@ -718,6 +725,7 @@ export class World {
       const pressAhead = clamp(
         wantedPress - STANCE_GAIN * (e - this.reach) + STANCE_CALM * aheadVel, -FOOT_SPREAD, noseRoom);
       this.reach = clamp(this.reach + LEAN_LEARNING * (pressAhead - wantedPress) * wetness * H, -0.3, 0.55);
+      if (this.telemetry.tension === 0 && this.reach < BRACED) this.reach = Math.min(BRACED, this.reach + BRACE_SPEED * H);
 
       const air = 1 - wetness;
       const pressAcross = clamp(rollTorque / roughForce, -0.19, 0.19);
@@ -876,8 +884,11 @@ export class World {
     g.fill(0);
     for (let i = 0; i < 3; i++) g[i + 6] = d[i] / distance;
     const slack = t.ropeLength - distance;
-    // Arms take up the last of the slack with a steady pull, so the rope comes tight without a yank.
-    const allowed = g[6] * this.towSpeed + (slack > 0 ? Math.min(slack / H, Math.sqrt(2 * ARMS_TAKE * slack)) : (slack / H) * 0.2);
+    // The slack comes out with a steady pull, so the rope comes tight without a yank. Closing any faster than this,
+    // a steady pull could no longer stop it in the slack left after this substep.
+    const perStep = SLACK_PULL * H;
+    const closing = slack > 0 ? Math.sqrt(perStep ** 2 + 2 * SLACK_PULL * slack) - perStep : (slack / H) * 0.2;
+    const allowed = g[6] * this.towSpeed + closing;
     const going = g[6] * x[6] + g[7] * x[7] + g[8] * x[8];
     if (going <= allowed) return 0;
     choleskySolve(a, N, g, gx);

@@ -1,6 +1,7 @@
 import { neutralControls, type Controls } from '../src/sim/controls.ts';
+import { rotationMatrix } from '../src/sim/math.ts';
 import { defaultTuning, type Tuning } from '../src/sim/tuning.ts';
-import { World, type WorldOptions } from '../src/sim/world.ts';
+import { TOW_HEIGHT, World, type WorldOptions } from '../src/sim/world.ts';
 
 export const DEG = 180 / Math.PI;
 export const NO_ASSISTS = { steadyCarving: false, softLanding: false };
@@ -30,6 +31,16 @@ export function* roughRiding(seed: number, steps: number): Generator<Controls> {
   }
 }
 
+/** Hard out to one side, back towards the rope, then a few small corrections, some with the weight forward. */
+export function cutBack(next: () => number, side: number) {
+  const pick = <T,>(from: T[]) => from[Math.floor(next() * from.length)];
+  let end = 0;
+  const hold = (seconds: number, edge: number, trim: number) => ({ until: (end += seconds), keys: { edge, trim } });
+  const parts = [hold(1 + 3 * next(), side, 0), hold(0.5 + 2 * next(), -side, 0)];
+  for (let i = 0; i < 3; i++) parts.push(hold(0.2 + next(), pick([-1, 0, 0, 1]), pick([0, 1])));
+  return { seconds: end + 1.5, plan: (t: number): Partial<Controls> => parts.find((part) => t < part.until)?.keys ?? {} };
+}
+
 export const world = (options: Omit<WorldOptions, 'tuning'> & { tuning?: Partial<Tuning> } = {}) =>
   new World({ ...options, tuning: { ...defaultTuning(), ...options.tuning } });
 
@@ -41,6 +52,19 @@ export function ride(w: World, seconds: number, plan: (t: number) => Partial<Con
     each?.(i / 120);
   }
   return w;
+}
+
+/** Rope to spare, m, and how far the nose points off the way the rope pulls, in degrees. */
+export function ropeOf(w: World) {
+  const rot = new Float64Array(9);
+  rotationMatrix(w.boardRot, rot);
+  const x = w.towX - w.riderPos[0];
+  const z = -w.riderPos[2];
+  const turn = (Math.atan2(rot[2], rot[0]) - Math.atan2(z, x)) * DEG;
+  return {
+    slack: w.tuning.ropeLength - Math.hypot(x, TOW_HEIGHT - w.riderPos[1], z),
+    off: Math.abs(((turn + 540) % 360) - 180),
+  };
 }
 
 /** Every number that makes up the state of a ride. */
