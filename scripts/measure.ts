@@ -72,6 +72,14 @@ for (const [name, options, trim] of [
 
 {
   const w = world();
+  ride(w, 20, (t) => ({ edge: [0, 1, -1, 0][Math.floor(t) % 4], crouch: Math.floor(t * 2) % 5 === 4 }));
+  const { rope, legs, water, air, error } = w.energy;
+  const kj = (joules: number) => (joules / 1000).toFixed(1);
+  row('Energy over 20 s of carving and popping', `rope ${kj(rope)} kJ, legs ${kj(legs)}, water ${kj(water)}, air ${kj(air)}, unexplained ${error.toFixed(1)} J (${((100 * Math.abs(error)) / rope).toFixed(2)}%)`);
+}
+
+{
+  const w = world();
   for (const controls of roughRiding(9, 3000)) w.step(controls);
   const times: number[] = [];
   for (const controls of roughRiding(11, 24000)) {

@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "measure": "node scripts/measure.ts"
+    "measure": "node scripts/measure.ts",
+    "playtest": "vite build && node scripts/playtest.ts"
   },
   "dependencies": {
     "three": "^0.187.0"
