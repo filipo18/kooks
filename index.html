@@ -26,7 +26,10 @@
         <div><dt><kbd>W</kbd> <kbd>S</kbd></dt><dd>Weight forward or back</dd></div>
         <div><dt><kbd>S</kbd> <kbd>D</kbd></dt><dd>Hold both to slide. S and A for the other side</dd></div>
         <div><dt><kbd>Space</kbd></dt><dd>Hold to crouch, let go to pop</dd></div>
-        <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Tow faster or slower</dd></div>
+        <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Tow speed, or kite power when it’s on</dd></div>
+        <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Steer the kite</dd></div>
+        <div><dt><kbd>K</kbd></dt><dd>Kite on or off</dd></div>
+        <div><dt><kbd>V</kbd></dt><dd>Waves on or off</dd></div>
         <div><dt><kbd>X</kbd></dt><dd>Let go of the rope</dd></div>
         <div><dt><kbd>R</kbd></dt><dd>Start again</dd></div>
         <div><dt><kbd>T</kbd></dt><dd>Tuning</dd></div>
@@ -34,7 +37,11 @@
       </dl>
     </main>
 
-    <button id="panel-button" type="button" aria-controls="panel" aria-expanded="false">Tuning</button>
+    <div id="corner">
+      <button id="kite-button" type="button" aria-pressed="false">Kite</button>
+      <button id="waves-button" type="button" aria-pressed="false">Waves</button>
+      <button id="panel-button" type="button" aria-controls="panel" aria-expanded="false">Tuning</button>
+    </div>
     <aside id="panel" aria-label="Tuning" hidden></aside>
     <noscript>Kooks needs JavaScript to run.</noscript>
     <script type="module" src="/src/app/main.ts"></script>

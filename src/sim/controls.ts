@@ -4,6 +4,8 @@ export interface Controls {
   edge: number;
   /** Weight on the feet. -1 is back, 1 is forward. */
   trim: number;
+  /** Steer the kite. -1 is left, 1 is right. */
+  steer: number;
   /** Tow speed down or up. */
   power: number;
   /** Legs bent while true. Letting go extends them. */
@@ -15,6 +17,7 @@ export interface Controls {
 export const neutralControls = (): Controls => ({
   edge: 0,
   trim: 0,
+  steer: 0,
   power: 0,
   crouch: false,
   release: false,

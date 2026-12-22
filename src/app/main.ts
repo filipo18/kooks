@@ -4,7 +4,7 @@ import { Keyboard } from '../input/keyboard.ts';
 import { View } from '../render/view.ts';
 import { neutralControls } from '../sim/controls.ts';
 import { defaultTuning } from '../sim/tuning.ts';
-import type { CrashCause } from '../sim/world.ts';
+import type { CrashCause, Switches } from '../sim/world.ts';
 import { Game } from './game.ts';
 import { Meter } from './meter.ts';
 import { Panel } from './panel.ts';
@@ -81,6 +81,21 @@ function start(): void {
     panelButton.setAttribute('aria-expanded', String(!panelBox.hidden));
   }
 
+  const SWITCH_KEYS: Record<string, keyof Switches> = { KeyK: 'kite', KeyV: 'waves' };
+  const switchButtons = { kite: find<HTMLButtonElement>('kite-button'), waves: find<HTMLButtonElement>('waves-button') };
+  function flip(key: keyof Switches): void {
+    const fresh = game.change(key, game.switches[key] ? 0 : 1);
+    switchButtons[key].setAttribute('aria-pressed', String(game.switches[key]));
+    // Nothing is drawn while paused, so show the new ride now.
+    if (fresh && state === 'paused') view.render(game.pose, 0);
+  }
+  for (const key of Object.values(SWITCH_KEYS)) {
+    switchButtons[key].addEventListener('click', (event) => {
+      flip(key);
+      if (event.detail > 0) switchButtons[key].blur();
+    });
+  }
+
   cover.addEventListener('click', () => go('playing'));
   panelButton.addEventListener('click', (event) => {
     toggleTuning();
@@ -89,6 +104,12 @@ function start(): void {
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(event.key)) return;
     const typing = event.target instanceof Element && event.target.closest('input, textarea, button');
+    // Before the rest, so these never start or resume a ride.
+    const key = SWITCH_KEYS[event.code];
+    if (key) {
+      if (!typing && !event.repeat && state !== 'broken') flip(key);
+      return;
+    }
     if (state === 'playing') {
       if (event.code === 'Escape') go('paused');
       else if (event.code === 'KeyT' && !typing) toggleTuning();

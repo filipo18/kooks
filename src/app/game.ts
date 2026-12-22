@@ -2,11 +2,11 @@ import { blendPose, emptyPose, readPose } from '../render/pose.ts';
 import type { Controls } from '../sim/controls.ts';
 import { applySetting, record, recordedSteps, startRecording, type Recording, type Setting } from '../sim/recording.ts';
 import { TUNING, type Tuning } from '../sim/tuning.ts';
-import { STEP, World, type Assists } from '../sim/world.ts';
+import { STEP, World, type Assists, type Switches } from '../sim/world.ts';
 import { Stepper } from './stepper.ts';
 
-/** These shape the board or the rope, so changing one starts a new ride. */
-export const needsNewRide = (key: Setting) => key in TUNING && (TUNING[key as keyof Tuning].group === 'Board' || key === 'ropeLength');
+/** These shape the board or the rope, or change how a ride begins, so changing one starts a new ride. */
+export const needsNewRide = (key: Setting) => key === 'kite' || key in TUNING && (TUNING[key as keyof Tuning].group === 'Board' || key === 'ropeLength');
 
 /** Runs the physics at its own fixed pace and hands out blended pictures of it. */
 export class Game {
@@ -14,6 +14,7 @@ export class Game {
   recording: Recording;
   readonly tuning: Tuning;
   readonly assists: Assists;
+  readonly switches: Switches = { kite: false, waves: false };
   readonly stepper = new Stepper(STEP);
   readonly pose = emptyPose();
   /** Time the last frame spent on physics, ms, and how many steps it ran. */
@@ -30,11 +31,11 @@ export class Game {
 
   private begin(): [World, Recording] {
     // The world keeps its own copies, so a recording can tell what changed and when.
-    const world = new World({ tuning: { ...this.tuning }, assists: this.assists });
+    const world = new World({ tuning: { ...this.tuning }, assists: this.assists, switches: this.switches });
     readPose(world, this.now);
     readPose(world, this.before);
     readPose(world, this.pose);
-    return [world, startRecording(this.tuning, this.assists)];
+    return [world, startRecording(this.tuning, this.assists, 0, this.switches)];
   }
 
   newRide(): void {
@@ -50,6 +51,7 @@ export class Game {
   /** Returns whether it started a new ride. */
   change(key: Setting, value: number): boolean {
     if (key === 'steadyCarving' || key === 'softLanding') this.assists[key] = value > 0;
+    else if (key === 'kite' || key === 'waves') this.switches[key] = value > 0;
     else this.tuning[key] = value;
     if (needsNewRide(key)) {
       this.newRide();

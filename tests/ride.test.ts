@@ -182,7 +182,7 @@ test('a timed crouch and release gets airborne, and doing nothing does not', () 
 test('leaning much too far crashes, frees the feet and rope, and restarts clean', () => {
   const w = world({ assists: NO_ASSISTS, tuning: { maxLean: 70 } });
   let t = 0;
-  while (w.mode === 'riding' && t++ < 1200) w.step({ edge: 1, trim: 0, power: 0, crouch: false, release: false, restart: false });
+  while (w.mode === 'riding' && t++ < 1200) w.step({ edge: 1, trim: 0, steer: 0, power: 0, crouch: false, release: false, restart: false });
   expect(w.mode).toBe('crashed');
   expect(w.roped).toBe(false);
   expect(w.tumble).not.toBeNull();
@@ -200,7 +200,7 @@ test('leaning much too far crashes, frees the feet and rope, and restarts clean'
 test('the restart key works at any moment', () => {
   const w = world();
   ride(w, 1.2, () => ({ edge: 1 }));
-  w.step({ edge: 0, trim: 0, power: 0, crouch: false, release: false, restart: true });
+  w.step({ edge: 0, trim: 0, steer: 0, power: 0, crouch: false, release: false, restart: true });
   expect(w.mode).toBe('riding');
   expect(w.telemetry.lean).toBeCloseTo(0, 3);
   expect(w.telemetry.speed).toBeCloseTo(8, 1);

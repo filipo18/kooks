@@ -1,6 +1,6 @@
 import { neutralControls, type Controls } from './controls.ts';
 import { defaultTuning, type Tuning, type TuningKey } from './tuning.ts';
-import { World, type Assists } from './world.ts';
+import { World, type Assists, type Switches } from './world.ts';
 
 /**
  * Everything needed to repeat a ride exactly: the settings and the controls on every step.
@@ -12,26 +12,29 @@ export interface Recording {
   seed: number;
   tuning: Tuning;
   assists: Assists;
+  /** As they were when the ride started. */
+  switches: Switches;
   /** Runs of identical controls: how many steps, then the controls. */
   runs: [number, Controls][];
   /** Settings changed while riding: before which step, which one, and its new value. */
   changes: [number, Setting, number][];
 }
 
-export type Setting = TuningKey | keyof Assists;
+export type Setting = TuningKey | keyof Assists | keyof Switches;
 
 /** Changes one setting on a running world. Assists count as on above 0. */
 export function applySetting(world: World, key: Setting, value: number): void {
   if (key === 'steadyCarving' || key === 'softLanding') world.assists[key] = value > 0;
+  else if (key === 'kite' || key === 'waves') world.switches[key] = value > 0;
   else world.tuning[key] = value;
 }
 
-export function startRecording(tuning: Tuning, assists: Assists, seed = 0): Recording {
-  return { version: 1, seed, tuning: { ...tuning }, assists: { ...assists }, runs: [], changes: [] };
+export function startRecording(tuning: Tuning, assists: Assists, seed = 0, switches: Switches = { kite: false, waves: false }): Recording {
+  return { version: 1, seed, tuning: { ...tuning }, assists: { ...assists }, switches: { ...switches }, runs: [], changes: [] };
 }
 
 const same = (a: Controls, b: Controls) =>
-  a.edge === b.edge && a.trim === b.trim && a.power === b.power &&
+  a.edge === b.edge && a.trim === b.trim && a.steer === b.steer && a.power === b.power &&
   a.crouch === b.crouch && a.release === b.release && a.restart === b.restart;
 
 export function record(recording: Recording, controls: Controls): void {
@@ -48,7 +51,7 @@ export function* playback(recording: Recording): Generator<Controls> {
 }
 
 export function replay(recording: Recording): World {
-  const world = new World({ tuning: { ...recording.tuning }, assists: recording.assists });
+  const world = new World({ tuning: { ...recording.tuning }, assists: recording.assists, switches: recording.switches });
   let step = 0;
   let change = 0;
   for (const controls of playback(recording)) {
@@ -69,6 +72,7 @@ export function parseRecording(text: string): Recording {
     seed: data.seed ?? 0,
     tuning: { ...defaultTuning(), ...data.tuning },
     assists: { steadyCarving: true, softLanding: true, ...data.assists },
+    switches: { kite: false, waves: false, ...data.switches },
     runs: data.runs.map(([steps, controls]) => [steps, { ...neutralControls(), ...controls }]),
     changes: data.changes ?? [],
   };

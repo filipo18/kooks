@@ -105,9 +105,16 @@ export interface Assists {
   softLanding: boolean;
 }
 
+/** Things the player turns on and off. */
+export interface Switches {
+  kite: boolean;
+  waves: boolean;
+}
+
 export interface WorldOptions {
   tuning?: Tuning;
   assists?: Partial<Assists>;
+  switches?: Partial<Switches>;
   water?: Water;
   /** Hull samples along and across the board. */
   stations?: number;
@@ -161,6 +168,7 @@ export interface Telemetry {
 export class World {
   readonly tuning: Tuning;
   readonly assists: Assists;
+  readonly switches: Switches;
   readonly water: Water;
   readonly board: BoardShape;
 
@@ -239,6 +247,7 @@ export class World {
     this.options = options;
     this.tuning = options.tuning ?? defaultTuning();
     this.assists = { steadyCarving: true, softLanding: true, ...options.assists };
+    this.switches = { kite: false, waves: false, ...options.switches };
     this.water = options.water ?? flatWater;
     this.board = buildBoard(this.tuning, options.stations, options.across);
     const { boardMass: m, boardLength: l, boardWidth: w } = this.tuning;

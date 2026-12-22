@@ -43,6 +43,7 @@ export class Keyboard {
     const { controls } = this;
     controls.edge = on('KeyD') - on('KeyA');
     controls.trim = on('KeyW') - on('KeyS');
+    controls.steer = on('ArrowRight') - on('ArrowLeft');
     controls.power = on('ArrowUp') - on('ArrowDown');
     controls.crouch = on('Space') === 1;
     controls.release = this.tapped.has('KeyX');
