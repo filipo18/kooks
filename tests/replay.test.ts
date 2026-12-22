@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Stepper } from '../src/app/stepper.ts';
 import { blendPose, emptyPose, readPose } from '../src/render/pose.ts';
-import { parseRecording, playback, record, replay, startRecording } from '../src/sim/recording.ts';
+import { applySetting, parseRecording, playback, record, replay, startRecording } from '../src/sim/recording.ts';
 import { defaultTuning } from '../src/sim/tuning.ts';
 import { STEP, World } from '../src/sim/world.ts';
 import { roughRiding, state } from './helpers.ts';
@@ -47,6 +47,23 @@ test('a recorded minute ends exactly the same when drawn at 30, 60 and 144 fps',
 test('a ride survives being saved as text', () => {
   const { recording, end } = recordedRide();
   expect(state(replay(parseRecording(JSON.stringify(recording))))).toEqual(end);
+});
+
+test('settings changed in the middle of a ride are part of the recording', () => {
+  const recording = startRecording(defaultTuning(), assists);
+  const w = new World({ tuning: { ...recording.tuning }, assists });
+  let step = 0;
+  for (const controls of roughRiding(3, 1200)) {
+    if (step === 400) {
+      recording.changes.push([step, 'maxLean', 30], [step, 'steadyCarving', 0]);
+      applySetting(w, 'maxLean', 30);
+      applySetting(w, 'steadyCarving', 0);
+    }
+    record(recording, controls);
+    w.step(controls);
+    step++;
+  }
+  expect(state(replay(recording))).toEqual(state(w));
 });
 
 test('a long stall drops time and counts it, instead of racing to catch up', () => {

@@ -22,8 +22,8 @@ const H = STEP / SUBSTEPS;
 const N = 9;
 
 export const TOW_HEIGHT = 2.5;
-const STANCE_CENTRE = -0.2;
-const FOOT_SPREAD = 0.4;
+export const STANCE_CENTRE = -0.2;
+export const FOOT_SPREAD = 0.4;
 /** Foot room always kept back for catching a stumble, m. */
 const FOOT_RESERVE = 0.2;
 /** How firmly the feet keep the board under the hips, front to back. */

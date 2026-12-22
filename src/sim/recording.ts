@@ -1,5 +1,5 @@
 import { neutralControls, type Controls } from './controls.ts';
-import { defaultTuning, type Tuning } from './tuning.ts';
+import { defaultTuning, type Tuning, type TuningKey } from './tuning.ts';
 import { World, type Assists } from './world.ts';
 
 /**
@@ -14,10 +14,20 @@ export interface Recording {
   assists: Assists;
   /** Runs of identical controls: how many steps, then the controls. */
   runs: [number, Controls][];
+  /** Settings changed while riding: before which step, which one, and its new value. */
+  changes: [number, Setting, number][];
+}
+
+export type Setting = TuningKey | keyof Assists;
+
+/** Changes one setting on a running world. Assists count as on above 0. */
+export function applySetting(world: World, key: Setting, value: number): void {
+  if (key === 'steadyCarving' || key === 'softLanding') world.assists[key] = value > 0;
+  else world.tuning[key] = value;
 }
 
 export function startRecording(tuning: Tuning, assists: Assists, seed = 0): Recording {
-  return { version: 1, seed, tuning: { ...tuning }, assists: { ...assists }, runs: [] };
+  return { version: 1, seed, tuning: { ...tuning }, assists: { ...assists }, runs: [], changes: [] };
 }
 
 const same = (a: Controls, b: Controls) =>
@@ -30,6 +40,8 @@ export function record(recording: Recording, controls: Controls): void {
   else recording.runs.push([1, { ...controls }]);
 }
 
+export const recordedSteps = (recording: Recording) => recording.runs.reduce((sum, [steps]) => sum + steps, 0);
+
 /** The controls for each step in turn. */
 export function* playback(recording: Recording): Generator<Controls> {
   for (const [steps, controls] of recording.runs) for (let i = 0; i < steps; i++) yield controls;
@@ -37,7 +49,15 @@ export function* playback(recording: Recording): Generator<Controls> {
 
 export function replay(recording: Recording): World {
   const world = new World({ tuning: { ...recording.tuning }, assists: recording.assists });
-  for (const controls of playback(recording)) world.step(controls);
+  let step = 0;
+  let change = 0;
+  for (const controls of playback(recording)) {
+    for (; change < recording.changes.length && recording.changes[change][0] <= step; change++) {
+      applySetting(world, recording.changes[change][1], recording.changes[change][2]);
+    }
+    world.step(controls);
+    step++;
+  }
   return world;
 }
 
@@ -50,5 +70,6 @@ export function parseRecording(text: string): Recording {
     tuning: { ...defaultTuning(), ...data.tuning },
     assists: { steadyCarving: true, softLanding: true, ...data.assists },
     runs: data.runs.map(([steps, controls]) => [steps, { ...neutralControls(), ...controls }]),
+    changes: data.changes ?? [],
   };
 }
