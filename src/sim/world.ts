@@ -200,6 +200,38 @@ const KNEES_SPARE = 0.06;
 const KNEES_FASTEST = 2;
 /** How much less gap a popping rider waits for in heavy water before pulling the board up, m per g. */
 const TUCK_SOONER = 0.3;
+/** Below the first speed S no longer brakes, and from the second it brakes fully, m/s. */
+const BRAKE_FROM = 2.5;
+const BRAKE_FULL = 5;
+/** How fast the rider sits back into a brake and gets up again, 1/s. */
+const BRAKE_IN = 5;
+const BRAKE_OUT = 2;
+/** How high a braking rider holds the nose, degrees, and how much higher for each (m/s)². A fast board drags least
+ * with its nose about 9 degrees up, so it has to go well past that. */
+const BRAKE_NOSE = 14;
+const BRAKE_NOSE_SPEED = 0.04;
+/** How far back the hips go to brake, m, and how much further for each m/s, up to the fast speed. */
+const BRAKE_HIPS = 0.3;
+const BRAKE_HIPS_SPEED = 0.045;
+const BRAKE_FAST = 10;
+/** Where the hips come back to, m. */
+const BRAKE_HIPS_AFTER = 0.15;
+/** How fast the rider leans further back while the nose is too low, m/s for each radian. */
+const BRAKE_LEARN = 0.5;
+/** Where a braking rider presses, m from the middle of the stance, and how far past the back foot that can go.
+ * Past the back foot, the front foot pulls up on its strap. */
+const BRAKE_PRESS = -0.55;
+const BRAKE_ROOM = 0.3;
+/** How far the knees bend to brake, m. */
+const BRAKE_SIT = 0.15;
+/** With the body fully wound up, the hips let the nose swing this far past straight so the water unwinds it, rad. */
+const BRAKE_UNWIND = 0.25;
+/** A body wound up more than this by a slide has to unwind before it can brake, as a share of the body's swing. */
+const BRAKE_WOUND = 0.4;
+/** A rope that pulls them sideways harder than this, N, takes leaning against, and sitting back waits. */
+const BRAKE_SIDEWAYS = 200;
+/** A swell that lifts or drops the rider faster than this, m/s, makes them stand up out of a brake to stay over the board. */
+const BRAKE_SWELL = 0.7;
 
 /** With no edge held, the rider leans at most this far to come back behind the tow. */
 const HOME_LEAN = 24 * DEG;
@@ -398,6 +430,10 @@ export class World {
   /** How far the legs trail behind the hips in the air, m. */
   private trailing = 0;
   private trailVel = 0;
+  /** How much the rider is sitting back to brake, 0 to 1. */
+  private braking = 0;
+  /** How far back that puts the hips, m. */
+  private brakeHips = 0;
   /** Seconds since the player let go of the edge. */
   private letGo = 0;
   /** Seconds since the pull fell away, and how fast the handle is coming in, m/s. */
@@ -502,6 +538,7 @@ export class World {
     this.trailing = this.trailVel = 0;
     this.braced = 1;
     this.popping = this.sprung = this.absorbing = this.kicking = this.spinLeft = this.stamped = 0;
+    this.braking = this.brakeHips = 0;
     this.spun = false;
     this.kite = this.switches.kite ? new Kite() : null;
     this.stance.start();
@@ -587,7 +624,7 @@ export class World {
 
     // Water that is coming up closes the gap, so after a pop it counts as off the water sooner.
     const leftBelow = this.sprung > 0 ? 0.03 - TUCK_SOONER * Math.max(0, this.heave) : 0.03;
-    let target = STANDING;
+    let target = STANDING - BRAKE_SIT * this.braking;
     let speed = 0.9;
     // With soft landings on, the legs come down to meet the water even if Space is still held.
     const reaching = this.assists.softLanding && this.telemetry.airborne && this.riderVel[1] - this.footing[4] < -0.6;
@@ -1025,7 +1062,7 @@ export class World {
       const intoFace = tipped * this.edge < 0 ? Math.abs(this.edge) * tipped : 0;
       const turning = kite
         ? stance.steer(this.edge, (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving, boardVel[0], boardVel[2], kite, H)
-        : this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving + this.leanHome(speed);
+        : this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving + this.leanHome(speed) * (1 - this.braking);
       const wantedLean = turning / heavier + intoFace;
       const pace = kite ? stance.pace : 1;
       const eased = 1 - SLIDE_EASE * this.airDown * smoothstep(10 * DEG, 30 * DEG, Math.abs(slip));
@@ -1085,11 +1122,36 @@ export class World {
       const slackTurn = this.roped && !kite ? Math.abs(this.edge) * (1 - smoothstep(ARMS_HOLD, HOME_PULL, this.telemetry.tension)) : 0;
       const shift = this.trim > 0 ? this.trim * (1 - TURN_EASE * slackTurn) : this.trim;
       const shifted = Math.max(furthestBack, 0.02 - (kite ? KITE_STANCE : 0) + (shift * t.weightShift * clamp(speed / 7, 0.3, 1) - sitBack) * (1 - round));
-      const wantedPress = clamp(shifted + SLIDE_FEET * tooFar, furthestBack, noseRoom - FOOT_RESERVE);
+      // --- Weight back with no edge: sit back over the tail and hold the nose up, so the tail digs in and brakes.
+      const wound = this.bodySpin[1] / (t.bodySwing + 1e-6);
+      // Legs that load a jump or take a landing are needed right under the hips.
+      const jumping = this.wasCrouched || this.popping > 0 || this.absorbing > 0;
+      const [toX, toZ] = [this.towX - riderPos[0], -riderPos[2]];
+      const sideways = (this.telemetry.tension * Math.abs(toX * r0 + toZ * r2)) / Math.hypot(toX, toZ);
+      const wantedBrake = (kite || jumping ? 0 : wetness) * smoothstep(0.5, 1, -this.trim * (1 - Math.abs(this.edge)))
+        * smoothstep(BRAKE_FROM, BRAKE_FULL, speed)
+        * (1 - smoothstep(BRAKE_WOUND, BRAKE_WOUND + 0.1, Math.abs(wound)))
+        * (1 - smoothstep(BRAKE_SIDEWAYS, 2 * BRAKE_SIDEWAYS, sideways))
+        * (1 - smoothstep(BRAKE_SWELL, 2 * BRAKE_SWELL, Math.abs(footing[4])));
+      const before = this.braking;
+      this.braking = approach(before, wantedBrake, (wantedBrake > this.braking ? BRAKE_IN : BRAKE_OUT) * H);
+      const brake = Math.min(1, 4 * this.braking);
+      const nose = (5 + (BRAKE_NOSE + BRAKE_NOSE_SPEED * speed * speed - 5) * this.braking) * DEG;
+      const steadyPress = clamp(shifted + SLIDE_FEET * tooFar, furthestBack, noseRoom - FOOT_RESERVE);
+      const wantedPress = steadyPress + (BRAKE_PRESS - steadyPress) * this.braking;
+      const tailRoom = FOOT_SPREAD + BRAKE_ROOM * brake;
       const pressAhead = clamp(
-        wantedPress - STANCE_GAIN * (e - this.reach) + STANCE_CALM * aheadVel, -FOOT_SPREAD, noseRoom);
+        wantedPress - STANCE_GAIN * (e - this.reach) + STANCE_CALM * aheadVel, -tailRoom, noseRoom);
+      // The rider's own speed, because the rope shakes the board's.
+      const sitting = BRAKE_HIPS + BRAKE_HIPS_SPEED * Math.min(Math.hypot(riderVel[0], riderVel[2]), BRAKE_FAST);
+      const sat = this.braking - before;
+      let settle = before * (sitting - this.brakeHips);
+      if (sat > 0) settle += Math.max(0, sitting - this.reach) * (sat / (1 - before));
+      else if (sat < 0) settle += Math.min(0, BRAKE_HIPS_AFTER - this.reach) * (-sat / before);
+      this.brakeHips = sitting;
       const hurry = pressAhead > wantedPress && this.reach < HIPS_FORWARD ? CATCH_UP : 1;
-      this.reach = clamp(this.reach + LEAN_LEARNING * (kite ? KITE_LEARNING : 1) * hurry * (pressAhead - wantedPress) * wetness * H, -0.3, 0.55);
+      const learning = LEAN_LEARNING * (kite ? KITE_LEARNING : 1) * hurry * (pressAhead - wantedPress) * (1 - brake) + BRAKE_LEARN * (nose - pitch) * brake;
+      this.reach = clamp(this.reach + settle + learning * wetness * H, -0.3, 0.55 + 0.5 * brake);
       this.reach += (SPIN_BRACE * Math.cos(slip) - this.reach) * round * SPIN_CATCH * H;
       if (this.reach > SLIDE_REACH) this.reach = Math.max(SLIDE_REACH, this.reach - SLIDE_GATHER * sliding * H);
       const braced = this.roped ? 0 : HIPS_BACK * Math.abs(this.edge) * (1 - Math.max(0, this.trim));
@@ -1117,8 +1179,12 @@ export class World {
       const harder = wantedKick * this.kicking >= 0 && Math.abs(wantedKick) > Math.abs(this.kicking);
       this.kicking = approach(this.kicking, wantedKick, (harder ? KICK_IN : KICK_OUT) * H);
       const kick = this.popping > 0 ? 0 : this.kicking;
-      const swung = -slip * (1 - round) - slideAngle * kick;
-      const effort = spinning ? t.hipTwist : Math.max(45 * Math.max(air, this.airDown), t.hipTwist * Math.abs(kick));
+      // With the weight ahead of the fins the water keeps the nose straight, and hips twisting against it only wind up.
+      // Behind them it no longer does, and the hips have to.
+      const [backFin, frontFin] = this.board.fins;
+      const behind = brake * smoothstep(-frontFin.position[0], -backFin.position[0], -STANCE_CENTRE - this.pressure[0]);
+      const swung = -slip * (1 - round) - slideAngle * kick - behind * BRAKE_UNWIND * wound;
+      const effort = spinning ? t.hipTwist : Math.max(45 * Math.max(air, this.airDown), t.hipTwist * behind, t.hipTwist * Math.abs(kick));
       const turnTo = clamp(spinning ? SPIN_GAIN * (-into * SPIN_RATE - w[1]) : effort * (3 * swung - 0.33 * w[1]), -effort, effort);
       // Twisting the board one way winds the body up the other way. It unwinds against the water. At speeds where the
       // hips kick, it waits while the board is giving way, or it would swing the nose out from under the rider.

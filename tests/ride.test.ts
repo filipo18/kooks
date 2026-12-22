@@ -195,6 +195,98 @@ test.each([5, 6.5, 8])('W held while cutting back on a slack rope does not throw
   }
 });
 
+test.each([5, 8, 11, 14])('weight back with no edge slows a free board, from %i m/s', (towSpeed) => {
+  const speedAfter = (trim: number) => {
+    const w = world({ tuning: { towSpeed } });
+    ride(w, 1);
+    ride(w, 1.5, () => ({ release: true, trim }));
+    expect(w.mode).toBe('riding');
+    return Math.hypot(w.riderVel[0], w.riderVel[2]);
+  };
+  expect(speedAfter(-1)).toBeLessThan(speedAfter(0) - 0.6);
+});
+
+test('weight back on the way to the rope leaves less of it slack', () => {
+  const slackWith = (trim: number) => {
+    const next = random(11);
+    let total = 0;
+    for (let i = 0; i < 10; i++) {
+      const side = i % 2 ? 1 : -1;
+      const out = 1.2 + 2 * next();
+      const back = out + 0.6 + 1.2 * next();
+      const w = world();
+      let slackest = 0;
+      ride(w, back + 3, (t) => ({ edge: t < out ? side : t < back ? -side : 0, trim: t > back ? trim : 0 }), (t) => {
+        if (t > out) slackest = Math.max(slackest, ropeOf(w).slack);
+      });
+      expect(w.mode, `ride ${i}`).toBe('riding');
+      expect(w.restarts, `ride ${i}`).toBe(0);
+      total += slackest;
+    }
+    return total;
+  };
+  expect(slackWith(-1)).toBeLessThan(0.85 * slackWith(0));
+});
+
+test.each([8, 11, 14])('weight back in the air after a jump still lands, at %i m/s', (towSpeed) => {
+  for (const from of [0.4, 0.5, 0.6, 0.7]) {
+    const w = world({ tuning: { towSpeed } });
+    ride(w, 3, (t) => ({ crouch: t < 0.4, trim: t > from ? -1 : 0 }));
+    expect(w.mode, `S from ${from} s`).toBe('riding');
+    expect(w.restarts, `S from ${from} s`).toBe(0);
+  }
+});
+
+test.each([11, 14])('weight back just after a turn waits while the rope pulls from the side, at %i m/s', (towSpeed) => {
+  const w = world({ tuning: { towSpeed } });
+  ride(w, 7.7, (t) => ({ edge: t < 2 ? -1 : t < 5 ? 1 : 0, trim: t > 5.2 ? -1 : 0 }));
+  expect(w.mode).toBe('riding');
+  expect(w.restarts).toBe(0);
+});
+
+test.each([[8, 3], [11, 3], [14, 1.5]])('weight kept back when a slide ends waits for the body to unwind, at %i m/s after %f s', (towSpeed, slide) => {
+  const w = world({ tuning: { towSpeed } });
+  ride(w, 3 + slide + 2.5, (t) => ({ edge: t < 3 ? -1 : t < 3 + slide ? 1 : 0, trim: t > 3 ? -1 : 0 }));
+  expect(w.mode).toBe('riding');
+  expect(w.restarts).toBe(0);
+});
+
+test.each([[8, 2], [11, 2], [14, 1]])('weight back holds on a swell, at %i m/s on %i m', (towSpeed, swellHeight) => {
+  for (const seed of [2, 3, 4]) {
+    const w = world({ seed, switches: { waves: true }, tuning: { towSpeed, swellHeight } });
+    ride(w, 1.7);
+    ride(w, 0.6, () => ({ edge: seed % 2 ? 1 : -1 }));
+    ride(w, 15, () => ({ trim: -1 }));
+    expect(w.mode, `sea ${seed}`).toBe('riding');
+    expect(w.restarts, `sea ${seed}`).toBe(0);
+  }
+});
+
+test.each([[5, 1.4], [6.5, 1.35], [8, 1.2], [11, 1], [14, 1]])('weight back behind a tight rope at %s m/s rides on, and pulls at least %s times as hard', (towSpeed, harder) => {
+  const w = world({ tuning: { towSpeed } });
+  const before = ride(w, 1).telemetry.tension;
+  // A nudge, so a drift to one side would have something to grow from.
+  ride(w, 0.25, () => ({ edge: 0.6 }));
+  ride(w, 1);
+  let loosest = Infinity;
+  let highest = -Infinity;
+  let pull = 0;
+  ride(w, 14, () => ({ trim: -1 }), (t) => {
+    loosest = Math.min(loosest, w.telemetry.tension);
+    highest = Math.max(highest, w.telemetry.clearance);
+    if (t >= 4) pull += w.telemetry.tension / 1200;
+  });
+  expect(w.mode).toBe('riding');
+  expect(w.restarts).toBe(0);
+  expect(loosest).toBeGreaterThan(0);
+  expect(highest).toBeLessThan(0);
+  expect(pull).toBeGreaterThan(harder * before);
+  ride(w, 2);
+  expect(w.mode).toBe('riding');
+  expect(Math.abs(w.telemetry.speed / towSpeed - 1)).toBeLessThan(0.05);
+  expect(Math.abs(w.telemetry.tension / before - 1)).toBeLessThan(0.1);
+});
+
 test.each([11, 14])('letting go of W and a full turn together does not catch the nose, at %i m/s', (towSpeed) => {
   const next = random(4);
   for (let i = 0; i < 6; i++) {
