@@ -31,9 +31,9 @@ const STANCE_GAIN = 3;
 const STANCE_CALM = 0.32;
 /** How fast the rider learns how far to lean against the pull, 1/s. */
 const LEAN_LEARNING = 1.5;
-/** With the rope slack the hips stay at least this far back, ready for the pull, m. They get there at this speed, m/s. */
-const BRACED = 0.1;
-const BRACE_SPEED = 0.8;
+/** Riders whose hips are less than this far back, m, get them back this many times quicker than they let them forward. */
+const HIPS_FORWARD = 0.1;
+const CATCH_UP = 4;
 /** Rolled further than this the board stops holding the rider up, so the feet don't go there. */
 const BANK_LIMIT = 1.1;
 /** Assisted riders stay upright below the first speed and use their full lean from the second, m/s. */
@@ -65,7 +65,11 @@ const ANKLE_LIMIT = 150;
 /** Seconds over which the rider senses movement. */
 const REACTION = 0.015;
 const LANDING_LIMIT = 6500;
-/** How hard a slack rope pulls as it straightens, m/s2. It has to drag through the water, and the arms give with it. */
+/**
+ * A slack rope starts to pull once the rider has to slow down by the first of these to meet its end gently, and
+ * pulls in full at the second, m/s2. It has to drag through the water, and the arms give with it.
+ */
+const SLACK_PULL_FROM = 1;
 const SLACK_PULL = 4;
 const RESTART_AFTER = 3;
 /** Slower than this, a fall is just getting wet, m/s. */
@@ -733,8 +737,8 @@ export class World {
       const wantedPress = clamp(shifted + SLIDE_FEET * tooFar, furthestBack, noseRoom - FOOT_RESERVE);
       const pressAhead = clamp(
         wantedPress - STANCE_GAIN * (e - this.reach) + STANCE_CALM * aheadVel, -FOOT_SPREAD, noseRoom);
-      this.reach = clamp(this.reach + LEAN_LEARNING * (pressAhead - wantedPress) * wetness * H, -0.3, 0.55);
-      if (this.telemetry.tension === 0 && this.reach < BRACED) this.reach = Math.min(BRACED, this.reach + BRACE_SPEED * H);
+      const hurry = pressAhead > wantedPress && this.reach < HIPS_FORWARD ? CATCH_UP : 1;
+      this.reach = clamp(this.reach + LEAN_LEARNING * hurry * (pressAhead - wantedPress) * wetness * H, -0.3, 0.55);
 
       const air = 1 - wetness;
       const pressAcross = clamp(rollTorque / roughForce, -0.19, 0.19);
@@ -887,21 +891,27 @@ export class World {
    * meets that limit, solved together with everything the pull will move.
    */
   private pullRope(): number {
-    const { riderPos, tuning: t, x, g, gx, a } = this;
+    const { riderPos, riderVel, tuning: t, x, g, gx, a } = this;
     const d: Vec3 = [riderPos[0] - this.towX, riderPos[1] - TOW_HEIGHT, riderPos[2]];
     const distance = length(d);
     g.fill(0);
     for (let i = 0; i < 3; i++) g[i + 6] = d[i] / distance;
     const slack = t.ropeLength - distance;
-    // The slack comes out with a steady pull, so the rope comes tight without a yank. Closing any faster than this,
-    // a steady pull could no longer stop it in the slack left after this substep.
+    // Closing any faster than this, a full pull could no longer stop it in the slack left after this substep.
     const perStep = SLACK_PULL * H;
-    const closing = slack > 0 ? Math.sqrt(perStep ** 2 + 2 * SLACK_PULL * slack) - perStep : (slack / H) * 0.2;
-    const allowed = g[6] * this.towSpeed + closing;
-    const going = g[6] * x[6] + g[7] * x[7] + g[8] * x[8];
-    if (going <= allowed) return 0;
+    const limit = slack > 0 ? Math.sqrt(perStep ** 2 + 2 * SLACK_PULL * slack) - perStep : (slack / H) * 0.2;
+    const closing = g[6] * (x[6] - this.towSpeed) + g[7] * x[7] + g[8] * x[8];
+    let tooFast = closing - limit;
+    if (closing > 0 && slack > closing * H) {
+      // Before that the pull is a share of it, growing with the steady slowing down that would just use up the slack.
+      const slowing = Math.min(SLACK_PULL, closing ** 2 / (2 * (slack - closing * H)));
+      const share = clamp((slowing - SLACK_PULL_FROM) / (SLACK_PULL - SLACK_PULL_FROM), 0, 1);
+      const before = g[6] * (riderVel[0] - this.towSpeed) + g[7] * riderVel[1] + g[8] * riderVel[2];
+      tooFast = Math.max(tooFast, Math.min(closing, share * (closing - before + slowing * H)));
+    }
+    if (tooFast <= 0) return 0;
     choleskySolve(a, N, g, gx);
-    const impulse = (going - allowed) / (g[6] * gx[6] + g[7] * gx[7] + g[8] * gx[8]);
+    const impulse = tooFast / (g[6] * gx[6] + g[7] * gx[7] + g[8] * gx[8]);
     for (let i = 0; i < N; i++) x[i] -= gx[i] * impulse;
     return impulse / H;
   }

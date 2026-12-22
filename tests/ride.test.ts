@@ -101,7 +101,7 @@ test.each([
     const w = world({ tuning: { towSpeed } });
     let fell: string | null = null;
     let slackest = 0;
-    let off = 0;
+    let off = Infinity;
     ride(w, seconds, plan, () => {
       fell ??= w.crashCause;
       if (fell) return;
@@ -146,6 +146,40 @@ test.each([5, 8, 11, 14])('a rope with over 1 m of slack brings the board back u
   expect(hardest).toBeGreaterThan(400);
   expect(hardest).toBeLessThan(850);
   expect(backAt - tightAt).toBeLessThan(2.5);
+});
+
+test.each([5, 8, 11, 14])('the pull of a slack rope builds up instead of starting in one step, at %i m/s', (towSpeed) => {
+  const w = world({ tuning: { towSpeed } });
+  const pull: number[] = [];
+  let slackest = 0;
+  ride(w, 12, (t) => ({ edge: t < 3 ? -1 : t < 5 ? 1 : 0 }), () => {
+    const { tension } = w.telemetry;
+    if (pull.length || (tension > 0 && slackest > 1)) pull.push(tension);
+    else slackest = tension === 0 ? Math.max(slackest, ropeOf(w).slack) : 0;
+  });
+  const hardest = Math.max(...pull);
+  expect(pull[0]).toBeLessThan(40);
+  const built = (pull.findIndex((tension) => tension > 0.9 * hardest) - pull.findIndex((tension) => tension > 40)) / 120;
+  expect(built).toBeGreaterThan(0.3);
+  expect(built).toBeLessThan(1);
+});
+
+test.each<[string, number, (t: number) => Partial<Controls>]>([
+  ['the rope let go', 0.5, () => ({ release: true })],
+  ['the tow slowing down', 1, () => ({ power: -1 })],
+  ['the rope slack after a cut back', 5.3, (t) => ({ edge: t < 3 ? -1 : t < 5 ? 1 : 0 })],
+])('W puts the nose down with %s', (_, from, plan) => {
+  const nose = (trim: number) => {
+    const w = world();
+    const angles: number[] = [];
+    ride(w, from + 2.5, (t) => ({ ...plan(t), trim: t > from ? trim : 0 }), (t) => {
+      if (t > from + 0.5 && w.telemetry.tension === 0) angles.push(w.telemetry.pitch * DEG);
+    });
+    expect(w.mode).toBe('riding');
+    expect(angles.length).toBeGreaterThan(120);
+    return angles.reduce((sum, angle) => sum + angle) / angles.length;
+  };
+  expect(nose(1)).toBeLessThan(nose(0) - 1);
 });
 
 test.each([11, 14])('letting go of W and a full turn together does not catch the nose, at %i m/s', (towSpeed) => {

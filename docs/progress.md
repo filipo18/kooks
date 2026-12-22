@@ -38,13 +38,13 @@ Not tested: any Mac, Safari, Firefox, sound, and how the ride feels.
 
 Turning hard and then back towards the rope leaves it slack, "and then it catches up and pulls hard". With the board pointing along the pull, that shouldn't crash. Right again. The rope came tight with a pull of about 1,600 N, twice the rider's weight, and gave the whole speed difference to the rider in a third of a second. The board did not keep up. The rider pushed on the front foot to stop falling forward, the nose went under, and they flew over it. At a 5 m/s tow this threw them 1 time in 3 with the nose along the pull.
 
-Fixed. The slack now comes out over about a second, with a pull of 600 to 750 N. The rider keeps their hips back while the rope is slack, leans less on a slow board, and can use the whole front foot until the nose is below level. Over 7,200 rides with random timing, falls from a pull within 40 degrees of the nose went from 192 to 7, all 7 with W or S in the mix. With the nose further off, the rope can still throw you. Tests now ride out hard, cut back and make small corrections at 5, 8, 11 and 14 m/s.
+Fixed. The pull now starts from nothing while there is still slack, builds up over about half a second, and peaks at 540 to 740 N. It builds in a quarter of a second, up to about 1,300 N, if you hold the edge against it. The rider gets their hips back quickly when they are too far forward, leans less between about 5 and 8 m/s, and can use the whole front foot until the nose is below level. Over 7,200 rides with random timing, falls from a pull within 40 degrees of the nose went from 192 to 31. All 31 had W or S in the mix, 25 of them at a 5 m/s tow. With the nose further off, the rope can still throw you. Tests now ride out hard, cut back and make small corrections at 5, 8, 11 and 14 m/s.
 
 ### Differences from the build prompt
 
 - A slide starts from S and an edge on the water, with no pop first. Once the fins break loose, air stays down them until the board runs nearly straight, so the slide lasts as long as the keys are held.
 - A rider who stops slips off the board and treads water, with no crash.
-- A slack rope pulls the rider back up to speed over about a second, starting before the last of the slack is gone, so it doesn't snatch. That stands in for the rope dragging through the water and the arms giving with it.
+- A slack rope pulls the rider back up to speed over a second or two, starting before the last of the slack is gone, so it doesn't snatch. That stands in for the rope dragging through the water and the arms giving with it.
 - A restart rides 6 seconds out of sight, so play begins settled.
 - T opens tuning and Esc pauses.
 
@@ -57,7 +57,9 @@ Fixed. The slack now comes out over about a second, with a pull of 600 to 750 N.
 - Popping out of a full turn into a slide falls about 1 time in 20 at 8 and 11 m/s.
 - With assists off, S in a full turn falls up to 3 times in 10, and nearly always at a 5 m/s tow.
 - A 2.4 m board falls in linked turns.
-- With assists off, a full tap on an edge falls at a 6 m/s tow, and with W at 8 m/s.
+- With assists off, a full tap on an edge falls at a 6 m/s tow, and 1 time in 3 at 7 m/s. With W held as well it falls about half the time at 8 m/s.
+- W with an edge right after letting go of the rope falls about 1 time in 10 at 8 m/s.
+- At a 5 m/s tow, W with a full edge on a slack rope can put the nose under as the pull comes, about 1 time in 13.
 - At a 5 m/s tow, a board that has nearly stopped can sink before the slack is gone. The rider ends up swimming.
 
 ### MacBook Air checklist
