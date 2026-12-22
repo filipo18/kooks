@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { DEG, NO_ASSISTS, ride, world } from './helpers.ts';
+import type { Controls } from '../src/sim/controls.ts';
+import { DEG, NO_ASSISTS, random, ride, world } from './helpers.ts';
 
 test('with no assists and no input, the rider planes steadily for 30 seconds', () => {
   const w = world({ assists: NO_ASSISTS });
@@ -24,27 +25,72 @@ test('left and right turn opposite ways by the same amount', () => {
   expect(left.boardPos[0]).toBeCloseTo(right.boardPos[0], 6);
 });
 
-test('a plain edge holds, a harder one breaks the tail loose, and easing off brings it back', () => {
-  const letsGoAt = world().tuning.finPeakAngle;
+test('a plain edge holds', () => {
+  const w = world();
   let widest = 0;
-  const watch = (w: ReturnType<typeof world>) => () => {
+  ride(w, 2, () => ({ edge: 1 }), () => {
     widest = Math.max(widest, Math.abs(w.telemetry.tailSlide) * DEG);
-  };
-  const plain = world();
-  ride(plain, 2, () => ({ edge: 1 }), watch(plain));
-  expect(plain.mode).toBe('riding');
-  expect(widest).toBeLessThan(letsGoAt * 0.8);
+  });
+  expect(w.mode).toBe('riding');
+  expect(widest).toBeLessThan(w.tuning.finPeakAngle * 0.8);
+});
 
-  // Unweight the board, then throw the back foot into the edge.
-  widest = 0;
-  const hard = world();
-  ride(hard, 1.3, (t) => (t < 0.35 ? { crouch: true } : { edge: 1, trim: -1 }), watch(hard));
-  expect(widest).toBeGreaterThan(letsGoAt * 2);
-  ride(hard, 2);
-  expect(hard.mode).toBe('riding');
-  widest = 0;
-  ride(hard, 1, undefined, watch(hard));
-  expect(widest).toBeLessThan(letsGoAt * 0.5);
+test.each([
+  ['from a straight run', 8, 0], ['from a straight run', 11, 0], ['from a straight run', 14, 0],
+  ['in the middle of a turn', 8, 0.9], ['in the middle of a turn', 11, 0.9],
+])('weight back on an edge slides the tail without a hop, %s at %i m/s', (_, towSpeed, turnFirst) => {
+  for (const side of [-1, 1]) {
+    const w = world({ tuning: { towSpeed } });
+    ride(w, 1);
+    ride(w, turnFirst, () => ({ edge: side }));
+
+    let narrowest = Infinity;
+    let widest = 0;
+    let highest = -Infinity;
+    ride(w, 3, () => ({ edge: side, trim: -1 }), (t) => {
+      const slide = Math.abs(w.telemetry.slide) * DEG;
+      widest = Math.max(widest, slide);
+      highest = Math.max(highest, w.telemetry.clearance);
+      if (t > 1) narrowest = Math.min(narrowest, slide);
+    });
+    expect(w.mode).toBe('riding');
+    expect(highest).toBeLessThan(0);
+    expect(narrowest).toBeGreaterThan(20);
+    expect(widest).toBeLessThan(60);
+
+    ride(w, 1);
+    let left = 0;
+    ride(w, 1, undefined, () => {
+      left = Math.max(left, Math.abs(w.telemetry.slide) * DEG);
+    });
+    expect(w.mode).toBe('riding');
+    expect(left).toBeLessThan(8);
+  }
+});
+
+test.each([8, 11, 14])('coming out of a slide does not crash, at %i m/s', (towSpeed) => {
+  const next = random(4);
+  for (let i = 0; i < 6; i++) {
+    const side = i % 2 ? 1 : -1;
+    const slid = 0.6 + next();
+    const after = slid + 0.8 + next();
+    const waysOut: Record<string, (t: number) => Partial<Controls>> = {
+      'let go of S first': (t) => ({ edge: t < after ? side : 0, trim: t < slid ? -1 : 0 }),
+      'let go of the edge first': (t) => ({ edge: t < slid ? side : 0, trim: t < after ? -1 : 0 }),
+      'swap edges': (t) => ({ edge: t < slid ? side : t < after ? -side : 0, trim: t < after ? -1 : 0 }),
+      'let go of the rope': (t) => ({ edge: t < slid ? side : 0, trim: t < slid ? -1 : 0, release: t >= slid }),
+    };
+    // At full speed, weight forward out of a hard turn can catch the nose, slide or no slide.
+    if (towSpeed < 14) {
+      waysOut['throw the weight forward'] = (t) => ({ edge: t < after ? side : 0, trim: t < slid ? -1 : t < after ? 1 : 0 });
+    }
+    for (const [name, plan] of Object.entries(waysOut)) {
+      const w = ride(world({ tuning: { towSpeed } }), after + 2, plan);
+      const what = `${name}, after ${slid.toFixed(2)} s`;
+      expect(w.crashCause, what).toBeNull();
+      expect(w.restarts, what).toBe(0);
+    }
+  }
 });
 
 test('letting go of the rope brings the rider to a stop without a crash', () => {

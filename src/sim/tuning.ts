@@ -27,7 +27,8 @@ export const TUNING = define({
   railPeakAngle: { group: 'Water grip', value: 22, min: 8, max: 45, unit: 'deg', note: 'Slide angle where the rail starts to let go' },
   finGrip: { group: 'Water grip', value: 0.6, min: 0, max: 2, unit: '', note: 'Peak sideways hold of the fins' },
   finPeakAngle: { group: 'Water grip', value: 14, min: 6, max: 40, unit: 'deg', note: 'Slide angle where the fins start to let go' },
-  gripLoss: { group: 'Water grip', value: 0.7, min: 0, max: 0.95, unit: '', note: 'How much grip vanishes once a slide starts' },
+  finHold: { group: 'Water grip', value: 110, min: 50, max: 800, unit: 'N', note: 'Side push that breaks the tail loose. Less slides sooner' },
+  gripLoss: { group: 'Water grip', value: 0.97, min: 0, max: 0.99, unit: '', note: 'How much grip vanishes once a slide starts' },
   finArea: { group: 'Water grip', value: 0.016, min: 0, max: 0.08, unit: 'm2', note: 'Total side area of the fins' },
 
   riderMass: { group: 'Rider', value: 75, min: 45, max: 110, unit: 'kg', note: 'Weight of the rider' },
@@ -38,7 +39,7 @@ export const TUNING = define({
   leanDamping: { group: 'Rider', value: 0.45, min: 0, max: 1, unit: 's', note: 'Calms wobble while leaning' },
   bodySwing: { group: 'Rider', value: 28, min: 0, max: 80, unit: 'N m s', note: 'How much the arms and hips can throw' },
   weightShift: { group: 'Rider', value: 0.26, min: 0.05, max: 0.4, unit: 'm', note: 'How far W and S move the weight' },
-  hipTwist: { group: 'Rider', value: 110, min: 0, max: 400, unit: 'N m', note: 'How hard the hips throw the tail out with S and an edge' },
+  hipTwist: { group: 'Rider', value: 240, min: 0, max: 400, unit: 'N m', note: 'How hard the hips throw the tail out with S and an edge' },
   slideAngle: { group: 'Rider', value: 40, min: 0, max: 80, unit: 'deg', note: 'How far the hips try to swing the tail out' },
 
   legStiffness: { group: 'Legs', value: 7000, min: 2000, max: 20000, unit: 'N/m', note: 'Springiness of the legs' },

@@ -38,7 +38,7 @@ const FREE_LEAN = 1.2;
 /** How much of the lean the rider keeps in the air. */
 const AIR_LEAN = 0.5;
 /** Share of the body's swing that fits in a twist about the vertical. */
-const HIP_SHARE = 0.7;
+const HIP_SHARE = 1.3;
 const FREE_SWING = 3;
 /** Above this speed the feet steer more gently, m/s. */
 const QUICK_SPEED = 11;
@@ -67,6 +67,18 @@ const STOPPING_SPEED = 2.2;
 /** The rider lets go of the board once the hips are this close to the water, m. */
 const HIPS_SINK = 0.3;
 const SETTLE_STEPS = 6 / STEP;
+/** Below this speed the rider doesn't try to kick the tail out, m/s. */
+const KICK_FROM = 4.5;
+/** How much of the lean the rider gives up in a full slide, when there is little grip to lean against. */
+const SLIDE_EASE = 0.35;
+/** How far the rider shifts their weight to steer a slide, m for each radian off the angle they want. */
+const SLIDE_FEET = 0.6;
+/** How fast the rider goes into a kick and eases out of it, 1/s. */
+const KICK_IN = 15;
+const KICK_OUT = 4;
+/** How fast air gets dragged down the fins once they slip, and how fast it washes away again, 1/s. */
+const AIR_ENTERS = 25;
+const AIR_LEAVES = 6;
 
 /** Lumps of the rider's body, as a fraction of the way from the feet (0) to the hips (1) and beyond. */
 const BODY = [
@@ -201,8 +213,17 @@ export class World {
   private feltAheadVel = 0;
   /** Extra bank the rider has learned this turn needs. */
   private bankHabit = 0;
+  /**
+   * How much air has been dragged down along the fins and rails, 0 to 1. It gets in when the tail slips too far
+   * or leaves the water, and it stays until the board runs nearly straight again. That is what makes a slide last.
+   */
+  private airDown = 0;
+  /** Which way the board was slipping when the air got in. 0 with the fins out of the water. */
+  private airSide = 0;
   /** 1 with the board pressed on the water, fading to 0 when it goes light or takes off. */
   private grounded = 1;
+  /** How hard the hips are throwing the tail out, -1 to 1. Right is a right turn. */
+  private kicking = 0;
   private wasCrouched = false;
   private popping = 0;
   private absorbing = 0;
@@ -271,9 +292,10 @@ export class World {
     this.leanGoal = this.leanGoalVel = this.bankHabit = 0;
     this.feltLeanVel = this.feltAheadVel = 0;
     this.grounded = 1;
+    this.airDown = this.airSide = 0;
     this.pressure.fill(0);
     this.wasCrouched = false;
-    this.popping = this.absorbing = 0;
+    this.popping = this.absorbing = this.kicking = 0;
     this.storedEnergy = this.mechanicalEnergy();
     this.measure();
   }
@@ -512,6 +534,9 @@ export class World {
     }
 
     let grip = 0;
+    let slip = 0;
+    let wetness = 0;
+    let load = 0;
     const side = (points: BoardShape['rails'], peak: number, peakAngle: number, soak: number, offset: number) => {
       const s0 = rot[6], s1 = rot[7], s2 = rot[8];
       for (const point of points) {
@@ -525,18 +550,37 @@ export class World {
         if (across * point.side > 0) continue;
         const sine = Math.min(1, Math.abs(across) / (speed + 1e-6));
         // Grip rises, peaks at peakAngle, then fades as the slide grows.
-        const ratio = Math.asin(sine) / peakAngle;
-        // Past the peak, air gets pulled down the side and the rest of the grip goes with it.
-        const lost = t.gripLoss * smoothstep(1, 2.2, ratio);
-        const strength = ((2 * peak) / peakAngle / (1 + ratio * ratio)) * (1 - lost);
+        const angle = Math.asin(sine);
+        const ratio = angle / peakAngle;
+        if (point.side === 0) {
+          slip += wet * angle * Math.sign(across);
+          wetness += wet;
+        }
+        const strength = ((2 * peak) / peakAngle / (1 + ratio * ratio)) * (1 - t.gripLoss * this.airDown);
         const k = half * point.area * wet * (speed + 0.1) * strength;
         this.aim(s0, s1, s2, arm);
         this.addDrag(k, sample.velocity[0] * s0 + sample.velocity[1] * s1 + sample.velocity[2] * s2);
         grip -= k * across;
+        if (point.side === 0) load += k * across;
       }
     };
     side(board.rails, t.railGrip, t.railPeakAngle * DEG, RAIL_HEIGHT, 0);
     side(board.fins, t.finGrip, t.finPeakAngle * DEG, 0.12, 0.02);
+
+    // Fins out of the water carry air back in with them.
+    const wet = wetness > 0.05;
+    const ratio = wet ? Math.abs(slip) / wetness / (t.finPeakAngle * DEG) : 9;
+    const strain = Math.max(ratio, Math.abs(load) / t.finHold);
+    let enters = AIR_ENTERS * smoothstep(0.85, 1.2, strain) * (1 - this.airDown);
+    let leaves = AIR_LEAVES * (1 - smoothstep(0.3, 0.7, ratio)) * this.airDown;
+    // The air clings to one side of the fins. Swing past straight and the water closes over it.
+    if (!wet) this.airSide = 0;
+    else if (this.airSide === 0 || this.airDown < 0.05) this.airSide = Math.sign(slip);
+    else if (slip * this.airSide < 0) {
+      enters = 0;
+      leaves = AIR_ENTERS * this.airDown;
+    }
+    this.airDown = clamp(this.airDown + (enters - leaves) * H, 0, 1);
 
     this.telemetry.lift = lift;
     this.telemetry.floating = floating;
@@ -627,6 +671,9 @@ export class World {
     this.grounded = approach(this.grounded, smoothstep(20, 260, support), 25 * H);
     const wetness = this.grounded;
 
+    /** Which way the board really goes, measured from its nose. Right is positive. */
+    const slip = speed > 1 ? Math.atan2(boardVel[0] * r0 + boardVel[2] * r2, boardVel[0] * f0 + boardVel[2] * f2) : 0;
+
     const twist: Vec3 = [0, 0, 0];
     let shoveAhead = 0;
     let shoveAcross = 0;
@@ -637,8 +684,9 @@ export class World {
       const carving = steady ? clamp((speed - 2.8) / 4.6, 0, 1) : smoothstep(1.5, 6, speed);
       const wantedLean = this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving;
       const quick = t.leanQuickness;
+      const eased = 1 - SLIDE_EASE * this.airDown * smoothstep(10 * DEG, 30 * DEG, Math.abs(slip));
       // In the air there is nothing to lean against, so the rider swings the board back underneath to land on.
-      const aim = wantedLean * (AIR_LEAN + (1 - AIR_LEAN) * wetness);
+      const aim = wantedLean * eased * (AIR_LEAN + (1 - AIR_LEAN) * wetness);
       this.leanGoalVel += (quick * quick * (aim - this.leanGoal) - 2 * quick * this.leanGoalVel) * H;
       const fastest = steady ? 2.3 : FREE_SWING;
       this.leanGoalVel = clamp(this.leanGoalVel, -fastest, fastest);
@@ -660,8 +708,13 @@ export class World {
       const e = -ahead;
       // A dropping nose is a warning to come off the front foot.
       const noseRoom = clamp(0.25 + 5 * pitch, 0.05, FOOT_SPREAD);
+      // In a slide, weight on the front foot brings the tail back and weight on the back foot lets it go further.
+      const sliding = Math.abs(this.kicking) * this.airDown;
+      const tooFar = clamp(Math.abs(slip) - t.slideAngle * DEG, -0.5, 0.5) * sliding;
       // Never ask for so much weight on one foot that there is nothing left to catch a stumble with.
-      const wantedPress = clamp(0.02 + this.trim * t.weightShift * clamp(speed / 7, 0.3, 1), FOOT_RESERVE - FOOT_SPREAD, noseRoom - FOOT_RESERVE);
+      const furthestBack = FOOT_RESERVE - FOOT_SPREAD;
+      const shifted = Math.max(furthestBack, 0.02 + this.trim * t.weightShift * clamp(speed / 7, 0.3, 1));
+      const wantedPress = clamp(shifted + SLIDE_FEET * tooFar, furthestBack, noseRoom - FOOT_RESERVE);
       const pressAhead = clamp(
         wantedPress - STANCE_GAIN * (e - this.reach) + STANCE_CALM * aheadVel, -FOOT_SPREAD, noseRoom);
       this.reach = clamp(this.reach + LEAN_LEARNING * (pressAhead - wantedPress) * wetness * H, -0.3, 0.55);
@@ -679,13 +732,18 @@ export class World {
       const pitchTwist = clamp(60 * air * (wantedPitch - pitch), -45, 45);
       this.addAnkle(f0, f2, bankVel, ANKLE_DAMPING);
       this.addAnkle(r0, r2, pitchVel, 12);
-      const slideAngle = speed > 1 ? Math.atan2(-boardVel[0] * r0 - boardVel[2] * r2, boardVel[0] * f0 + boardVel[2] * f2) : 0;
-      // Weight back in a turn, the hips try to swing the tail out. On the water the fins win, so the tail only
-      // goes when the board is light. Without that, the hips line the board up with where it's going in the air.
-      const kick = Math.max(0, -this.trim) * Math.abs(this.edge);
-      const swung = slideAngle - Math.sign(this.edge) * t.slideAngle * DEG * kick;
-      const effort = Math.max(45 * air, t.hipTwist * kick);
-      const turnTo = clamp(effort * (3 * swung - 0.25 * w[1]), -effort, effort);
+      // Weight back in a turn, the hips kick the tail out. A kick is all or nothing. It waits for the legs to
+      // finish a pop and for the body to lean into the turn, and is pointless on a slow board.
+      // Otherwise the hips line the board up with where it's going, whenever the fins aren't doing it.
+      const into = Math.sign(this.edge);
+      const wantedKick = into * smoothstep(0.4, 0.8, Math.max(0, -this.trim) * Math.abs(this.edge))
+        * smoothstep(KICK_FROM, KICK_FROM + 2.5, speed) * smoothstep(5 * DEG, 16 * DEG, lean * into);
+      const harder = wantedKick * this.kicking >= 0 && Math.abs(wantedKick) > Math.abs(this.kicking);
+      this.kicking = approach(this.kicking, wantedKick, (harder ? KICK_IN : KICK_OUT) * H);
+      const kick = this.popping > 0 ? 0 : this.kicking;
+      const swung = -slip - t.slideAngle * DEG * kick;
+      const effort = Math.max(45 * Math.max(air, this.airDown), t.hipTwist * Math.abs(kick));
+      const turnTo = clamp(effort * (3 * swung - 0.33 * w[1]), -effort, effort);
       // Twisting the board one way winds the body up the other way. It unwinds against the water.
       const twistRoom = clamp(1 + (this.bodySpin[1] * Math.sign(turnTo)) / (HIP_SHARE * t.bodySwing + 1e-6), 0, 1);
       const yawTwist = turnTo * twistRoom + 2 * this.bodySpin[1] * wetness;
