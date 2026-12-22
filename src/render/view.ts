@@ -1,0 +1,131 @@
+import {
+  BackSide, Color, DirectionalLight, Fog, Mesh, MeshBasicMaterial, PMREMGenerator, Scene, SphereGeometry, Vector3, WebGLRenderer,
+} from 'three';
+import { buildBoard } from '../sim/boardShape.ts';
+import type { Tuning } from '../sim/tuning.ts';
+import { TOW_HEIGHT } from '../sim/world.ts';
+import { boardMesh } from './boardMesh.ts';
+import { ChaseCamera } from './camera.ts';
+import type { Pose } from './pose.ts';
+import { RiderFigure } from './rider.ts';
+import { Spray } from './spray.ts';
+import { foamTexture, SKY, skyTexture } from './textures.ts';
+import { Tow } from './tow.ts';
+import { Wake } from './wake.ts';
+import { WaterSurface } from './water.ts';
+
+/** Never draw more than a 1080p screen's worth of pixels, however sharp the display is. */
+const MOST_PIXELS = 1920 * 1080;
+
+/** Draws the ride. It reads poses and never touches the physics. */
+export class View {
+  readonly renderer: WebGLRenderer;
+  readonly chase = new ChaseCamera();
+  private readonly scene = new Scene();
+  private readonly water = new WaterSurface();
+  private readonly rider = new RiderFigure();
+  private readonly tow = new Tow(TOW_HEIGHT);
+  private readonly foam = foamTexture();
+  private readonly wake = new Wake(this.foam);
+  private readonly towWake = new Wake(this.foam, 0.5);
+  private readonly sun = new DirectionalLight('#fff1d6', 2.6);
+  private readonly sky: Mesh;
+  private board;
+  private spray: Spray;
+  private ropeLength: number;
+  private restarts = -1;
+
+  constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+
+    const { scene, sun } = this;
+    this.sky = new Mesh(new SphereGeometry(700, 24, 24), new MeshBasicMaterial({ map: skyTexture(), side: BackSide, fog: false, depthWrite: false }));
+    const pmrem = new PMREMGenerator(this.renderer);
+    const skyOnly = new Scene();
+    skyOnly.add(this.sky);
+    scene.environment = pmrem.fromScene(skyOnly, 0, 1, 900).texture;
+    scene.environmentIntensity = 0.75;
+    pmrem.dispose();
+    scene.add(this.sky);
+    scene.fog = new Fog(new Color(SKY.horizon), 60, 520);
+
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    const reach = sun.shadow.camera;
+    reach.left = reach.bottom = -4;
+    reach.right = reach.top = 4;
+    reach.near = 1;
+    reach.far = 40;
+    sun.shadow.bias = -0.0008;
+    scene.add(sun, sun.target);
+
+    const shape = buildBoard(tuning);
+    this.ropeLength = tuning.ropeLength;
+    this.board = boardMesh(shape, tuning.boardLength);
+    this.spray = new Spray(shape, tuning.boardLength);
+    scene.add(this.water.mesh, this.wake.mesh, this.towWake.mesh, this.board, this.rider.group, this.tow.group, this.spray.points);
+    this.resize();
+  }
+
+  /** A new board shape or rope length needs new drawings. */
+  rebuild(tuning: Tuning): void {
+    const shape = buildBoard(tuning);
+    this.ropeLength = tuning.ropeLength;
+    this.scene.remove(this.board, this.spray.points);
+    this.board.traverse((part) => part instanceof Mesh && part.geometry.dispose());
+    this.spray.points.geometry.dispose();
+    this.board = boardMesh(shape, tuning.boardLength);
+    this.spray = new Spray(shape, tuning.boardLength);
+    this.scene.add(this.board, this.spray.points);
+  }
+
+  resize(): void {
+    const width = Math.max(1, window.innerWidth);
+    const height = Math.max(1, window.innerHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, Math.sqrt(MOST_PIXELS / (width * height))));
+    this.renderer.setSize(width, height, false);
+    this.chase.camera.aspect = width / height;
+    this.chase.camera.updateProjectionMatrix();
+  }
+
+  render(pose: Pose, dt: number): void {
+    // The picture's zero moves along with the ride, because graphics cards lose precision far from it.
+    const originX = Math.round(pose.boardPos[0] / 200) * 200;
+    const restarted = pose.restarts !== this.restarts;
+    if (restarted) {
+      this.restarts = pose.restarts;
+      this.wake.clear();
+      this.towWake.clear();
+      this.spray.clear();
+      this.chase.cut();
+    }
+
+    this.board.position.set(pose.boardPos[0] - originX, pose.boardPos[1], pose.boardPos[2]);
+    this.board.quaternion.set(...pose.boardRot);
+
+    const top = new Vector3(pose.towX - originX, TOW_HEIGHT, 0);
+    this.rider.update(pose, originX, top, dt);
+    const hips = new Vector3(pose.riderPos[0] - originX, pose.riderPos[1], pose.riderPos[2]);
+    const line = top.clone().sub(hips);
+    const slack = this.ropeLength - line.length();
+    const held = pose.roped && pose.mode === 'riding';
+    this.tow.update(top, this.rider.handle, slack, held, new Vector3(-line.z, 0, line.x).normalize());
+
+    const { boardVel: v, boardPos: p } = pose;
+    const wet = pose.mode === 'riding' && pose.clearance < 0.01 ? Math.min(1, pose.speed / 5) : 0;
+    const width = 0.42 + 0.5 * Math.min(1, Math.abs(pose.bank) + Math.abs(pose.slide));
+    const size = Math.hypot(v[0], v[2]) || 1;
+    this.wake.update(dt, p[0] - (v[0] / size) * 0.8, p[2] - (v[2] / size) * 0.8, v[0], v[2], width, wet, originX);
+    this.towWake.update(dt, pose.towX - 0.9, 0, 1, 0, 1.3, 0.8, originX);
+    this.spray.update(pose, dt, originX);
+
+    this.chase.update(pose, dt, originX);
+    const { camera } = this.chase;
+    this.water.follow(camera.position.x + originX, camera.position.z, originX);
+    this.sky.position.set(camera.position.x, 0, camera.position.z);
+    this.sun.target.position.copy(hips);
+    this.sun.position.set(hips.x - 7, 14, hips.z - 8);
+    this.renderer.render(this.scene, camera);
+  }
+}
