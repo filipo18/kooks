@@ -102,6 +102,7 @@ export class Motion {
       drawn.push(thing);
       if (this.poses.has(thing)) return;
       const pose = new PreviousPose(thing);
+      if (thing instanceof SkinnedMesh) thing.geometry.addEventListener('dispose', () => pose.bones?.dispose());
       this.poses.set(thing, pose);
       // Whatever else it does before it's drawn goes on as it was.
       const already = thing.onBeforeRender;
