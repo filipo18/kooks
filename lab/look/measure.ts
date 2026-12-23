@@ -1,10 +1,11 @@
-// Measures what the lab page costs on the graphics card's own clock, at 1920 x 1080, in about a minute.
+// Measures what the lab page costs on the graphics card's own clock, at 1920 x 1080 (or SIZE=1280x720), in about a minute.
 // Start the page first: npx vite --port 4199 --strictPort
 // Usage: node lab/look/measure.ts "view=surfer" "view=surfer&off=GLOW" ...   Each address is measured in turn, twice.
 import { execSync } from 'node:child_process';
 import { chromium } from 'playwright';
 
 const cases = process.argv.slice(2);
+const [width, height] = (process.env.SIZE ?? '1920x1080').split('x').map(Number);
 const gpu = process.platform === 'linux' ? ['--ignore-gpu-blocklist', '--use-angle=gl-egl'] : [];
 const card = () => {
   try {
@@ -18,7 +19,7 @@ for (let i = 0; i < 8 && Number.parseInt(card()) > 5; i++) await new Promise((do
 console.log('card before:', card());
 const browser = await chromium.launch({ headless: true, channel: 'chromium', args: [...gpu, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => void browser.close().then(() => process.exit(1)));
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+const page = await browser.newPage({ viewport: { width, height } });
 type Costs = Record<string, number>;
 const total = (c: Costs) => Object.values(c).reduce((a, b) => a + b, 0);
 const seen = new Map<string, Costs[]>();

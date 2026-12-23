@@ -63,7 +63,7 @@ void main() {
   bodyMilk = foam.milk;
   #endif
   // Light also spreads sideways in water, so no shadow on it is black.
-  vec3 lightIn = (sunHere + 0.12 * sunlight) * max(0.25, sun.y) + skyHere;
+  vec3 lightIn = (sunHere + 0.2 * sunlight) * max(0.25, sun.y) + skyHere;
   vec3 deepColour = deepLight(lightIn, bodyMilk);
 
   vec3 into = refract(-toEye, n, 0.75);
