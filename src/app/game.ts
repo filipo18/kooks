@@ -1,11 +1,14 @@
 import { blendPose, emptyPose, readPose } from '../render/pose.ts';
 import type { Controls } from '../sim/controls.ts';
 import { applySetting, record, recordedSteps, startRecording, type Recording, type Setting } from '../sim/recording.ts';
-import { makeWave, type SurfWave } from '../sim/surf/wave.ts';
+import { Judge } from '../sim/surf/score.ts';
 import { TUNING, type Tuning } from '../sim/tuning.ts';
 import { STEP, World, type Assists, type Switches } from '../sim/world.ts';
 import { intact, RideWatch } from '../sim/surf/rideWatch.ts';
+import { Hints } from './hints.ts';
 import { Stepper } from './stepper.ts';
+import { Visit } from './visit.ts';
+import { Waves } from './waves.ts';
 
 /** These shape the board or the rope, or change how a ride begins, so changing one starts a new ride. */
 export const needsNewRide = (key: Setting) => key === 'surf' || key === 'paddle' || key === 'kite' || key in TUNING && (TUNING[key as keyof Tuning].group === 'Board' || ['ropeLength', 'lineLength'].includes(key));
@@ -20,8 +23,10 @@ export class Game {
   readonly stepper = new Stepper(STEP);
   readonly pose = emptyPose();
   readonly watch = new RideWatch();
-  /** Which wave this is. 0 is a friendly one, and every visit starts on it. */
-  seed = 0;
+  judge = new Judge();
+  visit = new Visit();
+  readonly waves = new Waves();
+  hints = new Hints();
   /** Time the last frame spent on physics, ms, and how many steps it ran. */
   physicsTime = 0;
   physicsSteps = 0;
@@ -34,36 +39,56 @@ export class Game {
     [this.world, this.recording] = this.begin();
   }
 
-  /** The wave of this visit's current seed, kept because making one takes about 50 ms. A new one is made while the picture cuts. */
-  private made: { seed: number; wave: SurfWave } | null = null;
-
-  private wave(): SurfWave {
-    if (this.made?.seed !== this.seed) this.made = { seed: this.seed, wave: makeWave(this.seed) };
-    return this.made.wave;
+  /** Which wave this is. */
+  get seed(): number {
+    return this.visit.seed;
   }
 
   private begin(restarts = 0): [World, Recording] {
     const { seed } = this;
     // The world keeps its own copies, so a recording can tell what changed and when.
-    const world = new World({ tuning: { ...this.tuning }, assists: this.assists, switches: this.switches, seed, wave: this.switches.surf ? this.wave() : null });
+    const world = new World({ tuning: { ...this.tuning }, assists: this.assists, switches: this.switches, seed, wave: this.switches.surf ? this.waves.get(seed) : null });
     // Counts as a restart, so the camera and wake start over too.
     world.restarts = restarts;
+    this.judge = new Judge();
     readPose(world, this.now);
     readPose(world, this.before);
     readPose(world, this.pose);
     return [world, startRecording(this.tuning, this.assists, seed, this.switches)];
   }
 
+  /** The first wave of a new visit, with nothing ridden yet. */
+  arrive(): void {
+    this.leave();
+    this.visit = new Visit();
+    this.hints.on = true;
+    this.newRide();
+  }
+
   /** The same wave from the start, with the settings as they are now. */
   newRide(): void {
+    this.leave();
     [this.world, this.recording] = this.begin(this.world.restarts + 1);
     this.stepper.reset();
   }
 
-  /** Another wave, picked by chance. The recording keeps its seed, so the ride can still be repeated. */
+  /** The next wave of the set. The recording keeps its seed, so the ride can still be repeated. */
   nextWave(): void {
-    this.seed = 1 + Math.floor(Math.random() * (2 ** 31 - 1));
+    this.leave();
+    this.visit.moveOn();
     this.newRide();
+  }
+
+  /** Whoever goes for another wave in the middle of a ride ends it standing. */
+  private leave(): void {
+    const before = this.judge.rides.length;
+    this.judge.finish(null, false);
+    this.tell(before);
+  }
+
+  /** Tells the visit about every ride that was judged since there were this many. */
+  private tell(before: number): void {
+    for (const { seconds, score, ending } of this.judge.rides.slice(before)) this.visit.rode(seconds, score, ending !== null);
   }
 
   /** Returns whether it started a new ride. */
@@ -89,6 +114,10 @@ export class Game {
         this.nextWave();
         break;
       }
+      if (this.watch.again && this.world.wave && this.visit.movesOn) {
+        this.nextWave();
+        break;
+      }
       // Going again by itself is a press of R like any other, so it is in the recording.
       controls.restart ||= this.watch.again;
       record(this.recording, controls);
@@ -97,10 +126,15 @@ export class Game {
         this.newRide();
         break;
       }
+      const before = this.judge.rides.length;
       this.watch.look(this.world, STEP);
+      this.judge.look(this.world, this.watch.ending);
+      this.tell(before);
+      this.hints.look(this.world, controls, this.judge);
       [this.before, this.now] = [this.now, this.before];
       readPose(this.world, this.now);
     }
+    if (this.world.wave) this.waves.prepare(this.visit.peek(this.judge.ride ? 0 : this.judge.seconds));
     this.physicsTime = performance.now() - start;
     this.physicsSteps = steps;
     blendPose(this.before, this.now, this.stepper.blend, this.pose);

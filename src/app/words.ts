@@ -1,5 +1,8 @@
 import type { CrashCause, World } from '../sim/world.ts';
 import type { Ending } from '../sim/surf/rideWatch.ts';
+import type { Move, Ride } from '../sim/surf/score.ts';
+import type { Hint } from './hints.ts';
+import { SET, type Visit } from './visit.ts';
 
 const FELL: Record<CrashCause, string> = {
   'fell in': 'You fell in',
@@ -34,5 +37,57 @@ export function paddling({ paddler }: World, caught: boolean): string {
 /** Which way to go, for the first moments of a wave that isn't the usual way round. */
 export const direction = ({ wave }: World, riding: number) => (wave?.side === -1 && riding < 2.5 ? 'This one is a left. A goes up the wave, D comes down it' : '');
 
-/** How to go again. */
-export const again = (world: World) => (world.wave ? 'R for the same wave, N for the next one' : 'R to go again, or wait a moment');
+/** How to go again, or what comes by itself. */
+export function again({ wave }: World, visit: Visit): string {
+  if (!wave) return 'R to go again, or wait a moment';
+  if (!visit.movesOn) return 'R for the same wave, N for the next one';
+  return `${visit.easier ? 'An easier set is coming' : 'The next wave is coming'}. R for the same one again`;
+}
+
+/** Which wave of the set this is, and the best ride so far. */
+export function standing({ wave }: World, { wave: number, best }: Visit): string {
+  if (!wave) return '';
+  return `Wave ${number} of ${SET}, ${wave.height.toFixed(1)} m${best === null ? '' : `\nBest ${best.toFixed(1)}`}`;
+}
+
+/** The name of a move that was just done. */
+export function called({ name, turned, lasted, height }: Move): string {
+  if (name === 'barrel') return `Barrel, ${lasted.toFixed(1)} s`;
+  if (name === 'air') return turned > 300 ? 'Air 360' : turned > 150 ? 'Air 180' : `Air, ${height.toFixed(1)} m`;
+  return name[0].toUpperCase() + name.slice(1);
+}
+
+const COUNT = ['no', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const many = (name: string, count: number) => (count === 1 ? `${name === 'air' ? 'an' : 'a'} ${name}` : `${COUNT[count] ?? count} ${name}s`);
+/** Closer to the break than this is where the points are, and further than this is too far, in wave heights. */
+const CLOSE = 3;
+const FAR = 6;
+
+/** What earned the score, in one line. */
+export function earned({ moves, lost }: Ride): string {
+  // Some of the same may still count.
+  const cost = lost ? `The fall cost you ${moves.some(({ name }) => name === lost.name) ? 'one more' : many(lost.name, 1)}` : '';
+  if (!moves.length) return cost || 'Turn up the wave and back down it for more';
+  // The two kinds of move that were worth most.
+  const kinds = new Map<string, { count: number; worth: number }>();
+  for (const { name, worth } of moves) {
+    const { count, worth: before } = kinds.get(name) ?? { count: 0, worth: 0 };
+    kinds.set(name, { count: count + 1, worth: before + worth });
+  }
+  const best = [...kinds].sort(([, a], [, b]) => b.worth - a.worth).slice(0, 2).map(([name, { count }]) => many(name, count));
+  const worth = moves.reduce((sum, move) => sum + move.worth, 0);
+  const clear = moves.reduce((sum, move) => sum + move.worth * move.clear, 0) / worth;
+  const where = cost ? '' : clear < CLOSE ? ' close to the break' : clear > FAR ? ', but far from the break' : '';
+  const what = `${best.join(' and ')}${where}`;
+  return `${what[0].toUpperCase()}${what.slice(1)}${cost ? `. ${cost}` : ''}`;
+}
+
+/** The hint to give. On a left the turning keys are the other way round. */
+export function hinted(hint: Hint, { wave }: World): string {
+  const up = wave?.side === -1 ? 'A' : 'D';
+  if (hint === 'speed') return 'Stay high on the wave and hold W for speed';
+  if (hint === 'bottom turn') return `Low on the wave, turn back up with ${up}`;
+  if (hint === 'tap') return 'Tap A or D for small turns. Holding takes you all the way round';
+  if (hint === 'tight') return 'Hold S while you turn to turn tighter';
+  return 'Hold Space to bend your legs, let go to push';
+}
