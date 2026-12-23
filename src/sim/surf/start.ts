@@ -1,10 +1,13 @@
-import { DEG, type Quat, type Vec3 } from '../math.ts';
+import { dot, length, type Quat, type Vec3 } from '../math.ts';
 import { emptySample } from '../water.ts';
 import type { SurfWave } from './wave.ts';
 
-/** Where the ride begins, as a share of the wave's height, and how far the board points along the wave. */
+/** Where the ride begins, as a share of the wave's height. */
 const START_HEIGHT = 0.6;
-const START_HEADING = 58 * DEG;
+/** How much faster than the break the ride begins, m/s. */
+const START_LEAD = 3;
+/** How fast it begins along a wave that doesn't break, m/s. */
+const START_ALONG = 6;
 
 export interface SurfStart {
   boardPos: Vec3;
@@ -33,13 +36,18 @@ export function startOnFace(wave: SurfWave, time: number): SurfStart {
     if (y <= START_HEIGHT * wave.height) break;
   }
   const up: Vec3 = [...sample.normal];
-  const heading = [Math.cos(START_HEADING), 0, Math.sin(START_HEADING) * wave.side];
-  const lift = -(heading[0] * up[0] + heading[2] * up[2]) / up[1];
-  const size = Math.hypot(1, lift);
-  const f: Vec3 = [heading[0] / size, lift / size, heading[2] / size];
+  const peel = wave.peelSpeed(time);
+  const along = peel > 0 ? peel + START_LEAD : START_ALONG;
+  // Keeping up with the wave and staying on its face, which moves too.
+  const velocity: Vec3 = [wave.speed, ((peel - along) * wave.side * up[2]) / up[1], along * wave.side];
+  // The board points the way the water comes at it, flat on the surface.
+  const f: Vec3 = [velocity[0] - sample.velocity[0], velocity[1] - sample.velocity[1], velocity[2] - sample.velocity[2]];
+  const through = dot(f, up);
+  for (let i = 0; i < 3; i++) f[i] -= through * up[i];
+  const size = length(f);
+  for (let i = 0; i < 3; i++) f[i] /= size;
   const r: Vec3 = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]];
   const w = Math.sqrt(1 + f[0] + up[1] + r[2]) / 2;
   const boardRot: Quat = [(up[2] - r[1]) / (4 * w), (r[0] - f[2]) / (4 * w), (f[1] - up[0]) / (4 * w), w];
-  const speed = wave.speed / f[0];
-  return { boardPos: [crest + ahead, y + 0.02, z], boardRot, velocity: [f[0] * speed, f[1] * speed, f[2] * speed], up, forward: f };
+  return { boardPos: [crest + ahead, y + 0.02, z], boardRot, velocity, up, forward: f };
 }
