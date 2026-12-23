@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import { type WebGLRenderer } from 'three';
+import { Mesh, Raycaster, Texture, Vector3, type WebGLRenderer } from 'three';
 import { afterEach, expect, test, vi } from 'vitest';
 import { BREAK_IDS, waveSeed } from '../src/sim/surf/breaks.ts';
 import { Motion } from '../src/render/motion.ts';
@@ -7,8 +7,12 @@ import { Sky } from '../src/render/sky.ts';
 import { daylight, SUN, SUNLIGHT, TURNED } from '../src/render/sun.ts';
 import { bake } from '../src/render/surfBake.ts';
 import { drawWave } from '../src/app/waves.ts';
+import { buildBoard, surfBoard } from '../src/sim/boardShape.ts';
+import { defaultTuning } from '../src/sim/tuning.ts';
+import { boardMesh, deckAt, footingAt } from '../src/render/boardMesh.ts';
 import { paint } from '../src/render/passes.ts';
 
+vi.mock('../src/render/drawOnto.ts', () => ({ drawOnto: () => [new Texture(), new Texture()] }));
 vi.mock('../src/render/passes.ts', async (real) => ({ ...await real<typeof import('../src/render/passes.ts')>(), paint: vi.fn() }));
 
 afterEach(() => {
@@ -78,4 +82,36 @@ test('a late decode never replaces the latest choice, and every decoded bitmap c
   expect(sky.uniforms.sunlight.value.toArray()).toEqual(SUNLIGHT);
   expect(sky.uniforms.skyTurn.value).toBe(TURNED);
   expect(sky.uniforms.sun.value.y).toBe(SUN[1]);
+});
+
+const sizes = [
+  ['door', 2.4, 0.56, 64],
+  ['shortboard', 1.78, 0.48, 28],
+  ['fish', 1.68, 0.53, 32],
+  ['needle', 2.05, 0.47, 34],
+] as const;
+
+test.each(sizes)('%s has the deck the feet stand on', (id, length, width, volume) => {
+  const shape = buildBoard(surfBoard({ ...defaultTuning(), boardLength: length, boardWidth: width, boardVolume: volume }));
+  const board = boardMesh(shape, length, {} as WebGLRenderer, id);
+  board.updateMatrixWorld();
+  const hull = board.children[0] as Mesh;
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  for (const x of [-0.62, -0.57, -0.53, 0.08, 0.11, 0.18]) {
+    for (const z of [-0.11, -0.07, 0, 0.031, 0.085]) {
+      ray.ray.origin.set(x, 1, z);
+      const deck = ray.intersectObject(hull)[0].point.y;
+      const footing = ray.intersectObject(board)[0].point.y;
+      expect(Math.abs(deck - deckAt(shape, length, x, z))).toBeLessThan(0.001);
+      expect(Math.abs(footing - footingAt(shape, length, x, z))).toBeLessThan(0.001);
+    }
+  }
+  if (id === 'fish') {
+    // Two keels, and solid water-facing rails on both sides of the cutout.
+    expect(board.children).toHaveLength(3);
+    for (const z of [-0.12, 0, 0.12]) {
+      ray.ray.origin.set(-length / 2 + 0.05, 1, z);
+      expect(ray.intersectObject(hull).length > 0).toBe(z !== 0);
+    }
+  }
 });
