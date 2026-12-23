@@ -232,10 +232,10 @@ export class Surfer {
     const keyed = this.edge * (t.surfLean + t.surfDrive * driving) * DEG * hold;
     const asked = keyed + Math.atan(this.trimLine(body.vel, speed) / GRAVITY);
     const quick = E('LQ', 9);
-    const swing = E('LR', 1.3);
+    const swing = asked * this.swing < 0 || Math.abs(asked) < Math.abs(this.swing) ? E('LO', 2.6) : E('LR', 1.3);
     this.swingVel = clamp(this.swingVel + (quick * quick * (asked - this.swing) - 2 * quick * this.swingVel) * dt, -swing, swing);
     this.swing += this.swingVel * dt;
-    this.turn = GRAVITY * Math.tan(this.swing);
+    this.turn = GRAVITY * Math.tan(this.swing) * (pressing / GRAVITY) ** E('PX', 0.5);
 
     const aim = clamp(Math.atan2(this.turn + GRAVITY * r[1], pressing), -MOST_LEAN, MOST_LEAN) * (0.5 + 0.5 * wetness);
     this.leanGoalVel += (clamp((aim - this.leanGoal) / dt, -4, 4) - this.leanGoalVel) * (1 - Math.exp(-dt / E('GV', 0.03)));
@@ -294,7 +294,8 @@ export class Surfer {
     // Knees go soft when the body rises by itself, and firm when it drops, to catch it.
     const rising = dot(body.hipVel, n) - this.rise;
     const give = this.pushing ? 1 : clamp(1 - 0.9 * rising, 0, 1.6);
-    this.effort = (0.9 * give * wetness * Math.hypot(pressing, this.turn + GRAVITY * r[1])) / GRAVITY;
+    const catching = 1 + E('CA', 2) * clamp((lean - aim) * Math.sign(lean), 0, 0.5);
+    this.effort = (0.9 * catching * give * wetness * Math.hypot(pressing, this.turn + GRAVITY * r[1])) / GRAVITY;
     this.legLength = this.legTarget;
   }
 

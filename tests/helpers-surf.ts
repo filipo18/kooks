@@ -46,6 +46,20 @@ export class WallWave implements SurfWave {
     return this.height / Math.cosh(ahead / (ahead > 0 ? this.front : this.back)) ** 2;
   }
 
+  peelSpeed(): number {
+    return 0;
+  }
+
+  readonly lasts = Infinity;
+
+  barrelAt(): number {
+    return 0;
+  }
+
+  foamAt(): number {
+    return 0;
+  }
+
   sample(x: number, y: number, _z: number, time: number, out: WaterSample): void {
     const ahead = x - this.crestX(time);
     const reach = ahead > 0 ? this.front : this.back;
