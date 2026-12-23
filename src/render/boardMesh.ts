@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, TubeGeometry, Vector2, Vector3, type WebGLRenderer } from 'three';
 import type { BoardShape } from '../sim/boardShape.ts';
 import { BOARD_IDS, type BoardId } from '../sim/surf/gear.ts';
 import { STANCE_CENTRE } from '../sim/world.ts';
@@ -262,6 +262,19 @@ export function boardMesh(shape: BoardShape, length: number, renderer: WebGLRend
   const hull = hullOf(shape, length);
   add(hull, glass(renderer, hull, board, length));
   if (hasPad(shape)) add(padShape(shape, length), foam());
+  if (board === 'fish') {
+    // The leash starts inside the swallow cut. Tie it to the deck with a loop over the edge.
+    const x = -0.406 * length;
+    const y = deckAt(shape, length, x, 0);
+    const loop = new CatmullRomCurve3([
+      new Vector3(x, y - 0.003, -0.004), new Vector3(x - 0.012, y + 0.008, -0.005),
+      new Vector3(x - 0.052, y + 0.006, -0.005), new Vector3(PLUG + 0.006, 0.032, -0.005),
+      new Vector3(PLUG, 0.03, 0), new Vector3(PLUG + 0.006, 0.032, 0.005),
+      new Vector3(x - 0.052, y + 0.006, 0.005), new Vector3(x - 0.012, y + 0.008, 0.005),
+      new Vector3(x, y - 0.003, 0.004),
+    ]);
+    add(new TubeGeometry(loop, 36, 0.002, 6), new MeshStandardMaterial({ color: '#222027', roughness: 0.85 }));
+  }
   const colour = { door: '#324355', shortboard: '#0f4c5a', fish: '#882e14', needle: '#162233' }[board];
   const resin = new MeshPhysicalMaterial({ color: colour, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.1 });
   shape.fins.forEach(({ position: [x, , z] }) => {

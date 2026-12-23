@@ -9,7 +9,7 @@ import { bake } from '../src/render/surfBake.ts';
 import { drawWave } from '../src/app/waves.ts';
 import { buildBoard, surfBoard } from '../src/sim/boardShape.ts';
 import { defaultTuning } from '../src/sim/tuning.ts';
-import { boardMesh, deckAt, footingAt } from '../src/render/boardMesh.ts';
+import { boardMesh, deckAt, footingAt, PLUG } from '../src/render/boardMesh.ts';
 import { paint } from '../src/render/passes.ts';
 
 vi.mock('../src/render/drawOnto.ts', () => ({ drawOnto: () => [new Texture(), new Texture()] }));
@@ -107,8 +107,10 @@ test.each(sizes)('%s has the deck the feet stand on', (id, length, width, volume
     }
   }
   if (id === 'fish') {
-    // Two keels, and solid water-facing rails on both sides of the cutout.
-    expect(board.children).toHaveLength(3);
+    // Two keels and the loop where the leash starts, between the forks of the tail.
+    expect(board.children).toHaveLength(4);
+    ray.ray.origin.set(PLUG, 1, 0);
+    expect(ray.intersectObject(board)[0].point.y).toBeCloseTo(0.03, 2);
     for (const z of [-0.12, 0, 0.12]) {
       ray.ray.origin.set(-length / 2 + 0.05, 1, z);
       expect(ray.intersectObject(hull).length > 0).toBe(z !== 0);
