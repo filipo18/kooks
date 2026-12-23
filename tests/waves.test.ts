@@ -1,5 +1,6 @@
+import { MeshBasicMaterial, ShaderLib } from 'three';
 import { expect, test } from 'vitest';
-import { FINE, SeaUniforms, WAVE_LINES } from '../src/render/water.ts';
+import { FINE, SeaUniforms, shapeSea, WAVE_LINES } from '../src/render/water.ts';
 import { applySetting, parseRecording, record, replay, startRecording } from '../src/sim/recording.ts';
 import { defaultTuning } from '../src/sim/tuning.ts';
 import { emptySample } from '../src/sim/water.ts';
@@ -57,6 +58,16 @@ test('the picture and the physics put the surface at the same height', () => {
   }
   expect(highest).toBeGreaterThan(1);
   expect(worst).toBeLessThan(0.01);
+});
+
+test('the lines that shape the sea still find their places in the shaders of three.js', () => {
+  const sea = { vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
+  expect(() => shapeSea(sea)).not.toThrow();
+  expect(() => shapeSea({ vertexShader: '', fragmentShader: '' })).toThrow();
+  const flat = new MeshBasicMaterial();
+  new SeaUniforms().lay(flat);
+  const { vertexShader, fragmentShader } = ShaderLib.basic;
+  expect(() => flat.onBeforeCompile({ uniforms: {}, vertexShader, fragmentShader } as never, null as never)).not.toThrow();
 });
 
 test('water at the surface stays at the surface, so its speed is the speed of the water', () => {

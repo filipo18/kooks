@@ -47,7 +47,10 @@ Fixed. The pull now starts from nothing while there is still slack, builds up ov
 - **Drifting back behind the rope took too long.** The rider stood upright, so nothing but the sideways part of the pull turned the board. Now they lean towards the rope and straighten up as they arrive. After a 1.5 s turn at 8 m/s that takes 6.6 s instead of 10.2, and they go half a metre past the middle instead of 4. After a 4 s turn it is hardly sooner, because the board is thrown so wide.
 - **S and an edge after letting go didn't turn the board round.** It skidded nearly straight. Now S drives the turn: 154, 206 and 220 degrees in all from 8, 11 and 14 m/s, where it was 94, 122 and 145. From 14 m/s, D first and then S about 4.5 s after letting go spins the nose round a full circle.
 - **S in hard turns threw the rider.** Now 0 falls in 1,200 rides at 5 to 14 m/s.
+- **A rope that catches during a jump should throw the upper body forward and the legs back.** It pulled on the hips and nothing turned. Now it takes hold above the hips, and with no water under the board that tips the body: 10 to 20 degrees at 8 m/s, up to 34 at 11. The legs trail behind and are back under the hips before the board lands.
 - **S on its own should brake and keep the rope tight.** Being built.
+
+A jump out of a hard edge now goes higher than one off a flat board, if the edge is let go as the legs push: 1.14 times at 8 m/s and 1.34 at 11.
 
 The ride was also compared with footage and published measurements of surfing, water skiing and kitesurfing. Turning, lean, gliding and slowing down match. Hard cuts run faster and wider than a real rider's: 1.6 to 1.8 times the tow speed, where skiers reach 1.2 to 1.4. That is left alone because the turns feel right.
 

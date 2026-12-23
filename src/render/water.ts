@@ -58,6 +58,12 @@ Sea seaAt(vec2 spot) {
 }
 `;
 
+/** Puts our own lines at a spot in three.js's shader. If that spot is gone, the sea would quietly lie flat. */
+function swap(code: string, spot: string, lines: string): string {
+  if (!code.includes(spot)) throw new Error(`three.js has no ${spot} in this shader any more`);
+  return code.replace(spot, () => lines);
+}
+
 /** The waves as the graphics card gets them, counted from a spot near the camera so its short numbers stay exact. */
 export class SeaUniforms {
   readonly seaWaves = { value: Array.from({ length: WAVE_COUNT }, () => new Vector4()) };
@@ -79,13 +85,39 @@ export class SeaUniforms {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.seaWaves = this.seaWaves;
       shader.uniforms.seaCentre = this.seaCentre;
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${SEA_CODE}`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-          transformed.xz += seaAt(transformed.xz - seaCentre).moved;
-          transformed.y += seaAt(transformed.xz - seaCentre).height;`);
+      shader.vertexShader = swap(shader.vertexShader, '#include <common>', `#include <common>\n${SEA_CODE}`);
+      shader.vertexShader = swap(shader.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
+        transformed.xz += seaAt(transformed.xz - seaCentre).moved;
+        transformed.y += seaAt(transformed.xz - seaCentre).height;`);
     };
   }
+}
+
+/** Gives the sea's own shader its height, slope and glow. */
+export function shapeSea(shader: { vertexShader: string; fragmentShader: string }): void {
+  const common = `#include <common>\n${SEA_CODE}\nvarying vec2 vSeaSpot;`;
+  let code = swap(shader.vertexShader, '#include <common>', common);
+  code = swap(code, '#include <uv_vertex>', `#include <uv_vertex>
+    Sea sea = seaAt(position.xz);
+    vSeaSpot = position.xz;
+    // Texture belongs to the water, so look up where the water here has come from.
+    vec2 stay = vec2(-sea.moved.x, sea.moved.y);
+    vMapUv += stay / ${CLOSE.toFixed(1)};
+    vNormalMapUv += stay / ${CLOSE.toFixed(1)};
+    vEmissiveMapUv += stay / ${PATCH.toFixed(1)};`);
+  shader.vertexShader = swap(code, '#include <begin_vertex>', '#include <begin_vertex>\n transformed.y += sea.height;');
+
+  code = swap(shader.fragmentShader, '#include <common>', common);
+  code = swap(code, '#include <normal_fragment_begin>', `
+    Sea sea = seaAt(vSeaSpot);
+    vec3 seaNormal = normalize((viewMatrix * vec4(-sea.slope.x, 1.0, -sea.slope.y, 0.0)).xyz);
+    ${swap(ShaderChunk.normal_fragment_begin, 'normalize( vNormal )', 'seaNormal')}`);
+  // Swell slopes only a few degrees, too little to read by its shading alone. So slopes that face the sun and
+  // the tops of the swell glow a little, and the rest goes darker.
+  shader.fragmentShader = swap(code, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    float glow = 1.0 + clamp(${SUNNY.toFixed(1)} * dot(sea.slope, vec2(0.66, 0.75)) + ${TOPS.toFixed(2)} * sea.height, -0.6, 1.1);
+    totalEmissiveRadiance *= glow;
+    diffuseColor.rgb *= 0.35 + 0.65 * glow;`);
 }
 
 /** Rings of corners, close together in the middle and further apart with distance. */
@@ -139,29 +171,7 @@ export class WaterSurface {
     });
     this.material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, { seaWaves: this.sea.seaWaves, seaCentre: this.sea.seaCentre });
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${SEA_CODE}\nvarying vec2 vSeaSpot;`)
-        .replace('#include <uv_vertex>', `#include <uv_vertex>
-          Sea sea = seaAt(position.xz);
-          vSeaSpot = position.xz;
-          // Texture belongs to the water, so look up where the water here has come from.
-          vec2 stay = vec2(-sea.moved.x, sea.moved.y);
-          vMapUv += stay / ${CLOSE.toFixed(1)};
-          vNormalMapUv += stay / ${CLOSE.toFixed(1)};
-          vEmissiveMapUv += stay / ${PATCH.toFixed(1)};`)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.y += sea.height;');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${SEA_CODE}\nvarying vec2 vSeaSpot;`)
-        .replace('#include <normal_fragment_begin>', `
-          Sea sea = seaAt(vSeaSpot);
-          vec3 seaNormal = normalize((viewMatrix * vec4(-sea.slope.x, 1.0, -sea.slope.y, 0.0)).xyz);
-          ${ShaderChunk.normal_fragment_begin.replace('normalize( vNormal )', 'seaNormal')}`)
-        // Swell slopes only a few degrees, too little to read by its shading alone. So slopes that face the sun and
-        // the tops of the swell glow a little, and the rest goes darker.
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          float glow = 1.0 + clamp(${SUNNY.toFixed(1)} * dot(sea.slope, vec2(0.66, 0.75)) + ${TOPS.toFixed(2)} * sea.height, -0.6, 1.1);
-          totalEmissiveRadiance *= glow;
-          diffuseColor.rgb *= 0.35 + 0.65 * glow;`);
+      shapeSea(shader);
     };
     this.mesh = new Mesh(discGeometry(), this.material);
     this.mesh.frustumCulled = false;
