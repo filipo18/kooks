@@ -8,7 +8,7 @@ export interface TuningEntry {
   max: number;
   unit: string;
   note: string;
-  group: 'Board' | 'Water grip' | 'Rider' | 'Legs' | 'Controls' | 'Rope' | 'Kite' | 'Waves';
+  group: 'Board' | 'Water grip' | 'Rider' | 'Surf' | 'Legs' | 'Controls' | 'Rope' | 'Kite' | 'Waves';
 }
 
 const define = <K extends string>(entries: Record<K, TuningEntry>) => entries;
@@ -42,6 +42,11 @@ export const TUNING = define({
   weightShift: { group: 'Rider', value: 0.26, min: 0.05, max: 0.4, unit: 'm', note: 'How far W, or S with an edge, moves the weight. S alone brakes' },
   hipTwist: { group: 'Rider', value: 240, min: 0, max: 400, unit: 'N m', note: 'How hard the hips throw the tail out with S and an edge' },
   slideAngle: { group: 'Rider', value: 40, min: 0, max: 80, unit: 'deg', note: 'How far the hips try to swing the tail out. Above 20 only matters on the tow rope, as they stop there with no rope, and at 13 with a kite' },
+
+  surfLean: { group: 'Surf', value: 44, min: 20, max: 60, unit: 'deg', note: 'How far a surfer leans in a full turn' },
+  surfDrive: { group: 'Surf', value: 14, min: 0, max: 25, unit: 'deg', note: 'How much further with S, off the tail. More turns tighter' },
+  surfTilt: { group: 'Surf', value: 48, min: 30, max: 60, unit: 'deg', note: 'How far the feet tilt the board from the water in a turn' },
+  surfFinHold: { group: 'Surf', value: 350, min: 50, max: 1000, unit: 'N', note: 'Side push that breaks the tail loose on a wave. Less slides sooner' },
 
   legStiffness: { group: 'Legs', value: 7000, min: 2000, max: 20000, unit: 'N/m', note: 'Springiness of the legs' },
   legDamping: { group: 'Legs', value: 900, min: 100, max: 3000, unit: 'N s/m', note: 'How much the legs soak up' },
