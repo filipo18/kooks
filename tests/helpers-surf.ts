@@ -88,6 +88,8 @@ export interface SurferPlan {
   angle?: number;
   /** How long before the turn should bite they press, s. They learn this from the feel of the board. */
   lead?: number;
+  /** How long a turn goes on after the key comes up, as far as they have learned, s. */
+  easing?: number;
   /** Holds S through the bottom turns, and through the top turns. */
   tail?: [boolean, boolean];
   /** Bends the legs on the way into a turn and pushes through it. */
@@ -121,7 +123,7 @@ export class KeySurfer {
   private readonly coming: { at: number; keys: { edge: number; trim: number; crouch: boolean } }[] = [];
 
   constructor(plan: SurferPlan = {}) {
-    this.plan = { low: 0.3, high: 0.7, angle: 30, lead: 0.3, tail: [false, false], pump: false, error: 0.1, delay: 0.2, seed: 1, ...plan };
+    this.plan = { low: 0.3, high: 0.7, angle: 30, lead: 0.3, easing: 0.15, tail: [false, false], pump: false, error: 0.1, delay: 0.2, seed: 1, ...plan };
     this.next = random(this.plan.seed);
   }
 
@@ -136,7 +138,7 @@ export class KeySurfer {
     // What it will be by the time the key goes down, going by the last tenth of a second they saw.
     const ahead = plan.delay;
     const height = then.height + then.climb * (plan.delay + plan.lead);
-    const angle = then.angle + (then.angle - before.angle) * 10 * (ahead + EASES_OFF);
+    const angle = then.angle + (then.angle - before.angle) * 10 * (ahead + plan.easing);
 
     const press = (way: 1 | -1 | 0) => {
       this.way = way;
@@ -152,15 +154,12 @@ export class KeySurfer {
       if (this.way > 0 && angle > plan.angle) press(0);
       else if (this.way < 0 && angle < -plan.angle) press(0);
       else if (this.way >= 0 && this.last > 0 && height > plan.high) press(-1);
-      else if (this.way <= 0 && (this.last < 0 || this.turns.length === 0) && height < plan.low) press(1);
+      else if (this.way <= 0 && height < plan.low && (this.last < 0 || this.turns.length === 0 || then.climb < 0.1)) press(1);
     }
     while (coming.length > 0 && coming[0].at <= now) this.keys = coming.shift()!.keys;
     return { ...neutralControls(), ...this.keys };
   }
 }
-
-/** How long a turn goes on after the key comes up, s. */
-const EASES_OFF = 0.15;
 
 /** How high on the wave, how fast that grows, and which way across the wave: degrees up from straight along it. */
 export function glimpse(world: World): Glimpse {

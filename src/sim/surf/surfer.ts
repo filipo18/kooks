@@ -29,6 +29,8 @@ export interface Body {
   spin: Vec3;
   /** What the legs push with, N. */
   legForce: number;
+  /** How long they are, m. */
+  legLength: number;
   /** 1 with the board pressed on the water, 0 off it. */
   wetness: number;
   /** Spin held in the arms and hips, N m s. */
@@ -68,6 +70,8 @@ export class Surfer {
   /** How much the water ahead rises over the line of the board, rad. */
   private ahead = 0;
   private further = 0;
+  /** How much steeper the face is a little higher up, rad. */
+  private low = 0;
   private hang = 0;
   private readonly lastN: Vec3 = [0, 1, 0];
   /** How hard the shape of the water presses the rider onto the board on top of gravity, m/s2. */
@@ -109,9 +113,9 @@ export class Surfer {
     this.effort = 1;
     this.legTarget = this.legLength = legs;
     this.pushing = this.crouched = false;
-    this.further = this.hang = this.lean = this.rise = this.ahead = this.edge = this.trim = this.turn = this.swing = this.swingVel = 0;
+    this.low = this.further = this.hang = this.lean = this.rise = this.ahead = this.edge = this.trim = this.turn = this.swing = this.swingVel = 0;
     this.leanGoal = this.leanGoalVel = this.leanVel = this.aheadVel = this.bankHabit = this.reach = this.reachVel = this.spring = this.hollow = 0;
-    this.letGo = 1;
+    this.letGo = E('L0', 0);
     this.fresh = true;
   }
 
@@ -149,7 +153,11 @@ export class Surfer {
     this.rise = rise;
 
     this.ahead += (this.look(water, time, pos, vel, LOOKS_AHEAD) - this.ahead) * feels;
-    this.further += (this.look(water, time, pos, vel, E('LA', 0.4)) - this.further) * feels;
+    // Where the face is steeper higher up, the rider is low on the wave, and the other way round.
+    const flat = Math.hypot(n[0], n[2]) || 1;
+    const higher = E('UP', 1.2);
+    water.sample(pos[0] - (higher * n[0]) / flat, pos[1] + (higher * flat) / Math.max(n[1], 0.3), pos[2] - (higher * n[2]) / flat, time, sample);
+    this.low += (Math.acos(clamp(sample.normal[1], -1, 1)) - Math.acos(clamp(n[1], -1, 1)) - this.low) * (1 - Math.exp(-step / 0.1));
 
     const pushes = 1 - Math.exp(-step / PUSH_FEEL);
     for (let i = 0; i < 3; i++) {
@@ -269,7 +277,7 @@ export class Surfer {
 
     // --- Front to back.
     const working = Math.min(1.5, Math.abs(this.turn) / GRAVITY);
-    const quickBack = E('QB', 0.12) * smoothstep(E('Q0', 8), E('Q1', 12), speed);
+    const quickBack = E('QB', 0) * smoothstep(E('Q0', 8), E('Q1', 12), speed);
     const back = -E('HB', 0.08) - 0.06 * working - quickBack;
     const hang = -E('DH', 0) * clamp(this.further - 0.05, 0, 0.4) * smoothstep(3, 7, speed);
     const hangVel = clamp(8 * (hang - this.hang), -E('HR', 0.6), 0.3);
@@ -281,7 +289,7 @@ export class Surfer {
     const noseRoom = clamp(E('NR', 0.4) * (1 - 0.6 * smoothstep(5, 9, speed)) + 7 * Math.min(0, pitch - E('NP', 2) * DEG) - E('NA', 0) * clamp(this.further, 0, 0.4), E('NM', -0.2), 0.4);
     const movingTo = E('TV', 1) * (this.reachVel + hangVel);
     const pressAhead = clamp(wantedPress + 3 * off + 0.32 * (this.aheadVel - movingTo), E('PM', -0.36) - 0.08, noseRoom);
-    const reach = clamp(this.reach + clamp(-E('IF', 3) * (pressAhead - wantedPress), -E('RR', 0.5), E('RR', 0.5)) * wetness * dt, -E('RL', 0.35), 0.25);
+    const reach = clamp(this.reach + clamp(-E('IF', 1.5) * (pressAhead - wantedPress), -E('RR', 0.5), E('RR', 0.5)) * wetness * dt, -E('RL', 0.2), 0.25);
     this.reachVel += ((reach - this.reach) / dt - this.reachVel) * sense;
     this.reach = reach;
     const force = clamp(body.legForce, 200, 3500);
@@ -318,16 +326,19 @@ export class Surfer {
     const give = this.pushing ? 1 : clamp(1 - 0.9 * rising, 0, 1.6);
     const catching = 1 + E('CA', 2) * clamp((lean - aim) * Math.sign(lean), 0, 0.5);
     this.effort = (0.9 * catching * give * wetness * Math.hypot(pressing, this.turn + GRAVITY * r[1])) / GRAVITY;
-    this.legLength = this.legTarget;
+    const soft = this.pushing || this.crouched ? 0 : E('SO', 0.6);
+    this.legLength = this.legTarget + soft * clamp(body.legLength - this.legTarget, -0.25, 0.15);
   }
 
   /** With no edge held the rider levels out along the wave, wherever they are on it. */
   private trimLine(vel: Vec3, speed: number): number {
     const { r } = this;
     const steep = r[1];
-    const climb = vel[1];
+    const slope = Math.acos(clamp(this.n[1], -1, 1));
+    const wish = E('CR', 0.8) * clamp(this.low / 0.25, -1, 1) * (E('CF', 0.1) + (1 - E('CF', 0.1)) * smoothstep(E('C0', 0.1), E('C1', 0.4), slope));
+    const climb = vel[1] - wish;
     const level = (-E('TG', 3) * climb * steep) / (steep * steep + 0.05);
-    const most = E('TM', 0.9) * GRAVITY * smoothstep(2, 5, speed);
+    const most = E('TM', 0.6) * GRAVITY * smoothstep(2, 5, speed);
     return clamp(level, -most, most) * smoothstep(0.1, 0.6, this.letGo);
   }
 }
@@ -335,4 +346,4 @@ export class Surfer {
 const E = (k: string, d: number) => Number(globalThis.process?.env[k] ?? d);
 const HIPS = Number(globalThis.process?.env.HI ?? 90);
 const MOST_LEAN = 62 * DEG;
-const MOST_BANK = E('MB', 72) * DEG;
+const MOST_BANK = E('MB', 55) * DEG;

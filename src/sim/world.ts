@@ -318,6 +318,8 @@ const BODY = [
 ];
 const BODY_RADIUS = 0.14;
 const HEAD_AT = 1.55;
+/** A board that skims on its edge throws the water aside, so on a wave the shins above it are spared this share of the drag. */
+const SHELTER = Number(globalThis.process?.env.SH ?? 0.85);
 
 /** Swimming is what happens when a rider stops: the board sinks, they slip off it and tread water. */
 /** Paddling is lying on the board in front of a wave, until the rider is on their feet. */
@@ -1070,7 +1072,9 @@ export class World {
       for (let i = 0; i < N; i++) b[i] += push * this.j[i];
 
       const through: Vec3 = [riderVel[0] - sample.velocity[0], riderVel[1] - sample.velocity[1], riderVel[2] - sample.velocity[2]];
-      const k = 0.5 * WATER_DENSITY * lump.drag * under * (length(through) + 0.3);
+      const speed = length(through);
+      const wet = this.surfer && s < 0.5 ? 1 - SHELTER * smoothstep(3, 6, speed) * (1 - smoothstep(0.1, 0.35, sample.depth)) : 1;
+      const k = 0.5 * WATER_DENSITY * lump.drag * under * wet * (speed + 0.3);
       for (let i = 0; i < 3; i++) {
         this.aim(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0, foot, s);
         this.addDrag(k, sample.velocity[i]);
@@ -1426,7 +1430,7 @@ export class World {
   }
 
   private readonly body: Body = {
-    rel: [0, 0, 0], relVel: [0, 0, 0], rot: this.rot, vel: this.boardVel, hipVel: this.riderVel, spin: this.boardSpin, legForce: 0, wetness: 1, bodySpin: this.bodySpin,
+    rel: [0, 0, 0], relVel: [0, 0, 0], rot: this.rot, vel: this.boardVel, hipVel: this.riderVel, spin: this.boardSpin, legForce: 0, legLength: STANDING, wetness: 1, bodySpin: this.bodySpin,
   };
 
   /** The same legs on a wave, moved by a rider who goes by the slope of the water. */
@@ -1438,6 +1442,7 @@ export class World {
       body.relVel[i] = riderVel[i] - boardVel[i] - footVel[i];
     }
     body.legForce = this.telemetry.legForce;
+    body.legLength = this.telemetry.legLength;
     this.grounded = approach(this.grounded, smoothstep(20, 260, this.pressed), 25 * H);
     body.wetness = this.grounded;
     surfer.stand(body, t, H);
