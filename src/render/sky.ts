@@ -67,10 +67,19 @@ export class Sky {
     format: RGBAFormat, type: HalfFloatType, wrapS: RepeatWrapping, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, depthBuffer: false,
   });
   /** Light from all round for things with ordinary materials. */
+  private readonly pmrem: PMREMGenerator;
+  private readonly fill = { value: 1 };
+  private readonly reflectionScene = this.makeReflectionScene();
   private readonly around = new Map<Facing, WebGLRenderTarget>();
+  private readonly panorama = fullscreen(COMMON + SKY_BAKE, {
+    detail: { value: null }, brightness: { value: null }, photo: { value: 0 },
+    shoreSun: { value: new Vector3(...SUN) }, shoreLight: this.uniforms.sunlight,
+    beach: { value: true }, jetty: { value: false },
+  });
 
   constructor(renderer: WebGLRenderer, motion: Motion) {
     this.renderer = renderer;
+    this.pmrem = new PMREMGenerator(renderer);
     const { uniforms } = this;
     uniforms.skyMap.value = this.map.texture;
     this.draw(null, null);
@@ -84,27 +93,25 @@ export class Sky {
   }
 
   private draw(detail: Texture | null, brightness: Texture | null): void {
-    const { renderer, uniforms } = this;
-    const once = fullscreen(COMMON + SKY_BAKE, {
-      detail: { value: detail }, brightness: { value: brightness }, photo: { value: detail ? 1 : 0 },
-      shoreSun: { value: new Vector3(...SUN) }, shoreLight: uniforms.sunlight,
-      beach: { value: this.place === null || this.place === 'jetty' }, jetty: { value: this.place === 'jetty' },
-    });
-    paint(renderer, once, this.map);
-    once.dispose();
+    const { renderer, panorama } = this;
+    const u = panorama.uniforms;
+    u.detail.value = detail;
+    u.brightness.value = brightness;
+    u.photo.value = detail ? 1 : 0;
+    u.beach.value = this.place === null || this.place === 'jetty';
+    u.jetty.value = this.place === 'jetty';
+    paint(renderer, panorama, this.map);
+    u.detail.value = u.brightness.value = null;
     renderer.setRenderTarget(null);
     for (const map of this.around.values()) map.dispose();
     this.around.clear();
   }
 
-  private reflections(): WebGLRenderTarget {
-    const { renderer, uniforms } = this;
-    const pmrem = new PMREMGenerator(renderer);
-    const alone = new Scene();
+  private makeReflectionScene(): Scene {
     // Below the horizon is the sea: dark, green, and a little bright from the sky in it.
     const around = new Mesh(new SphereGeometry(10, 48, 32), new ShaderMaterial({
       glslVersion: GLSL3, side: BackSide,
-      uniforms: { ...uniforms, fill: { value: daylight(this.place).fill } },
+      uniforms: { ...this.uniforms, fill: this.fill },
       vertexShader: 'out vec3 vWay; void main() { vWay = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `${COMMON}${SKY_LOOKUP}
         uniform float fill;
@@ -116,13 +123,7 @@ export class Sky {
           outColour.rgb *= fill;
         }`,
     }));
-    alone.add(around);
-    const result = pmrem.fromScene(alone, 0, 1, 20);
-    pmrem.dispose();
-    around.geometry.dispose();
-    around.material.dispose();
-    renderer.setRenderTarget(null);
-    return result;
+    return new Scene().add(around);
   }
 
   /** The sky, the sun and the shore of this break. */
@@ -145,6 +146,7 @@ export class Sky {
       this.uniforms.sunlight.value.setRGB(...light.sunlight);
       this.uniforms.hazeScale.value = light.haze;
       this.uniforms.sunDisc.value = light.disc;
+      this.fill.value = light.fill;
       const [detail, brightness] = pair;
       if (detail.status === 'fulfilled' && brightness.status === 'fulfilled') {
         this.draw(detail.value, brightness.value);
@@ -175,7 +177,11 @@ export class Sky {
   /** The light all round, for the way the sky is turned now. */
   get light(): Texture {
     let map = this.around.get(this.facing);
-    if (!map) this.around.set(this.facing, (map = this.reflections()));
+    if (!map) {
+      map = this.pmrem.fromScene(this.reflectionScene, 0, 1, 20);
+      this.around.set(this.facing, map);
+      this.renderer.setRenderTarget(null);
+    }
     return map.texture;
   }
 }
