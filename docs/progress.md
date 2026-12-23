@@ -47,10 +47,10 @@ Fixed. The pull now starts from nothing while there is still slack, builds up ov
 - **Drifting back behind the rope took too long.** The rider stood upright, so nothing but the sideways part of the pull turned the board. Now they lean towards the rope and straighten up as they arrive. After a 1.5 s turn at 8 m/s that takes 6.6 s instead of 10.2, and they go half a metre past the middle instead of 4. After a 4 s turn it is hardly sooner, because the board is thrown so wide.
 - **S and an edge after letting go didn't turn the board round.** It skidded nearly straight. Now S drives the turn: 149, 197 and 242 degrees in all from 8, 11 and 14 m/s, where it was 94, 122 and 145. At a 5 m/s tow the ride bends 62 degrees before the board stops. From 14 m/s, D first and then S about 4.5 s after letting go spins the nose round a full circle. The extra lean is the Turn drive setting.
 - **S in hard turns threw the rider.** Now 0 falls in 1,200 rides at 5 to 14 m/s.
-- **A rope that catches during a jump should throw the upper body forward and the legs back.** It pulled on the hips and nothing turned. Now it takes hold above the hips, and with no water under the board that tips the body: 10 to 20 degrees at 8 m/s, up to 34 at 11. The legs trail behind a little.
+- **A rope that catches during a jump should throw the upper body forward and the legs back.** It pulled on the hips and nothing turned. Now it takes hold above the hips, and with no water under the board that tips the body, about 17 degrees at 8 m/s and 20 at 11. The legs swing back 9 to 15 degrees and come home before the board lands. The arms and hips brake the tip. Past 75 degrees the rider falls.
 - **S on its own should brake and keep the rope tight.** It only tipped the board a little, and from 8 m/s up it even made it drag less. Now the rider sits back over the tail with bent knees, the nose comes up 15 to 22 degrees and the hull digs in. Held at a steady tow, the rope pulls 1.49 times as hard at 5 m/s, 1.34 at 8 and 1.05 at 14. Leaning back once the board points at the rope after a cut back leaves 1.3 m of slack where it was 1.7. Real surfers get less braking than that at 8 m/s, by calculation 1.0 to 1.2 times. Held from the end of a turn, it takes the rider 1.3 m past the middle at 8 m/s and 2.2 m at 11, further than without S.
 
-A jump out of a hard edge now goes higher than one off a flat board, if the edge is let go as the legs push: 1.14 times at 8 m/s and 1.34 at 11.
+A jump out of a hard edge now goes higher than one off a flat board, if the edge is let go as the legs push: 1.14 times at 8 m/s and 1.58 at 11.
 
 The ride was also compared with footage and published measurements of surfing, water skiing and kitesurfing. Turning, lean, gliding and slowing down match. Hard cuts run faster and wider than a real rider's: 1.6 to 1.8 times the tow speed, where skiers reach 1.2 to 1.4. That is left alone because the turns feel right.
 
@@ -80,7 +80,8 @@ K turns the kite on, V the waves. Each works without the other, and with both of
 - At a 5 m/s tow, a hard cut back that leaves the rope slack ends in a fall about 1 time in 40, with W or without.
 - At a 5 m/s tow, a board that has nearly stopped can sink before the slack is gone. The rider ends up swimming.
 - Turning after letting go of the rope with assists off nearly always ends in a fall.
-- Jumping again and again while turning on the rope falls more since the pull tips the body: 58 of 450 rides of 12 s, where it was 38. About 1 hop in 30 tips the body past 30 degrees. The legs trail by only about 2 degrees, too little to see. Being fixed.
+- Jumping again and again while turning on the rope falls more since the pull tips the body: 259 of 2,400 rides of 12 s, against 200 with the tipping off.
+- At 8 m/s a hop is short, so the feet end up behind the hips in only about 1 jump in 4.
 - On the kite, jumps throw the rider about 1 time in 4 even when timed well. Turning round fails with assists off, and often from 40% power up. Pulling the bar past 75% throws the rider, and relaunching from the water usually ends the ride.
 - The kite leaves the picture while overhead. A marker shows where it is.
 - On 2 m swell, 1 ride in 3 with jumps out of turns ends in a fall. The same swell straight at the rider at an 11 m/s tow throws them with no keys held.
