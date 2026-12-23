@@ -11,6 +11,8 @@ varying vec2 vRest;
 /** along the wave, and metres along the sheet: for foam that rides with the wave */
 varying vec2 vRoll;
 varying vec3 vAcross;
+/** how high a lump of whitewater stands, about 0 to 1 */
+varying float vBoil;
 varying vec3 vUpright;
 `;
 
@@ -43,7 +45,7 @@ export const WATER_COLOUR = `
   vec3 water = mix(vec3(0.006, 0.07, 0.105), vec3(0.012, 0.19, 0.215), smoothstep(0.02, 0.6, high));
   water = mix(water, vec3(0.07, 0.43, 0.36), thin);
   water *= 0.72 + 0.42 * broad.g + 0.3 * (close.g - 0.5);
-  water *= 1.0 - 0.22 * slick;
+  water *= 1.0 - 0.3 * slick;
 
   // Old foam in a loose net on the flat. On the face it is pulled into long lines that run up it.
   float wall = smoothstep(0.15, 0.6, tilted) * smoothstep(0.03, 0.2, high);
@@ -55,7 +57,7 @@ export const WATER_COLOUR = `
   float away = length(vViewPosition);
   white *= (1.0 - 0.95 * slick) * (1.0 - 0.8 * smoothstep(25.0, 110.0, away));
   float torn = 0.55 * close.g + 0.45 * tiny.g + 0.25 * tiny.r;
-  white = max(white, 0.95 * smoothstep(1.02 - marks.g, 1.42 - marks.g, torn + 0.1 * marks.g));
+  white = max(white, 0.95 * smoothstep(0.98 - marks.g, 1.3 - marks.g, torn + 0.1 * marks.g));
 
   // Foam from the wave itself. It rolls with the wave instead of staying with the water.
   float foam = vWave.z;
@@ -67,10 +69,10 @@ export const WATER_COLOUR = `
     body = 0.6 * lumps.g + 0.4 * crumbs.g;
     float cover = smoothstep(1.0 - foam, 1.35 - foam, 0.25 + 0.6 * body + 0.3 * crumbs.r + 0.25 * foam);
     white = max(white, cover);
-    body = cover * clamp(1.9 * body - 0.25, 0.25, 1.3);
+    body = cover * clamp(1.5 * body + 1.5 * (vBoil - 0.5) - 0.1, 0.12, 1.3);
   }
   // A thrown lip breaks into threads.
-  white = max(white, smoothstep(0.25, 1.0, vWave.w) * smoothstep(0.35, 0.8, lines * 0.8 + 0.5 * tiny.g));
+  white = max(white, smoothstep(0.35, 1.0, vWave.w) * smoothstep(0.35, 0.8, lines * 0.8 + 0.5 * tiny.g));
   white = clamp(white, 0.0, 1.0);
   vec3 froth = vec3(0.8, 0.87, 0.88) * mix(1.0, 0.45 + 0.62 * body, step(0.001, body));
   diffuseColor.rgb = mix(water, froth, white);
@@ -81,14 +83,14 @@ export const WATER_COLOUR = `
     float far = length(veilAt);
     float at = dot(eye, veilAt) / far;
     float off = length(eye - veilAt * (at / far));
-    float clear = veil * (1.0 - smoothstep(0.7, 1.4, off)) * (1.0 - smoothstep(far - 1.1, far - 0.6, at));
+    float clear = veil * (1.0 - smoothstep(1.0, 2.1, off)) * (1.0 - smoothstep(far - 1.1, far - 0.6, at));
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    if (grain < 0.85 * clear) discard;
+    if (grain < 1.1 * clear) discard;
   }
 `;
 
 export const WATER_ROUGHNESS = `
-  float roughnessFactor = mix(mix(0.24, 0.1, slick), 0.95, white);
+  float roughnessFactor = mix(mix(0.36, 0.2, slick), 0.95, white);
 `;
 
 export const WATER_NORMAL = `
@@ -101,6 +103,12 @@ export const WATER_NORMAL = `
     vec3 along = cross(across, normal);
     normal = normalize(normal - across * slope.x - along * slope.y);
   }
+`;
+
+/** No glitter from the sun: it hides the lines that show how the water moves. The sky still shines on the water. */
+export const WATER_SHINE = `
+#include <lights_fragment_end>
+  reflectedLight.directSpecular = vec3(0.0);
 `;
 
 export const WATER_GLOW = `

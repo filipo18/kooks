@@ -1,10 +1,13 @@
+import { smoothstep } from '../sim/math.ts';
 import { emptySample } from '../sim/water.ts';
 import type { SurfWave, WaveTable } from '../sim/surf/wave.ts';
 
 /** Numbers for each point of the drift table. */
 export const DRIFT = 4;
-/** The drift is worked out on at most this many rows and filled in between. */
-const DRIFT_ROWS = 72;
+/** The drift is worked out this often along the wave, m, close to the break and further off, and filled in between. */
+const OFTEN = 0.8;
+const SELDOM = 5;
+const CLOSE = 9;
 /** Water never crosses the wave slower than this share of the wave's speed. Foam that rides along would never arrive. */
 const SLOWEST = 0.3;
 
@@ -24,9 +27,14 @@ export class SurfSheet {
   readonly table: WaveTable;
   /**
    * For each point of the table: how far the water there has been carried along x and z since the wave reached it, m,
-   * then metres along the sheet from its front, and how far it has thrown a lip, m.
+   * then metres along the sheet from its front. The fourth is unused.
    */
   readonly drift: Float32Array;
+  /**
+   * The table as it is drawn: metres ahead, height, foam, and how close to a thrown lip, 0 to 1. The physics' lip
+   * stops just above the water. Here it reaches in, and the water churns white where it lands.
+   */
+  readonly drawn: Float32Array;
   /** For each row, the column at the tip of a thrown lip, and the first one covered in foam. -1 for none. */
   readonly lips: number[];
   readonly fronts: number[];
@@ -42,6 +50,7 @@ export class SurfSheet {
       return -1;
     });
     this.drift = this.follow(time);
+    this.drawn = this.land();
   }
 
   /** Which row of the table a spot along the wave is, not rounded. */
@@ -107,15 +116,16 @@ export class SurfSheet {
    * towards the beach, and the tip is where that turns round.
    */
   private lip(row: number): number {
-    const { columns } = this.table;
+    const { columns, data } = this.table;
+    const at = row * columns * 4;
     let [furthestIn, tip, reach, best] = [Infinity, -1, 0, -1];
     for (let i = 0; i < columns; i++) {
-      const ahead = this.read(row, i, 0);
+      const ahead = data[at + i * 4];
       if (ahead < furthestIn) {
         furthestIn = ahead;
         tip = i;
-      } else if (ahead > this.read(row, tip, 0)) tip = i;
-      const out = this.read(row, tip, 0) - furthestIn;
+      } else if (ahead > data[at + tip * 4]) tip = i;
+      const out = data[at + tip * 4] - furthestIn;
       if (out > reach) [reach, best] = [out, tip];
     }
     return reach > 0.25 ? best : -1;
@@ -132,9 +142,12 @@ export class SurfSheet {
     const sample = emptySample();
     const peel = (wave.breakZ(time + 1) - wave.breakZ(time)) * wave.side;
     const [crest, start] = [wave.crestX(time), wave.breakZ(time)];
-    const every = Math.max(1, Math.ceil(rows / DRIFT_ROWS));
-    const picked = Array.from({ length: Math.ceil((rows - 1) / every) + 1 }, (_, i) => Math.min(rows - 1, i * every));
-    // The far flat ends of the sheet can hold nearly still water, which is as good as at rest.
+    const picked = [0];
+    while (picked.at(-1)! < rows - 1) {
+      const row = picked.at(-1)!;
+      const every = Math.abs(from + row * spacing) < CLOSE ? OFTEN : SELDOM;
+      picked.push(Math.min(rows - 1, row + Math.max(1, Math.round(every / spacing))));
+    }
     for (let i = 1; i < columns; i++) {
       for (const row of picked) {
         const at = (row * columns + i) * 4;
@@ -153,22 +166,45 @@ export class SurfSheet {
         drift[at + 2] = drift[at - 2] + step;
       }
       // Fill in the rows between.
-      for (let row = 0; row < rows; row++) {
-        const low = Math.floor(row / every) * every;
-        if (low === row) continue;
-        const high = Math.min(rows - 1, low + every);
-        if (high === row) continue;
-        for (let k = 0; k < 3; k++) {
-          const a = drift[(low * columns + i) * 4 + k];
-          drift[(row * columns + i) * 4 + k] = a + ((drift[(high * columns + i) * 4 + k] - a) * (row - low)) / (high - low);
+      for (let n = 1; n < picked.length; n++) {
+        const [low, high] = [picked[n - 1], picked[n]];
+        for (let row = low + 1; row < high; row++) {
+          for (let k = 0; k < 3; k++) {
+            const a = drift[(low * columns + i) * 4 + k];
+            drift[(row * columns + i) * 4 + k] = a + ((drift[(high * columns + i) * 4 + k] - a) * (row - low)) / (high - low);
+          }
         }
       }
     }
+    return drift;
+  }
+
+  private land(): Float32Array {
+    const { rows, columns, data } = this.table;
+    const { height } = this.wave;
+    const drawn = Float32Array.from(data);
     for (let row = 0; row < rows; row++) {
       const tip = this.lips[row];
-      const reach = tip < 0 ? 0 : this.read(row, tip, 0) - Math.min(...Array.from({ length: tip + 1 }, (_, i) => this.read(row, i, 0)));
-      for (let i = 0; i < columns; i++) drift[(row * columns + i) * 4 + 3] = tip < 0 ? 0 : reach * Math.exp(-((((i - tip) / columns) * 14) ** 2));
+      const at = (row * columns) * 4;
+      for (let i = 0; i < columns; i++) drawn[at + i * 4 + 3] = 0;
+      if (tip < 0) continue;
+      // The lowest point close to the tip is what lands.
+      let low = tip;
+      for (let i = tip - 14; i < tip + 14; i++) if (data[at + i * 4 + 1] < data[at + low * 4 + 1]) low = i;
+      const [x, y] = [data[at + low * 4], data[at + low * 4 + 1]];
+      const landing = 1 - smoothstep(0.08 * height, 0.35 * height, y);
+      for (let i = 0; i < columns; i++) {
+        const o = at + i * 4;
+        const near = Math.exp(-(((i - low) / 7) ** 2));
+        drawn[o + 3] = Math.exp(-(((i - tip) / 13) ** 2));
+        drawn[o + 1] -= near * landing * (y + 0.05);
+        // On the water under it, which comes well before the lip in the string of columns.
+        if (i < low - 14) {
+          const away = Math.abs(data[o] - x) / (0.45 * height);
+          drawn[o + 2] = Math.max(drawn[o + 2], landing * Math.max(0, 1.15 - away));
+        }
+      }
     }
-    return drift;
+    return drawn;
   }
 }

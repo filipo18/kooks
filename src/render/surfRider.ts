@@ -79,7 +79,7 @@ export class SurferFigure extends RiderFigure {
     const facing = side.clone().multiplyScalar(Math.cos(open)).addScaledVector(nose, Math.sin(open)).normalize();
     // The chest ends up over the toes and above the middle of the body, and shoulders stay more level than the legs.
     const spine = middle.clone().addScaledVector(body, 0.2).addScaledVector(side, 0.05 + 0.12 * low).sub(hips).normalize()
-      .addScaledVector(UP, 0.35).addScaledVector(facing, 0.22 * low).addScaledVector(nose, 0.12 + 0.5 * pose.pressure[0]).normalize();
+      .addScaledVector(UP, 0.35).addScaledVector(facing, 0.42 * low).addScaledVector(nose, 0.12 + 0.16 * low + 0.5 * pose.pressure[0]).normalize();
     const tilt = new Vector3(...pose.bodyTilt);
     if (tilt.lengthSq() > 1e-8) spine.applyAxisAngle(tilt.clone().normalize(), tilt.length());
     facing.addScaledVector(spine, -facing.dot(spine)).normalize();

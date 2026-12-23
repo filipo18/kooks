@@ -45,7 +45,7 @@ export class SurfSpray {
           at.y -= 9.81 * (age - gone) / drag;
           vec4 seen = modelViewMatrix * vec4(at, 1.0);
           gl_Position = left > 0.0 && age >= 0.0 ? projectionMatrix * seen : vec4(0.0, 0.0, 2.0, 1.0);
-          gl_PointSize = min(90.0, tall * kind.z * (1.0 + 2.2 * age) * projectionMatrix[1][1] / max(0.3, -seen.z));
+          gl_PointSize = min(90.0, tall * kind.z * (1.0 + 2.2 * age * step(0.1, kind.z)) * projectionMatrix[1][1] / max(0.3, -seen.z));
           // Too close to the lens it is only a blur in the way.
           vSolid *= smoothstep(1.0, 3.5, -seen.z);
         }`,
@@ -112,7 +112,7 @@ export class SurfSpray {
     if (pose.mode !== 'riding' || pose.clearance > 0.02) return;
     const kilowatts = pose.splash / 1000;
     const hard = Math.min(1, Math.max(0, kilowatts - 0.9) / 4);
-    this.owedByBoard += (40 + 60 * Math.min(1, kilowatts) + 1300 * hard) * dt;
+    this.owedByBoard += (40 + 60 * Math.min(1, kilowatts) + 2200 * hard) * dt;
     const turn = new Matrix4().makeRotationFromQuaternion(new Quaternion(...pose.boardRot));
     const nose = new Vector3().setFromMatrixColumn(turn, 0);
     const top = new Vector3().setFromMatrixColumn(turn, 1);
@@ -130,13 +130,18 @@ export class SurfSpray {
       const kept = 0.15 + 0.4 * Math.random();
       const speed = [0, 1, 2].map((k) => kept * v[k] + quick * out * side.getComponent(k) + (Math.random() - 0.5) * 0.9);
       const fine = Math.random();
-      this.throwDrop(at[0], at[1], at[2], speed[0], speed[1] + lift, speed[2], 0.35 + 0.65 * Math.random(), fine < 0.8 ? 0.03 + 0.03 * Math.random() : 0.1 + 0.16 * hard * Math.random(), fine < 0.8 ? 0.8 : 0.16);
+      this.throwDrop(at[0], at[1], at[2], speed[0], speed[1] + lift, speed[2], 0.35 + 0.65 * Math.random(), fine < 0.85 ? 0.018 + 0.028 * Math.random() : 0.12 + 0.25 * hard * Math.random(), fine < 0.85 ? 0.85 : 0.13);
     }
+  }
+
+  /** Size and how solid: mostly small bright drops, with some wide faint puffs between them. */
+  private dropOrMist(): [number, number] {
+    return Math.random() < 0.7 ? [0.018 + 0.03 * Math.random(), 0.85] : [0.2 + 0.4 * Math.random(), 0.1];
   }
 
   /** Off the tip of the lip, up from where it lands, and off the front of the whitewater. */
   private offWave(pose: Pose, sheet: SurfSheet, dt: number): void {
-    this.owedByWave += 1800 * dt;
+    this.owedByWave += 3000 * dt;
     const { wave, table } = sheet;
     const { time } = pose;
     const crest = wave.crestX(time);
@@ -153,15 +158,15 @@ export class SurfSpray {
       const tip = sheet.lips[Math.round(row)];
       if (tip >= 0) {
         const [x, y] = [crest + sheet.read(row, tip, 0), sheet.read(row, tip, 1)];
-        if (y < 0.35) this.throwDrop(x + 0.3 * spread(), 0.05, z, c * (0.85 + 0.5 * Math.random()), 0.8 + 3.4 * Math.random(), 1.8 * spread(), 0.4 + 0.5 * Math.random(), 0.04 + 0.2 * Math.random() ** 2, 0.5);
-        else this.throwDrop(x + 0.1 * spread(), y + 0.1 * spread(), z, c + 1.5 * Math.random(), 0.4 + 1.2 * spread(), 0.8 * spread(), 0.25 + 0.3 * Math.random(), 0.03 + 0.05 * Math.random(), 0.7);
+        if (y < 0.35) this.throwDrop(x + 0.3 * spread(), 0.05, z, c * (0.85 + 0.5 * Math.random()), 0.6 + 3.2 * Math.random(), 1.8 * spread(), 0.35 + 0.5 * Math.random(), ...this.dropOrMist());
+        else this.throwDrop(x + 0.1 * spread(), y + 0.1 * spread(), z, c + 1.5 * Math.random(), 0.4 + 1.2 * spread(), 0.8 * spread(), 0.25 + 0.3 * Math.random(), 0.02 + 0.03 * Math.random(), 0.8);
         continue;
       }
       const front = sheet.fronts[Math.round(row)];
       if (front < 0 || Math.random() < 0.55) continue;
       const column = Math.min(table.columns - 1, front + Math.random() * 0.12 * table.columns);
       const at = Math.floor(column);
-      this.throwDrop(crest + sheet.read(row, at, 0), sheet.read(row, at, 1) + 0.05, z, c * (0.75 + 0.5 * Math.random()), 0.6 + 2.4 * Math.random(), 1.6 * spread(), 0.4 + 0.5 * Math.random(), 0.04 + 0.14 * Math.random() ** 2, 0.45);
+      this.throwDrop(crest + sheet.read(row, at, 0), sheet.read(row, at, 1) + 0.05, z, c * (0.75 + 0.5 * Math.random()), 0.6 + 2.4 * Math.random(), 1.6 * spread(), 0.4 + 0.5 * Math.random(), ...this.dropOrMist());
     }
   }
 }

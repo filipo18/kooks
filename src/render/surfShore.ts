@@ -8,8 +8,8 @@ const hills = (round: number, seed: number) =>
   0.5 + 0.22 * Math.sin(round * 3 + seed) + 0.16 * Math.sin(round * 7.3 + seed * 2.1) + 0.08 * Math.sin(round * 17.9 + seed * 3.7) + 0.04 * Math.sin(round * 41 + seed);
 
 /**
- * Land far off on the beach side: hazy hills, a line of trees and a strip of sand. It tapers away to open sea, so
- * at a glance you know which way the beach is and which way you ride.
+ * Land far off: hazy hills, a line of trees and a strip of sand. It lies all along the beach side and ends in a point
+ * past the far end of the wave, then open sea. So at a glance you know which way the beach is and which way you ride.
  */
 export function shore(): Mesh {
   const steps = 220;
@@ -20,9 +20,9 @@ export function shore(): Mesh {
   const paint = (hex: string, hazy: number) => new Color(hex).lerp(haze, hazy);
   // Bottom and top height in metres at this distance, from the back to the front.
   const bands = [
-    { colour: paint('#5f8796', 0.45), low: () => 0, high: (a: number) => 80 * hills(a, 1) ** 1.6 + 8, wide: 1.6, away: AWAY },
-    { colour: paint('#3d6a5a', 0.32), low: () => 0, high: (a: number) => 20 * hills(a * 2.3, 4) + 6, wide: 1.52, away: AWAY - 8 },
-    { colour: paint('#e2cfa2', 0.18), low: () => -1, high: () => 4.2, wide: 1.5, away: AWAY - 16 },
+    { colour: paint('#5f8796', 0.45), low: () => 0, high: (a: number) => 80 * hills(a, 1) ** 1.6 + 8, wide: 1.98, away: AWAY },
+    { colour: paint('#3d6a5a', 0.32), low: () => 0, high: (a: number) => 20 * hills(a * 2.3, 4) + 6, wide: 1.9, away: AWAY - 8 },
+    { colour: paint('#e2cfa2', 0.18), low: () => -1, high: () => 4.2, wide: 1.84, away: AWAY - 16 },
   ];
   for (const band of bands) {
     const first = position.length / 3;

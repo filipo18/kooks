@@ -3,17 +3,25 @@ import {
 } from 'three';
 import type { SurfWave } from '../sim/surf/wave.ts';
 import type { Pose } from './pose.ts';
-import { WATER_COLOUR, WATER_GLOW, WATER_NORMAL, WATER_ROUGHNESS, WATER_UNIFORMS, WATER_VARYINGS } from './surfLook.ts';
+import { WATER_COLOUR, WATER_GLOW, WATER_NORMAL, WATER_ROUGHNESS, WATER_SHINE, WATER_UNIFORMS, WATER_VARYINGS } from './surfLook.ts';
 import { SurfSheet } from './surfSheet.ts';
 import { REPEAT, surfTexture } from './surfTextures.ts';
 import { SurfTrack } from './surfTrack.ts';
 
-/** Corners are this far apart along the wave near the rider, m, out to here, and then further and further apart. */
-const APART = 0.4;
-const NEAR = 24;
-const FURTHER = 1.06;
+/**
+ * Lines of corners along the wave, by metres from the break: close together where it breaks, then further and further
+ * apart. They ride along with the break, so its shape never shimmers as it moves over them.
+ */
+const FINE = 0.2;
+const COARSE = 0.7;
+const FINE_FROM = -18;
+const FINE_TO = 5;
+const NEAR = 60;
+const FURTHER = 1.08;
 /** How far the drawing reaches each way along the wave, m. */
-const LONG = 680;
+const LONG = 720;
+/** A break further off than this isn't worth following. */
+const OUT_OF_SIGHT = 120;
 /** The sheet's two ends carry on as flat sea, with corners this far past them, m. */
 const PAST = [2, 5, 10, 20, 40, 80, 160, 320, 680];
 
@@ -63,30 +71,40 @@ const SHAPE_CODE = `
   if (past != 0.0) objectNormal = vec3(0.0, 1.0, 0.0);
   vec3 spot = vec3(here.x + past, here.y * settle, wz);
   // Whitewater boils: it heaps up in lumps that roll down its front.
+  vBoil = 0.5;
   float boil = smoothstep(0.55, 1.0, here.z) * settle;
   if (boil > 0.0) {
-    vec2 at = vec2(wz / 6.4, (drift.z - 2.2 * waveTime) / 6.4);
-    spot += objectNormal * boil * 0.42 * (textureLod(surfTile, at, 2.0).g - 0.35);
+    vec2 at = vec2(wz - waveRest.y, drift.z - 2.2 * waveTime);
+    vBoil = 0.62 * textureLod(surfTile, at / 6.4, 2.0).g + 0.38 * textureLod(surfTile, at / 2.56 + 0.4, 2.0).g;
+    spot += objectNormal * boil * 0.8 * (vBoil - 0.42);
   }
-  vWave = vec4(spot.xy, here.z * settle, drift.w);
+  vWave = vec4(spot.xy, here.z * settle, here.w);
   vRest = vec2(waveRest.x + spot.x - drift.x, wz - waveRest.y - drift.y);
   vRoll = vec2(wz - waveRest.y, drift.z);
   vAcross = across;
   vUpright = objectNormal;
 `;
 
-function sheet(columns: number): BufferGeometry {
-  const along = [0];
-  for (let step = APART; along.at(-1)! < LONG; along.push(along.at(-1)! + step)) if (along.at(-1)! > NEAR) step *= FURTHER;
-  const lines = [...along.slice(1).reverse().map((z) => -z), ...along];
+function sheet(columns: number, side: number): BufferGeometry {
+  const go = (to: number) => {
+    const line = [0];
+    for (let step = FINE; line.at(-1)! < LONG; line.push(line.at(-1)! + step)) {
+      if (line.at(-1)! > to) step = Math.max(COARSE, step * (line.at(-1)! > NEAR ? FURTHER : 1));
+    }
+    return line;
+  };
+  const lines = [...go(-FINE_FROM).slice(1).reverse().map((z) => -z), ...go(FINE_TO)];
   const across = [...[...PAST].reverse().map((past) => [0, past]), ...Array.from({ length: columns }, (_, i) => [i, 0]), ...PAST.map((past) => [columns - 1, -past])];
   const wide = across.length;
   const position = new Float32Array(wide * lines.length * 3);
   const index: number[] = [];
   lines.forEach((z, j) => across.forEach(([column, past], i) => {
     const at = j * wide + i;
-    position.set([column, past, z], at * 3);
-    if (i && j) index.push(at - wide - 1, at - wide, at - 1, at - 1, at - wide, at);
+    position.set([column, past, z * side], at * 3);
+    if (!i || !j) return;
+    // The front of every triangle faces the air, whichever way the wave runs.
+    if (side > 0) index.push(at - wide - 1, at - wide, at - 1, at - 1, at - wide, at);
+    else index.push(at - wide - 1, at - 1, at - wide, at - 1, at, at - wide);
   }));
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(position, 3));
@@ -116,6 +134,8 @@ export class SurfWaveSurface {
   /** Reads the same table for the camera and the spray. Null when not surfing. */
   sheet: SurfSheet | null = null;
   readonly track = new SurfTrack();
+  /** Columns and side the corners were laid out for. Most waves share them. */
+  private drawnFor = [0, 0];
   private readonly uniforms = {
     waveTable: { value: null as DataTexture | null },
     waveDrift: { value: null as DataTexture | null },
@@ -146,6 +166,7 @@ export class SurfWaveSurface {
       code = swap(code, '#include <color_fragment>', WATER_COLOUR);
       code = swap(code, '#include <roughnessmap_fragment>', WATER_ROUGHNESS);
       code = swap(code, '#include <normal_fragment_maps>', WATER_NORMAL);
+      code = swap(code, '#include <lights_fragment_end>', WATER_SHINE);
       shader.fragmentShader = swap(code, '#include <emissivemap_fragment>', WATER_GLOW);
     };
     this.mesh = new Mesh(new BufferGeometry(), material);
@@ -164,19 +185,23 @@ export class SurfWaveSurface {
     }
     if (wave !== this.sheet?.wave) {
       this.sheet = new SurfSheet(wave, time);
-      const { rows, columns, from, spacing, data } = wave.table;
+      const { rows, columns, from, spacing } = wave.table;
       uniforms.waveTable.value?.dispose();
       uniforms.waveDrift.value?.dispose();
-      uniforms.waveTable.value = numbers(data, columns, rows);
+      uniforms.waveTable.value = numbers(this.sheet.drawn, columns, rows);
       uniforms.waveDrift.value = numbers(this.sheet.drift, columns, rows);
       uniforms.waveSize.value.set(rows, columns, from, spacing);
       uniforms.waveHeight.value = wave.height;
-      this.mesh.geometry.dispose();
-      this.mesh.geometry = sheet(columns);
+      if (columns !== this.drawnFor[0] || wave.side !== this.drawnFor[1]) {
+        this.mesh.geometry.dispose();
+        this.mesh.geometry = sheet(columns, wave.side);
+        this.drawnFor = [columns, wave.side];
+      }
       this.track.clear();
     }
     const crest = wave.crestX(time);
-    uniforms.waveAt.value.set(crest - originX, wave.breakZ(time), wave.side, Math.round(z / APART) * APART);
+    const broken = wave.breakZ(time);
+    uniforms.waveAt.value.set(crest - originX, broken, wave.side, Math.abs(z - broken) < OUT_OF_SIGHT ? broken : Math.round(z / COARSE) * COARSE);
     uniforms.waveRest.value.set(lap(crest), z - lap(z));
     // Kept short, so it stays exact on a long ride. Everything it moves repeats in this time.
     uniforms.waveTime.value = time % (REPEAT * 10);
@@ -201,7 +226,7 @@ export class SurfWaveSurface {
     const hard = Math.min(1, Math.abs(pose.bank) * 0.9 + Math.abs(pose.slide) * 0.8);
     // A thin line on both sides, and a torn white edge on the outside of a turn.
     const over = Math.max(-1, Math.min(1, pose.bank * 2.5));
-    const foam = [over, -over].map((side) => wet * (0.42 + 0.5 * hard * Math.max(0, side) - 0.2 * hard * Math.max(0, -side)));
+    const foam = [over, -over].map((side) => wet * (0.6 + 0.4 * hard * Math.max(0, side) - 0.25 * hard * Math.max(0, -side)));
     this.track.paint(
       renderer, crest + near.ahead - sheet.driftAt(row, near.column, 0), z - sheet.driftAt(row, near.column, 1),
       0.85 + 0.7 * hard, wet, [foam[0], foam[1]], dt,
