@@ -33,7 +33,7 @@ if (!document.createElement('canvas').getContext('webgl2')) {
 
 function start(): void {
   const game = new Game(defaultTuning(), { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true });
-  const view = new View(canvas, game.tuning);
+  const view = new View(canvas, game.tuning, game.switches.surf);
   const keyboard = new Keyboard();
   const sound = new Sound();
   const meter = new Meter(find('meter'));
@@ -47,15 +47,15 @@ function start(): void {
   function change(key: Setting, value: number): boolean {
     const fresh = game.change(key, value);
     showWhatWorks();
+    // A surfboard curves up more at the ends than the one on the rope.
+    if (fresh) view.rebuild(game.tuning, game.switches.surf);
     // Nothing is drawn while paused, so show the new ride now.
     if (fresh && state === 'paused') view.render(game.pose, 0);
     return fresh;
   }
 
   new Panel(panelBox, game.tuning, game.assists, {
-    change: (key, value) => {
-      if (change(key, value)) view.rebuild(game.tuning);
-    },
+    change,
     sound: (on) => (sound.on = on),
     ride: () => JSON.stringify(game.recording),
   });

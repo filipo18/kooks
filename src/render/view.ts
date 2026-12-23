@@ -1,7 +1,7 @@
 import {
   BackSide, Color, DirectionalLight, Fog, Mesh, MeshBasicMaterial, PMREMGenerator, Scene, SphereGeometry, Vector3, WebGLRenderer,
 } from 'three';
-import { buildBoard } from '../sim/boardShape.ts';
+import { buildBoard, surfBoard } from '../sim/boardShape.ts';
 import type { Tuning } from '../sim/tuning.ts';
 import { TOW_HEIGHT } from '../sim/world.ts';
 import { boardMesh } from './boardMesh.ts';
@@ -52,7 +52,7 @@ export class View {
   private readonly tuning: Tuning;
   private restarts = -1;
 
-  constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
+  constructor(canvas: HTMLCanvasElement, tuning: Tuning, surfing: boolean) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
 
@@ -78,7 +78,7 @@ export class View {
     sun.shadow.bias = -0.0008;
     scene.add(sun, sun.target);
 
-    const shape = buildBoard(tuning);
+    const shape = buildBoard(surfing ? surfBoard(tuning) : tuning);
     this.ropeLength = tuning.ropeLength;
     this.tuning = tuning;
     this.board = boardMesh(shape, tuning.boardLength);
@@ -89,8 +89,8 @@ export class View {
   }
 
   /** A new board shape or rope length needs new drawings. */
-  rebuild(tuning: Tuning): void {
-    const shape = buildBoard(tuning);
+  rebuild(tuning: Tuning, surfing: boolean): void {
+    const shape = buildBoard(surfing ? surfBoard(tuning) : tuning);
     this.ropeLength = tuning.ropeLength;
     this.scene.remove(this.board, this.spray.points);
     this.board.traverse((part) => part instanceof Mesh && part.geometry.dispose());

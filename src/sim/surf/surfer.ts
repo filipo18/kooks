@@ -49,8 +49,9 @@ const HIPS = 90;
 /** How much of a stretch or a squeeze the knees take without pushing back harder. */
 const SOFT_KNEES = 0.6;
 
-/** With no edge held: how hard the rider steers for the line, the most they turn for it, in g, how fast they climb or drop to find a good one, m/s, and how much faster with W. */
-const TRIM_STEER = 3;
+/** With no edge held: how hard the rider steers for the line, how far ahead they see where the turn takes them, s, the most they turn for it, in g, how fast they climb or drop to find a good one, m/s, and how much faster with W. */
+const TRIM_STEER = 3.5;
+const TRIM_AHEAD = 0.3;
 const TRIM_MOST = 0.6;
 const TRIM_CLIMB = 0.8;
 const TRIM_CLIMB_W = 0.6;
@@ -307,11 +308,13 @@ export class Surfer {
     const wantedPress = clamp(0.02 + weight - 0.1 * working - 0.5 * digging - NOSE_SAVES * Math.max(0, NOSE_UP - pitch), tail, 0.22);
     // The feet press ahead of the hips to bring them back, but never so far that the nose goes under.
     const noseRoom = clamp(0.4 * (1 - 0.6 * smoothstep(5, 9, speed)) + 7 * Math.min(0, pitch - 2 * DEG), -0.2, 0.4);
-    const pressAhead = clamp(wantedPress + 3 * off + 0.32 * (this.aheadVel - this.reachVel), tail - 0.08, noseRoom);
+    const force = clamp(body.legForce, 200, 3500);
+    // Bent legs pushing hard tip the hips over the feet far quicker, so the feet move less.
+    const calm = Math.sqrt(clamp((t.riderMass * GRAVITY * body.legLength) / (force * STANDING), 0.2, 1));
+    const pressAhead = clamp(wantedPress + calm * (3 * off + 0.32 * (this.aheadVel - this.reachVel)), tail - 0.08, noseRoom);
     const reach = clamp(this.reach + clamp(-2 * (pressAhead - wantedPress), -0.5, 0.5) * wetness * dt, -0.3, 0.25);
     this.reachVel += ((reach - this.reach) / dt - this.reachVel) * sense;
     this.reach = reach;
-    const force = clamp(body.legForce, 200, 3500);
     const pressAcross = clamp(rollTorque / force, -RAIL_ROOM, RAIL_ROOM);
     press[0] = approach(press[0], pressAhead, 9 * dt);
     press[1] = approach(press[1], pressAcross, 9 * dt);
@@ -355,7 +358,9 @@ export class Surfer {
     // On the flat there is no climbing by turning, only running into the wave.
     const climbs = 0.1 + 0.9 * smoothstep(0.1, 0.4, slope);
     const wish = TRIM_CLIMB * (1 + TRIM_CLIMB_W * Math.max(0, this.trim)) * clamp(this.low / 0.25, -1, 1) * climbs;
-    const level = (-TRIM_STEER * (vel[1] - wish) * steep) / (steep * steep + 0.05);
+    // How fast they climb with the water. The board bobbing on it as the legs pump says nothing about the line.
+    const climb = vel[1] - this.n[1] * (dot(vel, this.n) - this.rise);
+    const level = (-TRIM_STEER * (climb + TRIM_AHEAD * this.turn * steep - wish) * steep) / (steep * steep + 0.05);
     const most = TRIM_MOST * GRAVITY * smoothstep(2, 5, speed);
     return clamp(level, -most, most) * smoothstep(0.1, 0.6, this.letGo);
   }
