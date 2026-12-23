@@ -2,7 +2,7 @@ import { BufferAttribute, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, Ins
 import type { Pose } from './pose.ts';
 import { DROPS_FRAGMENT, DROPS_VERTEX } from './shaders/drops.ts';
 import type { SurfSheet } from './surfSheet.ts';
-import type { SurfSky } from './surfSky.ts';
+import type { Sky } from './sky.ts';
 
 const MOST = 6000;
 /** How far from the rider the wave throws spray, m. */
@@ -21,7 +21,7 @@ export class SurfSpray {
   private owedByBoard = 0;
   private owedByWave = 0;
 
-  constructor(sky: SurfSky) {
+  constructor(sky: Sky) {
     const geometry = new InstancedBufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
@@ -60,7 +60,7 @@ export class SurfSpray {
     this.next = (i + 1) % MOST;
   }
 
-  update(pose: Pose, sheet: SurfSheet, dt: number, originX: number, pixelsTall: number): void {
+  update(pose: Pose, sheet: SurfSheet | null, dt: number, originX: number, pixelsTall: number): void {
     this.time += dt;
     const { uniforms } = this;
     uniforms.clock.value = this.time;
@@ -70,7 +70,7 @@ export class SurfSpray {
     if (dt <= 0) return;
     const first = this.next;
     this.offBoard(pose, dt);
-    this.offWave(pose, sheet, dt);
+    if (sheet) this.offWave(pose, sheet, dt);
     this.send(first, this.next);
   }
 
@@ -111,7 +111,7 @@ export class SurfSpray {
       const kept = 0.15 + 0.4 * Math.random();
       const speed = [0, 1, 2].map((k) => kept * v[k] + quick * out * side.getComponent(k) + (Math.random() - 0.5) * 0.9);
       const fine = Math.random();
-      this.throwDrop(at[0], at[1], at[2], speed[0], speed[1] + lift, speed[2], 0.35 + 0.65 * Math.random(), fine < 0.85 ? 0.018 + 0.028 * Math.random() : 0.15 + 0.35 * hard * Math.random(), fine < 0.85 ? 0.95 : 0.12 + 0.12 * hard);
+      this.throwDrop(at[0], at[1], at[2], speed[0], speed[1] + lift, speed[2], 0.35 + 0.65 * Math.random(), fine < 0.85 ? 0.018 + 0.028 * Math.random() : 0.10 + 0.24 * hard * Math.random(), fine < 0.85 ? 0.95 : 0.06 + 0.06 * hard);
     }
   }
 

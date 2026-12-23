@@ -1,6 +1,8 @@
 # How real the water can look
 
-23 December 2026. A study, not game code. The page is in [lab/look](../lab/look), and nothing in the game uses it yet.
+23 December 2026. A study, not game code. The page is in [lab/look](../lab/look). The game has since taken the water over, with a photographed sky in place of the study's drawn one.
+
+**The sky in the game** is [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, from Poly Haven, under CC0. The files, the licence and how to make them again are in [src/render/sky](../src/render/sky/LICENCE.md).
 
 **Short answer.** On the GTX 1050 Ti, 5 to 6.3 ms a frame at 1920 x 1080 buys a wave that passes for a photograph at a glance, with the sun behind the wave. With the sun behind you it looks like a very good game. The same water works on the game's own breaking wave. I could not test a Mac or Safari, so the 60 fps goal on the MacBook Air M4 is still open.
 

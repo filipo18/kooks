@@ -29,7 +29,7 @@ vec4 waveRead(sampler2D from, float column, float row) {
 }
 `;
 
-const BETWEEN = (way: 'in' | 'out') => /* glsl */ `
+export const BETWEEN = (way: 'in' | 'out') => /* glsl */ `
 centroid ${way} vec3 vWorld;
 centroid ${way} vec3 vNormal;
 centroid ${way} vec3 vAcross;
@@ -176,6 +176,7 @@ uniform sampler2D foamTile;
 /** The board's marks: smoothed water, and foam. */
 uniform sampler2D surfTrack;
 uniform float trackSize;
+uniform vec2 trackFrom;
 /** How much of the water before a covered rider to clear away, and where the rider is. */
 uniform float veil;
 uniform vec3 veilAt;
@@ -223,7 +224,7 @@ void main() {
   float open = sat(0.5 * (cos(vLight.y) - cos(vLight.z)));
   float shade = shadowHere();
 
-  vec4 marks = texture(surfTrack, vWater.yx / trackSize);
+  vec4 marks = texture(surfTrack, (vWater.yx - trackFrom) / trackSize);
   float slick = 0.85 * marks.r * marks.r * marks.r;
   pull(vWater.xy, vPlace.z * (1.0 + 1.6 * steep));
   vec4 r = ripples(vWater.xy, steep, far) * vec4(vec2(1.0 - 0.8 * slick), 1.0 - 0.9 * slick, 1.0 - 0.8 * slick);
@@ -242,7 +243,10 @@ void main() {
   vec3 skyHere = skylight(plain) * open;
   // Where the tube shuts there is nothing but foam inside.
   float shut = smoothstep(0.95, 0.6, open) * smoothstep(turns.z + 2.5, turns.z + 0.8, s);
-  Foam foam = foamAt(vWater.xy, max(vWater.z, shut), steep, ahead, far, slick, 0.95 * marks.g);
+  // Old foam lies where whitewater has been through, and round the break. A clean wave only has a few threads on its face.
+  float been = smoothstep(6.0, -1.5, s + 0.5 * max(0.0, ahead));
+  float old = mix(0.13 * steep, 0.42, been) * (1.0 - 0.6 * (1.0 - been) * smoothstep(-0.2, -3.0, ahead));
+  Foam foam = foamAt(vWater.xy, max(vWater.z, shut), old, steep, far, slick, 0.95 * marks.g);
   // Where the lip has fallen into the whitewater it turns white, and further down the whitewater takes over.
   float landed = baked * smoothstep(turns.y + 0.4, turns.y - 2.4, s) * smoothstep(0.02, 0.35, vWater.w);
   float sunk = (1.0 - heaps) * landed * smoothstep(1.15, 0.5, vPlace.w + 0.5 * (sat(foam.net) - 0.5));
