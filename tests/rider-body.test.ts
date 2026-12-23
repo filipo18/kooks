@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer } from 'three';
 import { beforeAll, expect, test, vi } from 'vitest';
+import { BONES } from '../src/render/body/bones.ts';
+import { ride } from './helpers.ts';
 import type { Skeleton } from '../src/render/body/skeleton.ts';
 import { blendPose, emptyPose, readPose, type Pose } from '../src/render/pose.ts';
 import { neutralControls } from '../src/sim/controls.ts';
@@ -225,27 +227,6 @@ test.each(['paddling', 'crashed', 'swimming'] as const)('a pop-up after %s start
   expect(state.extension).toBeGreaterThan(0.1);
 });
 
-test('feet clear the tail kick during the pop-up and stay with the board in the air', () => {
-  const id = ++restart;
-  for (let frame = 0; frame <= 45; frame++) {
-    const rise = Math.min(1, frame / 40);
-    const pose = leaning(0, 0.3 + 0.4 * rise, 0, {
-      mode: rise < 1 ? 'paddling' : 'riding', rise, restarts: id, clearance: Math.max(0, frame - 40) * 0.05,
-    });
-    pose.boardPos[1] += pose.clearance;
-    pose.riderPos[1] += pose.clearance;
-    surfer.update(pose, 0, TOW, 1 / 60);
-    const { skeleton } = inside(surfer);
-    for (const side of ['L', 'R']) {
-      const ball = skeleton.at('foot' + side, 'toes' + side).sub(new Vector3(...pose.boardPos));
-      if (ball.x < -tuning.boardLength / 2) continue;
-      const gap = ball.y - skeleton.joints.toesL.y - footingAt(board, tuning.boardLength, ball.x, ball.z);
-      expect(gap, side + frame).toBeGreaterThan(-0.001);
-      if (rise === 1) expect(gap).toBeLessThan(0.001);
-    }
-  }
-});
-
 test('both feet follow the rebuilt surf rocker', () => {
   const changed = buildBoard(surfBoard({ ...defaultTuning(), surfTailRocker: 0.15, surfNoseRocker: 0.02 }));
   surfer.setBoard(changed, tuning.boardLength);
@@ -261,4 +242,68 @@ test('both feet follow the rebuilt surf rocker', () => {
   } finally {
     surfer.setBoard(board, tuning.boardLength);
   }
+});
+test('the skinned heels and toes clear maximum rocker through the pop-up and heelside stall', () => {
+  const shape = buildBoard({ ...tuning, tailRocker: 0.15, noseRocker: 0.3 });
+  const mesh = (surfer as unknown as { mesh: import('three').SkinnedMesh }).mesh;
+  const { position, skinIndex } = mesh.geometry.attributes;
+  const feet = ['footL', 'footR', 'toesL', 'toesR'].map((name) =>
+    Array.from({ length: position.count }, (_, i) => i).filter((i) => skinIndex.getX(i) === BONES.indexOf(name)));
+  const id = ++restart;
+  const p = new Vector3();
+  surfer.setBoard(shape, tuning.boardLength);
+  try {
+    for (let frame = 0; frame <= 70; frame++) {
+      const rise = Math.min(1, frame / 40);
+      const pose = leaning(0, 0.3 + 0.4 * rise, 0, {
+        mode: rise < 1 ? 'paddling' : 'riding', rise, restarts: id,
+        trim: frame > 40 ? -1 : 0, lean: frame > 40 ? -0.8 : 0,
+      });
+      surfer.update(pose, 0, TOW, 1 / 60);
+      const origin = new Vector3(...pose.boardPos);
+      for (const vertices of feet) {
+        let minimum = Infinity;
+        for (const i of vertices) {
+          mesh.getVertexPosition(i, p).sub(origin);
+          if (Math.abs(p.x) > tuning.boardLength / 2) continue;
+          minimum = Math.min(minimum, p.y - footingAt(shape, tuning.boardLength, p.x, p.z));
+        }
+        expect(minimum, 'frame ' + frame).toBeGreaterThan(-0.002);
+        if (rise === 1) expect(minimum).toBeLessThan(0.006);
+      }
+    }
+  } finally {
+    surfer.setBoard(board, tuning.boardLength);
+  }
+});
+
+test('a steered launch opens the arms, folds on impact and settles back into trim', () => {
+  const world = new World({ switches: { surf: true }, seed: 0 });
+  const up = world.wave!.side;
+  const pose = emptyPose();
+  const frames: { clearance: number; upright: number; front: number; back: number }[] = [];
+  let tick = 0;
+  ride(world, 4.5, (t) => ({
+    edge: t < 1.5 ? 0 : t < 2.15 ? up : t < 2.45 ? -up : t < 2.65 ? up : 0,
+    crouch: t >= 1.5 && t < 2.35,
+  }), () => {
+    if (++tick % 2) return;
+    readPose(world, pose);
+    surfer.update(pose, 0, TOW, 1 / 60);
+    const { now, skeleton } = inside(surfer);
+    frames.push({
+      clearance: pose.clearance, upright: now.chestUp.y,
+      front: skeleton.at('handL', 'handL').y - now.hips.y,
+      back: skeleton.at('handR', 'handR').y - now.hips.y,
+    });
+  });
+  const [turn, air, landing, trim] = [2.1, 2.8, 3.5, 4.5].map((t) => frames[t * 60 - 1]);
+  expect(world.mode).toBe('riding');
+  expect(air.clearance).toBeGreaterThan(0.25);
+  expect(air.front - turn.front).toBeGreaterThan(0.2);
+  expect(air.back - air.front).toBeGreaterThan(0.05);
+  expect(air.front - landing.front).toBeGreaterThan(0.2);
+  expect(air.back - landing.back).toBeGreaterThan(0.25);
+  expect(trim.upright - landing.upright).toBeGreaterThan(0.08);
+  expect(trim.front - landing.front).toBeGreaterThan(0.1);
 });
