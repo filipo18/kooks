@@ -8,7 +8,7 @@ const GRAVITY = 9.81;
 const WATER_DENSITY = 1025;
 
 /** How far in front of the crest a rider waits for the wave, m. */
-const WAIT_AHEAD = 24;
+const WAIT_AHEAD = 22.5;
 /** How far ahead of the break they wait, in wave heights, counted from when the wave picks them up. Nearer it is too steep to
  * get to the feet, further out too flat to be picked up. And how fast they come away from the wave on the way there, m/s. */
 const BREAK_AHEAD = 6;

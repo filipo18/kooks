@@ -5,11 +5,11 @@ import type { SurfWave } from './wave.ts';
 
 const GRAVITY = 9.81;
 /** Waves break in water about this deep, in wave heights. */
-const DEPTH = 1.28;
+const DEPTH = 1.22;
 /** How far ahead of the break a ride begins, m. */
 const HEAD_START = 6;
 /** Over a whole ride, a rider this fast keeps up with the break, m/s. No break runs slower than SLOWEST of the wave's speed. */
-const KEEP_UP: [number, number] = [7.6, 8.2];
+const KEEP_UP: [number, number] = [7.5, 7.9];
 const SLOWEST = 0.38;
 /** Everything about the break's run is worked out this often, s. */
 const TICK = 1 / 20;
@@ -60,7 +60,7 @@ function characterOf(seed: number): Character {
   // Steep waves also throw further.
   const steep = next();
   const speed = speedOf(height);
-  // Small waves run slowly, so their break runs faster. A rider at about 8 m/s then keeps up with any of them.
+  // Small waves run slowly, so their break runs faster. A rider at about 7.7 m/s then keeps up with any of them.
   const peel = Math.max(SLOWEST, Math.sqrt(Math.max(0, between(...KEEP_UP) ** 2 - speed ** 2)) / speed);
   const sections = [{ lasts: 5, peel: 0.85 }];
   let fast = next() < 0.5;

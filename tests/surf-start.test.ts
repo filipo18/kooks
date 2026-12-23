@@ -35,3 +35,13 @@ test('the table the picture draws is the surface the physics feels', () => {
     expect(Math.abs(sample.depth)).toBeLessThan(0.002);
   }
 });
+
+test('entry keeps up with the crest and has a modest lead along the wave', () => {
+  for (const seed of [0, 1, 2, 3, 4, 9]) {
+    const { boardVel, wave } = new World({ switches: { surf: true }, seed });
+    expect(boardVel[0]).toBeCloseTo(wave!.speed);
+    expect(boardVel[2] * wave!.side).toBeGreaterThan(wave!.peelSpeed(0));
+    expect(Math.hypot(...boardVel)).toBeGreaterThan(8);
+    expect(Math.hypot(...boardVel)).toBeLessThan(9.2);
+  }
+});

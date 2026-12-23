@@ -5,7 +5,7 @@ import type { SurfWave } from './wave.ts';
 /** Where the ride begins, as a share of the wave's height. */
 const START_HEIGHT = 0.6;
 /** How much faster than the break the ride begins, m/s. */
-const START_LEAD = 3;
+const START_LEAD = 1.95;
 /** How fast it begins along a wave that doesn't break, m/s. */
 const START_ALONG = 6;
 /** How far the board starts from flat on the water, 0, to level across, 1. */

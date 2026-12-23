@@ -358,12 +358,12 @@ test('the first look at a part of the wave is as cheap as the next', () => {
   expect(best).toBeLessThan(0.6);
 });
 
-test('at a steady 8 m/s, no wave runs away from the rider or is left far behind', () => {
+test('at a steady 7.7 m/s, no wave runs away from the rider or is left far behind', () => {
   for (let seed = 0; seed <= 30; seed++) {
     const w = wave(seed);
     let lead = 0;
     for (let t = 0; t < w.lasts; t += 0.05) {
-      lead += (Math.sqrt(64 - w.speed ** 2) - w.peelSpeed(t)) * 0.05;
+      lead += (Math.sqrt(7.7 ** 2 - w.speed ** 2) - w.peelSpeed(t)) * 0.05;
       expect(Math.abs(lead)).toBeLessThan(45);
     }
   }
