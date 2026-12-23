@@ -39,7 +39,6 @@ test('the pattern on the water stays with the water, up the face and over the ba
     }
     expect(highest).toBeGreaterThan(0.5 * wave.height);
     // It has travelled 10 m or more across the wave by then.
-    if (process.env.SHOW) console.log('slip', furthest, 'climbed', highest);
     expect(furthest).toBeLessThan(1);
   }
 });
@@ -80,7 +79,6 @@ test.each([['right', RIGHT, {}], ['left', LEFT, {}], ['right, every key', RIGHT,
       expect(new Vector3(1, 0, 0).applyQuaternion(camera.quaternion).y).toBeCloseTo(0, 6);
       expect(rider.z).toBeLessThan(1);
     });
-    if (process.env.SHOW) console.log(_name, 'driest', driest.toFixed(2), 'edge of picture', furthest.toFixed(2));
     expect(driest).toBeGreaterThan(0.4);
     expect(furthest).toBeLessThan(0.9);
   });
@@ -93,7 +91,6 @@ test('tapping a key does not swing the view', () => {
     if (t > 1) fastest = Math.max(fastest, Math.abs(way - last) * 60);
     last = way;
   });
-  if (process.env.SHOW) console.log('fastest swing', (fastest * 180) / Math.PI);
   expect((fastest * 180) / Math.PI).toBeLessThan(15);
 });
 
