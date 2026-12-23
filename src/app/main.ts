@@ -17,6 +17,9 @@ const message = find('message');
 const panelBox = find('panel');
 const panelButton = find<HTMLButtonElement>('panel-button');
 
+/** Faster than this with the bar well in, the kite pulls more than the rider can hold, m/s. */
+const TOO_FAST = 10.5;
+
 const CAUSES: Record<CrashCause, string> = {
   'fell in': 'You fell in',
   flipped: 'The board flipped',
@@ -36,13 +39,16 @@ if (!document.createElement('canvas').getContext('webgl2')) {
 }
 
 function start(): void {
-  const game = new Game(defaultTuning(), { steadyCarving: true, softLanding: true });
+  const game = new Game(defaultTuning(), { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true });
   const view = new View(canvas, game.tuning);
   const keyboard = new Keyboard();
   const sound = new Sound();
   const meter = new Meter(find('meter'));
   const speed = find('speed');
   const towSpeed = find('tow-speed');
+  const wind = find('wind');
+  const windArrow = find('wind-arrow');
+  const kiteMarker = find('kite-marker');
   type State = 'waiting' | 'playing' | 'paused' | 'broken';
   let state: State = 'waiting';
   let last = 0;
@@ -137,6 +143,25 @@ function start(): void {
     if (text !== said) message.textContent = said = text;
   };
 
+  /** The kite's place in the sky as a clock face, the bar, the wind, and a marker when the kite is out of the picture. */
+  function showKite(): void {
+    const { pose, world } = game;
+    const { kite } = world;
+    wind.hidden = !kite;
+    kiteMarker.hidden = true;
+    if (!kite) return;
+    const half = Math.round((12 + (kite.clock() * 180) / Math.PI / 30) * 2);
+    const hour = ((Math.floor(half / 2) + 11) % 12) + 1;
+    towSpeed.textContent = world.roped ? `Kite at ${hour}:${half % 2 ? '30' : '00'}, power ${Math.round(kite.bar * 100)}%` : 'Kite let go';
+    windArrow.style.transform = `rotate(${view.windAngle()}rad)`;
+    const at = view.findKite(pose);
+    if (at.seen || state !== 'playing') return;
+    kiteMarker.hidden = false;
+    kiteMarker.style.left = `${50 + 45 * at.x}%`;
+    kiteMarker.style.top = `${50 - 43 * at.y}%`;
+    kiteMarker.style.setProperty('--turn', `${Math.atan2(at.x, at.y)}rad`);
+  }
+
   function frame(now: number): void {
     requestAnimationFrame(frame);
     if (state === 'paused' || state === 'broken') return;
@@ -148,10 +173,16 @@ function start(): void {
     if (took) meter.add(took, game.physicsTime, game.physicsSteps, game.stepper.dropped);
 
     speed.textContent = String(Math.round(game.pose.speed * 3.6));
-    towSpeed.textContent = game.pose.roped ? `Tow ${game.world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
+    showKite();
+    if (!game.pose.kite) towSpeed.textContent = game.pose.roped ? `Tow ${game.world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
     const { world } = game;
     if (world.mode === 'crashed') say(`${CAUSES[world.crashCause!]}. Press R, or wait a moment.`);
     else if (world.mode === 'swimming') say('You stopped. Press R to ride again.');
+    else if (world.kite && !world.roped) say('You let the kite go. Press R to ride again.');
+    else if (world.kite && world.kite.wet > 0) say('Your kite is in the water. It will relaunch by itself.');
+    else if (world.kite?.relaunching) say('Relaunching the kite');
+    else if (world.kite && world.kite.hold < 0.5) say('The kite stalled. Let the bar out with ↓');
+    else if (world.kite && world.kite.power > 0.4 && world.telemetry.speed > TOO_FAST) say('Too much pull to hold. Let the bar out with ↓');
     else say('');
   }
   document.body.dataset.state = 'waiting';

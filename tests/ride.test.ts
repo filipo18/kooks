@@ -339,11 +339,11 @@ test('with no assists, the rider comes back behind the rope too', () => {
 test('with the kite on, the rider does not steer back behind the tow', () => {
   const w = world({ switches: { kite: true } });
   ride(w, 1.5, () => ({ edge: 1 }));
-  let lean = 0;
-  ride(w, 3, undefined, (t) => {
-    if (t > 1) lean = Math.max(lean, Math.abs(w.telemetry.lean) * DEG);
-  });
-  expect(lean).toBeLessThan(4);
+  ride(w, 2);
+  const out = w.boardPos[2];
+  ride(w, 10);
+  expect(out).toBeGreaterThan(2);
+  expect(w.boardPos[2]).toBeGreaterThan(out - 1);
 });
 
 test.each([8, 14])('a short pause between two turns does not steer the board, at %i m/s', (towSpeed) => {

@@ -4,7 +4,7 @@ import { defaultTuning, type Tuning } from '../src/sim/tuning.ts';
 import { TOW_HEIGHT, World, type WorldOptions } from '../src/sim/world.ts';
 
 export const DEG = 180 / Math.PI;
-export const NO_ASSISTS = { steadyCarving: false, softLanding: false };
+export const NO_ASSISTS = { steadyCarving: false, softLanding: false, kiteParking: false, stallRecovery: false };
 
 export function random(seed: number): () => number {
   let s = seed | 0;
@@ -108,5 +108,6 @@ export function freeTurn(towSpeed: number, plan: (t: number) => Partial<Controls
 export const state = (w: World) => [
   w.tick, w.restarts, w.mode, ...w.boardPos, ...w.boardRot, ...w.boardVel, ...w.boardSpin, ...w.riderPos, ...w.riderVel,
   ...w.bodySpin, w.towX, w.towSpeed, w.edge, w.trim, w.legTarget, ...w.pressure, ...Object.values(w.telemetry),
+  ...(w.kite ? [...w.kite.position, ...w.kite.velocity, ...w.kite.nose, w.kite.power, w.kite.bar, w.kite.steering, w.kite.place, w.kite.wet] : []),
   ...(w.tumble ? [...w.tumble.position, ...w.tumble.velocity, ...w.tumble.rotation, ...w.tumble.spin] : []),
 ];

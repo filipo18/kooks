@@ -6,7 +6,7 @@ import { STEP, World, type Assists, type Switches } from '../sim/world.ts';
 import { Stepper } from './stepper.ts';
 
 /** These shape the board or the rope, or change how a ride begins, so changing one starts a new ride. */
-export const needsNewRide = (key: Setting) => key === 'kite' || key in TUNING && (TUNING[key as keyof Tuning].group === 'Board' || key === 'ropeLength');
+export const needsNewRide = (key: Setting) => key === 'kite' || key in TUNING && (TUNING[key as keyof Tuning].group === 'Board' || ['ropeLength', 'lineLength'].includes(key));
 
 /** Runs the physics at its own fixed pace and hands out blended pictures of it. */
 export class Game {
@@ -51,9 +51,9 @@ export class Game {
 
   /** Returns whether it started a new ride. */
   change(key: Setting, value: number): boolean {
-    if (key === 'steadyCarving' || key === 'softLanding') this.assists[key] = value > 0;
+    if (key in this.assists) this.assists[key as keyof Assists] = value > 0;
     else if (key === 'kite' || key === 'waves') this.switches[key] = value > 0;
-    else this.tuning[key] = value;
+    else this.tuning[key as keyof Tuning] = value;
     if (needsNewRide(key)) {
       this.newRide();
       return true;

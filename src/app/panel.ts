@@ -12,6 +12,8 @@ const words = (key: string) => key.replace(/([A-Z])/g, ' $1').toLowerCase().repl
 const ASSISTS: [keyof Assists, string, string][] = [
   ['steadyCarving', 'Steady carving', 'Eases lean you can’t hold, and moves between edges more smoothly'],
   ['softLanding', 'Soft landings', 'Reaches for the water and bends the legs to soak it up'],
+  ['kiteParking', 'Kite parking', 'Flies the kite where you left it once you let go of the arrows, lower for more pull or higher for less, and pulls the bar in when the lines go light'],
+  ['stallRecovery', 'Stall recovery', 'Lets the bar out when the kite stalls, until it flies again'],
 ];
 
 /** The tuning panel: every handling number, live, plus the whole set as text. */

@@ -6,6 +6,7 @@ import type { Tuning } from '../sim/tuning.ts';
 import { TOW_HEIGHT } from '../sim/world.ts';
 import { boardMesh } from './boardMesh.ts';
 import { ChaseCamera } from './camera.ts';
+import { KiteFigure, WindStreaks } from './kite.ts';
 import type { Pose } from './pose.ts';
 import { RiderFigure } from './rider.ts';
 import { Spray } from './spray.ts';
@@ -26,6 +27,8 @@ export class View {
   private readonly water = new WaterSurface();
   private readonly rider = new RiderFigure();
   private readonly tow = new Tow(TOW_HEIGHT);
+  private readonly kite = new KiteFigure();
+  private readonly streaks = new WindStreaks();
   private readonly foam = foamTexture();
   private readonly wake = new Wake(this.foam, this.water.sea);
   private readonly towWake = new Wake(this.foam, this.water.sea, 0.5);
@@ -34,6 +37,7 @@ export class View {
   private board;
   private spray: Spray;
   private ropeLength: number;
+  private readonly tuning: Tuning;
   private restarts = -1;
 
   constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
@@ -63,8 +67,10 @@ export class View {
 
     const shape = buildBoard(tuning);
     this.ropeLength = tuning.ropeLength;
+    this.tuning = tuning;
     this.board = boardMesh(shape, tuning.boardLength);
     this.spray = new Spray(shape, tuning.boardLength);
+    scene.add(this.kite.group, this.streaks.lines);
     scene.add(this.water.mesh, this.wake.mesh, this.towWake.mesh, this.board, this.rider.group, this.tow.group, this.spray.points);
     this.resize();
   }
@@ -106,13 +112,22 @@ export class View {
     this.board.position.set(pose.boardPos[0] - originX, pose.boardPos[1], pose.boardPos[2]);
     this.board.quaternion.set(...pose.boardRot);
 
-    const top = new Vector3(pose.towX - originX, TOW_HEIGHT, 0);
+    const top = pose.kite
+      ? new Vector3(pose.kitePos[0] - originX, pose.kitePos[1], pose.kitePos[2])
+      : new Vector3(pose.towX - originX, TOW_HEIGHT, 0);
     this.rider.update(pose, originX, top, dt);
     const hips = new Vector3(pose.riderPos[0] - originX, pose.riderPos[1], pose.riderPos[2]);
     const line = top.clone().sub(hips);
     const slack = this.ropeLength - line.length();
     const held = pose.roped && pose.mode === 'riding';
-    this.tow.update(top, this.rider.handle, slack, pose.tension, held, new Vector3(-line.z, 0, line.x).normalize(), dt, (x, z) => waveHeight(pose.sea, x + originX, z));
+    this.kite.group.visible = this.streaks.lines.visible = pose.kite;
+    this.tow.group.visible = this.towWake.mesh.visible = !pose.kite;
+    if (pose.kite) {
+      this.kite.update(pose, originX, this.rider.handle, held, this.tuning.lineLength, dt);
+      this.streaks.update(pose.riderPos[0], pose.riderPos[2], originX, this.tuning.windSpeed, dt);
+    } else {
+      this.tow.update(top, this.rider.handle, slack, pose.tension, held, new Vector3(-line.z, 0, line.x).normalize(), dt, (x, z) => waveHeight(pose.sea, x + originX, z));
+    }
 
     const { boardVel: v, boardPos: p } = pose;
     const wet = pose.mode === 'riding' && pose.clearance < 0.01 ? Math.min(1, pose.speed / 5) : 0;
@@ -129,5 +144,23 @@ export class View {
     this.sun.target.position.copy(hips);
     this.sun.position.set(hips.x - 7, 14 + waveHeight(pose.sea, pose.riderPos[0], pose.riderPos[2]), hips.z - 8);
     this.renderer.render(this.scene, camera);
+  }
+
+  /** Where the kite is on screen, from -1 to 1 each way, and whether it's in the picture. */
+  findKite(pose: Pose): { x: number; y: number; seen: boolean } {
+    const { camera } = this.chase;
+    const at = new Vector3(pose.kitePos[0] - Math.round(pose.boardPos[0] / 200) * 200, pose.kitePos[1], pose.kitePos[2]);
+    at.applyMatrix4(camera.matrixWorldInverse);
+    const tall = Math.tan((camera.fov * Math.PI) / 360);
+    const [across, up, away] = [at.x / (tall * camera.aspect), at.y / tall, -at.z];
+    if (away > 0.1 && Math.abs(across) < away && Math.abs(up) < away) return { x: across / away, y: up / away, seen: true };
+    const most = Math.max(Math.abs(across), Math.abs(up), 1e-6);
+    return { x: across / most, y: up / most, seen: false };
+  }
+
+  /** The way the wind blows on screen, clockwise from straight ahead, rad. */
+  windAngle(): number {
+    const ahead = this.chase.camera.getWorldDirection(new Vector3());
+    return Math.atan2(1, 0) - Math.atan2(ahead.z, ahead.x);
   }
 }

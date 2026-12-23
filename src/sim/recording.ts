@@ -24,9 +24,9 @@ export type Setting = TuningKey | keyof Assists | keyof Switches;
 
 /** Changes one setting on a running world. Assists count as on above 0. */
 export function applySetting(world: World, key: Setting, value: number): void {
-  if (key === 'steadyCarving' || key === 'softLanding') world.assists[key] = value > 0;
+  if (key in world.assists) world.assists[key as keyof Assists] = value > 0;
   else if (key === 'kite' || key === 'waves') world.switches[key] = value > 0;
-  else world.tuning[key] = value;
+  else world.tuning[key as TuningKey] = value;
 }
 
 export function startRecording(tuning: Tuning, assists: Assists, seed = 0, switches: Switches = { kite: false, waves: false }): Recording {
@@ -71,7 +71,7 @@ export function parseRecording(text: string): Recording {
     version: 1,
     seed: data.seed ?? 0,
     tuning: { ...defaultTuning(), ...data.tuning },
-    assists: { steadyCarving: true, softLanding: true, ...data.assists },
+    assists: { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true, ...data.assists },
     switches: { kite: false, waves: false, ...data.switches },
     runs: data.runs.map(([steps, controls]) => [steps, { ...neutralControls(), ...controls }]),
     changes: data.changes ?? [],

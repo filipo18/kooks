@@ -1,5 +1,7 @@
 import { buildBoard, RAIL_HEIGHT, type BoardShape } from './boardShape.ts';
 import { neutralControls, type Controls } from './controls.ts';
+import { Kite, windAt } from './kite.ts';
+import { KiteStance } from './kiteStance.ts';
 import {
   approach, clamp, cross, DEG, dot, integrateRotation, length, rotationMatrix, smoothstep,
   type Mat3, type Quat, type Vec3,
@@ -55,6 +57,25 @@ const CATCH_MOST = 1.6;
 /** Leg length upright, and at full stretch in a deep carve. */
 const STANDING = 0.87;
 const STRETCHED = 1;
+/** Against a kite the knees stay bent, to soak up a pull that comes and goes. */
+const KITE_STRETCH = 0.2;
+/** Against a kite the fins hold this many times the side push that breaks a tail loose in a kicked turn. */
+const KITE_FIN_HOLD = 3.4;
+/** Against a kite the rider leans further out this much slower than they come back in. Faster leaves the feet light. */
+const KITE_LEAN_OUT = 0.4;
+/** They stand this much further back, to hold the board on course against the pull, m. */
+const KITE_STANCE = 0.1;
+/** They balance this much more firmly and with this much less calming, as the kite steadies them too. */
+const KITE_BALANCE = 1.4;
+const KITE_CALM = 0.7;
+/** They learn a lasting lean along the board this much slower, as the pull along it is felt directly. */
+const KITE_LEARNING = 0.3;
+/** They bend their knees this much slower. Dropping fast would take the last weight off feet that share it with a kite. */
+const KITE_CROUCH = 0.4;
+/** Weight back on an edge lets the tail out only this far, degrees. The kite pulls a rider with a wider slide over their board. */
+const KITE_DRIFT = 13;
+/** With at least this much weight on the feet they can push the board sideways as hard as the body can, N. */
+const FULL_FOOTING = 450;
 const LEG_MIN = 0.38;
 const LEG_MAX = 1.06;
 /** Straps can hold the board up against a rider flying off, up to this pull. */
@@ -184,6 +205,8 @@ export type CrashCause = 'fell in' | 'flipped' | 'hard landing' | 'overstretched
 export interface Assists {
   steadyCarving: boolean;
   softLanding: boolean;
+  kiteParking: boolean;
+  stallRecovery: boolean;
 }
 
 /** Things the player turns on and off. */
@@ -215,6 +238,10 @@ export interface EnergyAccount {
   legs: number;
   water: number;
   air: number;
+  /** The wind's work on the kite, and the water's when it lands there. The kite's own energy counts while it is held. */
+  wind: number;
+  /** Lost in slack kite lines as they come tight. */
+  slack: number;
   /** What is left unexplained. This is the calculation error. */
   error: number;
 }
@@ -272,6 +299,11 @@ export class World {
   readonly bodySpin: Vec3 = [0, 0, 0];
   tumble: Tumble | null = null;
 
+  /** Held in place of the tow rope while `roped`, on rides that began with the kite switched on. */
+  kite: Kite | null = null;
+  readonly stance = new KiteStance();
+
+  /** Holding on to whatever pulls. */
   roped = true;
   towSpeed = 8;
   towX = 0;
@@ -283,7 +315,7 @@ export class World {
   /** Where the feet press on the deck, along and across, m from the middle of the stance. */
   readonly pressure: [number, number] = [0, 0];
 
-  readonly energy: EnergyAccount = { rope: 0, legs: 0, water: 0, air: 0, error: 0 };
+  readonly energy: EnergyAccount = { rope: 0, legs: 0, water: 0, air: 0, wind: 0, slack: 0, error: 0 };
   readonly telemetry: Telemetry = {
     speed: 0, slide: 0, tailSlide: 0, lean: 0, bank: 0, pitch: 0, turnRate: 0, tension: 0, legForce: 0, legLength: STANDING,
     grip: 0, lift: 0, floating: 0, splash: 0, clearance: 0, airborne: false, flail: 0,
@@ -335,11 +367,13 @@ export class World {
   private sprung = 0;
   private absorbing = 0;
   private storedEnergy = 0;
+  /** True while a new ride settles out of sight. */
+  private settling = false;
 
   constructor(options: WorldOptions = {}) {
     this.options = options;
     this.tuning = options.tuning ?? defaultTuning();
-    this.assists = { steadyCarving: true, softLanding: true, ...options.assists };
+    this.assists = { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true, ...options.assists };
     this.switches = { kite: false, waves: false, ...options.switches };
     this.sea = new Sea(options.seed);
     this.water = options.water ?? this.sea;
@@ -364,15 +398,23 @@ export class World {
       // Ride for a few seconds out of sight, so play starts settled whatever the settings are.
       const { tick } = this;
       const neutral = neutralControls();
+      this.settling = true;
       for (let i = 0; i < SETTLE_STEPS && this.mode === 'riding'; i++) this.ride(neutral);
+      this.settling = false;
       this.tick = tick;
       const gone = this.boardPos[0] - start;
       if (this.mode === 'riding') for (const p of [this.boardPos, this.riderPos]) p[0] -= gone;
       this.towX -= gone;
+      if (this.kite && this.mode === 'riding') {
+        // A kite ride also drifts downwind while it settles.
+        const drift = this.boardPos[2];
+        for (const p of [this.boardPos, this.riderPos, this.kite.position]) p[2] -= drift;
+        this.kite.position[0] -= gone;
+      }
       if (this.mode !== 'riding') this.place(start);
     }
     this.restarts++;
-    this.energy.rope = this.energy.legs = this.energy.water = this.energy.air = this.energy.error = 0;
+    this.energy.rope = this.energy.legs = this.energy.water = this.energy.air = this.energy.wind = this.energy.slack = this.energy.error = 0;
     this.storedEnergy = this.mechanicalEnergy();
     this.measure();
   }
@@ -409,8 +451,25 @@ export class World {
     this.wasCrouched = false;
     this.popping = this.sprung = this.absorbing = this.kicking = this.spinLeft = this.stamped = 0;
     this.spun = false;
+    this.kite = this.switches.kite ? new Kite() : null;
+    this.stance.start();
+    if (this.kite) this.leanOut(this.kite);
     this.storedEnergy = this.mechanicalEnergy();
     this.measure();
+  }
+
+  /** Starts a kite ride already leaning against the pull, with the board on its edge. */
+  private leanOut(kite: Kite): void {
+    const { boardPos: p, boardRot: q, riderPos, riderVel, stance, board, tuning: t } = this;
+    kite.put(riderPos, riderVel, t);
+    const lean = stance.expect(kite, t.riderMass, STANDING);
+    const [half, pitch] = [lean / 2, (3 * DEG) / 2];
+    q.splice(0, 4, Math.cos(pitch) * Math.sin(half), Math.sin(pitch) * Math.sin(half), Math.sin(pitch) * Math.cos(half), Math.cos(pitch) * Math.cos(half));
+    const out = board.deckHeight + STANDING - 0.06;
+    riderPos.splice(0, 3, p[0] + STANCE_CENTRE - 0.1 - stance.back, p[1] + out * Math.cos(lean), p[2] + out * Math.sin(lean));
+    kite.put(riderPos, riderVel, t);
+    // The rider feels what a steady ride feels like, whatever the last one ended in.
+    Object.assign(this.telemetry, { tension: 0, legForce: t.riderMass * GRAVITY, lift: t.riderMass * GRAVITY, floating: 0, grip: 0, clearance: 0, airborne: false });
   }
 
   step(controls: Controls = neutralControls()): void {
@@ -429,8 +488,15 @@ export class World {
 
   private ride(controls: Controls): void {
     const { towAcceleration } = this.tuning;
-    if (controls.release) this.roped = false;
-    this.towSpeed = clamp(this.towSpeed + clamp(controls.power, -1, 1) * towAcceleration * STEP, 0, 14);
+    if (controls.release && this.roped) {
+      this.roped = false;
+      this.kite?.letGo();
+      this.storedEnergy = this.mechanicalEnergy();
+    }
+    if (this.kite) {
+      const { kiteParking, stallRecovery } = this.assists;
+      if (this.roped) this.kite.control(controls, kiteParking || this.settling, stallRecovery, this.riderVel, this.tuning, STEP);
+    } else this.towSpeed = clamp(this.towSpeed + clamp(controls.power, -1, 1) * towAcceleration * STEP, 0, 14);
 
     this.readSwell();
     this.easeControls(controls);
@@ -474,6 +540,7 @@ export class World {
     if (controls.crouch && !reaching) {
       target = STANDING - t.crouchDepth;
       speed = 1.7;
+      if (this.kite && this.roped) speed *= KITE_CROUCH;
     } else if (this.popping > 0) {
       target = LEG_MAX;
       speed = t.popSpeed;
@@ -530,7 +597,7 @@ export class World {
 
     choleskyFactor(a, N);
     choleskySolve(a, N, b, x);
-    const tension = this.mode === 'riding' && this.roped ? this.pullRope() : 0;
+    const tension = this.kite ? this.flyKite(this.kite) : this.mode === 'riding' && this.roped ? this.pullRope() : 0;
 
     this.accountForWork(tension);
     for (let i = 0; i < 3; i++) {
@@ -700,7 +767,9 @@ export class World {
     // Fins out of the water carry air back in with them.
     const wet = wetness > 0.05;
     const ratio = wet ? Math.abs(slip) / wetness / (t.finPeakAngle * DEG) : 9;
-    const strain = Math.max(ratio, Math.abs(load) / t.finHold);
+    // A kite loads the fins steadily, and a rider who isn't kicking the tail out keeps them biting.
+    const holds = this.kite ? t.finHold * (KITE_FIN_HOLD + (1 - KITE_FIN_HOLD) * Math.abs(this.kicking)) : t.finHold;
+    const strain = Math.max(ratio, Math.abs(load) / holds);
     let enters = AIR_ENTERS * smoothstep(0.85, 1.2, strain) * (1 - this.airDown);
     let leaves = AIR_LEAVES * (1 - smoothstep(0.3, 0.7, ratio)) * this.airDown;
     // The air clings to one side of the fins. Swing past straight and the water closes over it.
@@ -745,10 +814,11 @@ export class World {
         this.addDrag(k, sample.velocity[i]);
       }
     }
-    const air = 0.5 * AIR_DENSITY * 0.6 * length(riderVel);
+    const wind: Vec3 = this.kite ? windAt(this.tuning) : [0, 0, 0];
+    const air = 0.5 * AIR_DENSITY * 0.6 * length([riderVel[0] - wind[0], riderVel[1], riderVel[2] - wind[2]]);
     for (let i = 0; i < 3; i++) {
       this.aim(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0, foot, 1);
-      this.addDrag(air, 0, true);
+      this.addDrag(air, wind[i], true);
     }
   }
 
@@ -875,9 +945,13 @@ export class World {
     /** Which way the board really goes, measured from its nose. Right is positive. */
     const slip = speed > 1 ? Math.atan2(through0 * r0 + through2 * r2, through0 * f0 + through2 * f2) : 0;
 
+    const kite = this.kite && this.roped ? this.kite : null;
+    const { stance } = this;
+    if (kite) stance.feel(kite, this.telemetry.tension, t.riderMass, up, f0, f2, r0, r2, H);
+
     /** How much the rider drives the turn off the back foot. On the rope, weight back on an edge throws the tail out instead. */
     const driving = this.roped ? 0 : Math.max(0, -this.trim);
-    const slideAngle = (this.roped ? t.slideAngle : Math.min(DRIFT, t.slideAngle)) * DEG;
+    const slideAngle = (this.roped && !kite ? t.slideAngle : Math.min(kite ? KITE_DRIFT : DRIFT, t.slideAngle)) * DEG;
 
     const into = Math.sign(this.edge);
 
@@ -895,8 +969,11 @@ export class World {
       const heavier = 1 + Math.max(0, this.heave);
       const tipped = -Math.atan(footing[2] * r0 + footing[3] * r2);
       const intoFace = tipped * this.edge < 0 ? Math.abs(this.edge) * tipped : 0;
-      const wantedLean = (this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving + this.leanHome(speed)) / heavier + intoFace;
-      const quick = t.leanQuickness;
+      const turning = kite
+        ? stance.steer(this.edge, (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving, boardVel[0], boardVel[2], kite, H)
+        : this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving + this.leanHome(speed);
+      const wantedLean = turning / heavier + intoFace;
+      const pace = kite ? stance.pace : 1;
       const eased = 1 - SLIDE_EASE * this.airDown * smoothstep(10 * DEG, 30 * DEG, Math.abs(slip));
       this.water.sample(riderPos[0], riderPos[1], riderPos[2], this.time, this.sample);
       const hips = (SINK_AHEAD * (riderVel[1] - footing[4]) - this.sample.depth) / this.legTarget;
@@ -916,17 +993,21 @@ export class World {
       const drive = (1 + DRIVE * driving * carving) * (this.roped ? 1 : 0.5 + 0.5 * smoothstep(HIPS_LOW, HIPS_CLEAR, hips));
       // In the air there is nothing to lean against, so the rider swings the board back underneath to land on.
       const aim = (wantedLean * eased * drive * (1 - round) - (round * SPIN_BRACE * Math.sin(slip)) / STANDING) * (AIR_LEAN + (1 - AIR_LEAN) * wetness);
+      const outwards = kite ? (aim - this.leanGoal) * Math.sign(lean) > 0 : false;
+      const quick = t.leanQuickness * pace * (outwards ? KITE_LEAN_OUT : 1);
       this.leanGoalVel += (quick * quick * (aim - this.leanGoal) - 2 * quick * this.leanGoalVel) * H;
       const fastest = steady ? 2.3 : FREE_SWING;
       this.leanGoalVel = clamp(this.leanGoalVel, -fastest, fastest);
       this.leanGoal += this.leanGoalVel * H;
-      const leanError = lean - this.leanGoal;
+      // Against a kite, some of the lean only holds the pull and turns nothing.
+      const leanError = lean - (kite ? stance.lean(this.leanGoal, wetness, H) : this.leanGoal);
       const leanVelError = leanVel - this.leanGoalVel;
       // Steer into the fall: tipping too far right means banking further right, to get back under it.
       this.bankHabit = clamp(this.bankHabit + 2 * leanError * wetness * H, -0.35, 0.35);
       // The same bank turns a fast board much harder, so fast riders use less of it.
       const touch = Math.min(1, (QUICK_SPEED / Math.max(speed, 1)) ** 2);
-      const steer = clamp(touch * (t.balanceStrength * leanError + t.leanDamping * (steady ? 1.4 : 1) * leanVelError), -0.6, 0.6);
+      let steer = clamp(touch * ((kite ? KITE_BALANCE : 1) * t.balanceStrength * leanError + (kite ? KITE_CALM / pace : 1) * t.leanDamping * (steady ? 1.4 : 1) * leanVelError), -0.6, 0.6);
+      if (kite) steer = stance.keepEdge(steer, leanVelError);
       // Feet can only tilt the board so far. Lean harder than that and the rails and fins must hold the rest.
       const tilt = t.boardTilt * (1 + DRIVE * driving) * DEG;
       const held = clamp(lean + this.bankHabit * wetness, tipped - tilt, tipped + tilt);
@@ -934,7 +1015,7 @@ export class World {
       const rollTorque = ANKLE_STIFFNESS * (wantedBank - bank);
 
       // --- Front to back: keep the board under the hips, and learn how far to lean on the rope.
-      const e = -ahead - uphill * up;
+      const e = -ahead - uphill * up - (kite ? stance.back : 0);
       // A nose below level is a warning to come off the front foot. Until then the rider needs all of it: pressing
       // there is the only way to stop falling forward.
       const noseRoom = clamp(FOOT_SPREAD + 5 * pitch, 0.05, FOOT_SPREAD);
@@ -944,12 +1025,12 @@ export class World {
       // Never ask for so much weight on one foot that there is nothing left to catch a stumble with.
       const furthestBack = FOOT_RESERVE - FOOT_SPREAD;
       const sitBack = this.roped ? 0 : SIT_BACK * Math.abs(this.edge) * (1 - smoothstep(SIT_BACK_FULL, SIT_BACK_FROM, speed));
-      const shifted = Math.max(furthestBack, 0.02 + (this.trim * t.weightShift * clamp(speed / 7, 0.3, 1) - sitBack) * (1 - round));
+      const shifted = Math.max(furthestBack, 0.02 - (kite ? KITE_STANCE : 0) + (this.trim * t.weightShift * clamp(speed / 7, 0.3, 1) - sitBack) * (1 - round));
       const wantedPress = clamp(shifted + SLIDE_FEET * tooFar, furthestBack, noseRoom - FOOT_RESERVE);
       const pressAhead = clamp(
         wantedPress - STANCE_GAIN * (e - this.reach) + STANCE_CALM * aheadVel, -FOOT_SPREAD, noseRoom);
       const hurry = pressAhead > wantedPress && this.reach < HIPS_FORWARD ? CATCH_UP : 1;
-      this.reach = clamp(this.reach + LEAN_LEARNING * hurry * (pressAhead - wantedPress) * wetness * H, -0.3, 0.55);
+      this.reach = clamp(this.reach + LEAN_LEARNING * (kite ? KITE_LEARNING : 1) * hurry * (pressAhead - wantedPress) * wetness * H, -0.3, 0.55);
       this.reach += (SPIN_BRACE * Math.cos(slip) - this.reach) * round * SPIN_CATCH * H;
       if (this.reach > SLIDE_REACH) this.reach = Math.max(SLIDE_REACH, this.reach - SLIDE_GATHER * sliding * H);
       const braced = this.roped ? 0 : HIPS_BACK * Math.abs(this.edge) * (1 - Math.max(0, this.trim));
@@ -1001,6 +1082,12 @@ export class World {
       const pitchRoom = limit > 0 ? clamp(1 - (pitchSpin * Math.sign(shoveAhead)) / limit, 0, 1) : 0;
       shoveAcross = shoveAcross * rollRoom + (rollSpin * 2.5) / hipDistance;
       shoveAhead = shoveAhead * pitchRoom - (pitchSpin * 2.5) / hipDistance;
+      if (kite) {
+        // Feet with little weight on them can't push the board around.
+        const planted = clamp(Math.max(this.telemetry.legForce / FULL_FOOTING, air), 0.2, 1);
+        shoveAcross *= planted;
+        shoveAhead *= planted;
+      }
     }
 
     // --- The push itself, from the pressure point to the hips.
@@ -1021,14 +1108,15 @@ export class World {
     const carve = clamp((1 - Math.cos(lean)) / 0.36, 0, 1);
     // Legs stretch in a carve, and reach for the water when the board goes light.
     const stretchOut = this.popping > 0 || this.wasCrouched ? 0 : Math.max(carve, 1 - wetness);
-    const stance = this.legTarget + (STRETCHED - STANDING) * stretchOut;
-    if (!options.passiveLegs) this.soakUp(stance);
-    const settled = options.passiveLegs ? this.legTarget : stance - this.knees;
+    const standing = this.legTarget + (STRETCHED - STANDING) * stretchOut * (kite ? KITE_STRETCH : 1);
+    if (!options.passiveLegs) this.soakUp(standing);
+    const settled = options.passiveLegs ? this.legTarget : standing - this.knees;
     let push = t.legStiffness * (settled - legLength);
     let damp = t.legDamping;
     if (!options.passiveLegs) {
       // Standing takes effort before the knees bend at all, and more when leaning into a turn.
       let effort = (wetness * 0.9 * t.riderMass * GRAVITY) / Math.max(0.45, Math.cos(lean));
+      if (kite) effort *= stance.weight;
       // Knees go soft when the body is rising by itself, as it does swinging from edge to edge.
       // They go firm when it drops, to catch it.
       const rising = riderVel[1] - (1 - SWELL_GIVE) * footing[4];
@@ -1136,6 +1224,38 @@ export class World {
     return impulse / H;
   }
 
+  /**
+   * Flies the kite and, while the rider holds it, finds the pull that keeps the lines at full length. The kite
+   * gives a little, being light, so its give is added to that of the rider and board: one pull that suits both.
+   */
+  private flyKite(kite: Kite): number {
+    const { riderPos, tuning: t, x, g, gx, a, sample } = this;
+    this.water.sample(kite.position[0], kite.position[1], kite.position[2], this.time, sample);
+    kite.fly(riderPos, t, sample.depth, H);
+    g.fill(0);
+    let impulse = 0;
+    if (this.roped && this.mode === 'riding') {
+      const riderVel = x.subarray(6, 9);
+      const parting = kite.leaving(riderVel) - kite.apart(riderVel, t.lineLength, H);
+      if (parting > 0) {
+        for (let i = 0; i < 3; i++) g[i + 6] = -kite.along[i];
+        choleskySolve(a, N, g, gx);
+        impulse = parting / (kite.give(H) + g[6] * gx[6] + g[7] * gx[7] + g[8] * gx[8]);
+        for (let i = 0; i < N; i++) x[i] -= gx[i] * impulse;
+      }
+      const wind = kite.move(impulse, H);
+      const onKite = kite.lineWork(impulse);
+      let onRider = 0;
+      for (let i = 0; i < 3; i++) onRider += impulse * kite.along[i] * 0.5 * (x[i + 6] + this.x0[i + 6]);
+      this.energy.wind += wind;
+      this.energy.error -= wind + onKite;
+      // Tight lines only pass work on, so any they make is an error. Lines coming tight soak some up.
+      if (kite.slack > 0) this.energy.slack += onKite + onRider;
+      else this.energy.error += onKite + onRider;
+    } else kite.move(0, H);
+    return impulse / H;
+  }
+
   /** Work done on the board and rider, using the average speed over the substep. */
   private accountForWork(tension: number): void {
     const { x, x0, energy, g } = this;
@@ -1196,6 +1316,7 @@ export class World {
       e += 0.5 * this.inertia[k] * spin * spin;
     }
     e += GRAVITY * (t.boardMass * p[1] + t.riderMass * riderPos[1]);
+    if (this.kite && this.roped) e += this.kite.energy();
     for (const point of this.board.hull) {
       this.toWorldArm(point.position, arm);
       this.water.sample(p[0] + arm[0], p[1] + arm[1], p[2] + arm[2], this.time, sample);
@@ -1257,6 +1378,7 @@ export class World {
     this.mode = mode;
     this.crashedFor = 0;
     this.roped = false;
+    this.kite?.letGo();
     this.telemetry.tension = 0;
     this.telemetry.legForce = 0;
     this.tumble = createTumble(this);

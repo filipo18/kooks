@@ -7,7 +7,7 @@ import { STEP, World } from '../src/sim/world.ts';
 import { roughRiding, state } from './helpers.ts';
 
 const STEPS = 60 * 120;
-const assists = { steadyCarving: true, softLanding: true };
+const assists = { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true };
 
 function recordedRide() {
   const recording = startRecording(defaultTuning(), assists, 7);

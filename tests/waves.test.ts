@@ -127,7 +127,7 @@ test('a board and rider drifting on a swell do not gain energy without end', () 
 });
 
 test('waves switched on and off, and changed, in the middle of a ride replay exactly', () => {
-  const assists = { steadyCarving: true, softLanding: true };
+  const assists = { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true };
   const recording = startRecording(defaultTuning(), assists, 11);
   const w = new World({ tuning: { ...recording.tuning }, assists, seed: 11 });
   const changes: Record<number, [Parameters<typeof applySetting>[1], number]> = {

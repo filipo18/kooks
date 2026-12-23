@@ -4,7 +4,7 @@ import { defaultTuning } from '../src/sim/tuning.ts';
 import { World } from '../src/sim/world.ts';
 import { roughRiding, state } from './helpers.ts';
 
-const assists = { steadyCarving: true, softLanding: true };
+const assists = { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true };
 
 test('both switches are off unless asked for, and each world keeps its own copy', () => {
   const switches = { kite: true };
