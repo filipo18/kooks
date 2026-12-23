@@ -182,7 +182,7 @@ function start(): void {
     else if (world.kite && !world.roped) say('You let the kite go. Press R to ride again.');
     else if (world.kite && world.kite.wet > 0) say('Your kite is in the water. It will relaunch by itself.');
     else if (world.kite?.relaunching) say('Relaunching the kite');
-    else if (world.kite && world.kite.hold < 0.5) say('The kite stalled. Let the bar out with ↓');
+    else if (world.kite && world.kite.hold < 0.5) say(world.kite.power > 0.05 ? 'The kite stalled. Let the bar out with ↓' : 'The kite stalled');
     else if (world.kite && world.kite.power > 0.4 && world.telemetry.speed > TOO_FAST) say('Too much pull to hold. Let the bar out with ↓');
     else say('');
   }

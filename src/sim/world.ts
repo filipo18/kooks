@@ -1,7 +1,7 @@
 import { buildBoard, RAIL_HEIGHT, type BoardShape } from './boardShape.ts';
 import { neutralControls, type Controls } from './controls.ts';
 import { Kite, windAt } from './kite.ts';
-import { KiteStance } from './kiteStance.ts';
+import { HANGS_LOOSE, KiteStance } from './kiteStance.ts';
 import {
   approach, clamp, cross, DEG, dot, integrateRotation, length, rotationMatrix, smoothstep,
   type Mat3, type Quat, type Vec3,
@@ -65,8 +65,6 @@ const DROP_FROM = 0.1;
 const DROP = 0.6;
 /** Against a kite the knees stay bent, to soak up a pull that comes and goes. */
 const KITE_STRETCH = 0.2;
-/** Against a kite the fins hold this many times the side push that breaks a tail loose in a kicked turn. */
-const KITE_FIN_HOLD = 3.4;
 /** Against a kite the rider leans further out this much slower than they come back in. Faster leaves the feet light. */
 const KITE_LEAN_OUT = 0.4;
 /** They stand this much further back, to hold the board on course against the pull, m. */
@@ -78,6 +76,9 @@ const KITE_CALM = 0.7;
 const KITE_LEARNING = 0.3;
 /** They bend their knees this much slower. Dropping fast would take the last weight off feet that share it with a kite. */
 const KITE_CROUCH = 0.4;
+/** When the kite drops in the water and the pull they lean against vanishes, the knees give this much, m, this fast, m/s, so the board can come back under them. */
+const KITE_SAG = 0.4;
+const KITE_SAG_SPEED = 2.5;
 /** Weight back on an edge lets the tail out only this far, degrees. The kite pulls a rider with a wider slide over their board. */
 const KITE_DRIFT = 13;
 /** With at least this much weight on the feet they can push the board sideways as hard as the body can, N. */
@@ -126,7 +127,11 @@ export const HELD_AT = 0.22;
 /** Drawn all the way in, the handle is held this much lower, m. */
 export const DRAWN_LOWER = 0.12;
 /** The same for a kite, which pulls on a harness. */
-const HOOKED_AT = 0.1;
+const HOOKED_AT = 0.08;
+/** Bending at the hips moves the hook at most this far below the hips, or as far above where it was, m: N m per radian of tip, N m s to calm it. */
+const HOOK_MOVES = 0.04;
+const BEND = 80;
+const BEND_CALM = 40;
 /** Back on the water the rider stands up again: N m per radian, N m s to calm it. */
 const STRAIGHTEN = 140;
 const STRAIGHTEN_CALM = 50;
@@ -145,6 +150,10 @@ const ARM_STRENGTH = 45;
 const FOLD_FROM = 24 * DEG;
 const FOLD = 200;
 const HIP_STRENGTH = 120;
+/** Hanging from a kite they swing their arms and legs to stay upright: N m per radian, N m s, and the share of the body's swing they spend on it. */
+const SWING_UPRIGHT = 60;
+const SWING_CALM = 30;
+const SWING_SHARE = 0.4;
 /** Pulled over further than this, the rider can't get back up. */
 const PULLED_OVER = 75 * DEG;
 /** Every m/s the rope is about to come tight at counts as this much pull, N, to a rider who sees it coming. */
@@ -636,7 +645,7 @@ export class World {
     }
     if (this.kite) {
       const { kiteParking, stallRecovery } = this.assists;
-      if (this.roped) this.kite.control(controls, kiteParking || this.settling, stallRecovery, this.riderVel, this.tuning, STEP);
+      if (this.roped) this.kite.control(controls, kiteParking || this.settling, stallRecovery, this.stance, this.riderVel, this.tuning, STEP);
     } else this.towSpeed = clamp(this.towSpeed + clamp(controls.power, -1, 1) * towAcceleration * STEP, 0, 14);
 
     this.readSwell();
@@ -696,6 +705,13 @@ export class World {
     } else if (this.absorbing > 0) {
       target = STANDING - 0.6 * t.crouchDepth;
       speed = 2;
+    }
+    if (this.kite && this.roped && this.kite.wet > 0) {
+      const dropped = this.stance.dropped(this.telemetry.lean) * this.grounded;
+      if (dropped > 0) {
+        target = Math.min(target, STANDING - KITE_SAG * dropped);
+        speed = Math.max(speed, KITE_SAG_SPEED);
+      }
     }
     this.legTarget = approach(this.legTarget, target, speed * STEP);
   }
@@ -909,9 +925,7 @@ export class World {
     // Fins out of the water carry air back in with them.
     const wet = wetness > 0.05;
     const ratio = wet ? Math.abs(slip) / wetness / (t.finPeakAngle * DEG) : 9;
-    // A kite loads the fins steadily, and a rider who isn't kicking the tail out keeps them biting.
-    const holds = this.kite ? t.finHold * (KITE_FIN_HOLD + (1 - KITE_FIN_HOLD) * Math.abs(this.kicking)) : t.finHold;
-    const strain = Math.max(ratio, Math.abs(load) / holds);
+    const strain = Math.max(ratio, Math.abs(load) / t.finHold);
     let enters = AIR_ENTERS * smoothstep(0.85, 1.2, strain) * (1 - this.airDown);
     let leaves = AIR_LEAVES * (1 - smoothstep(0.3, 0.7, ratio)) * this.airDown;
     // The air clings to one side of the fins. Swing past straight and the water closes over it.
@@ -1087,7 +1101,10 @@ export class World {
 
     const kite = this.kite && this.roped ? this.kite : null;
     const { stance } = this;
-    if (kite) stance.feel(kite, this.telemetry.tension, t.riderMass, up, f0, f2, r0, r2, H);
+    if (kite) {
+      stance.land(boardVel[1] - footing[4], this.telemetry.clearance, wetness);
+      stance.feel(kite, this.telemetry.tension, t.riderMass, up, f0, f2, r0, r2, H);
+    }
 
     /** How much the rider drives the turn off the back foot. On the rope, weight back on an edge throws the tail out instead. */
     const driving = this.roped ? 0 : Math.max(0, -this.trim);
@@ -1137,7 +1154,8 @@ export class World {
       const calm = 1 - smoothstep(ROUGH_FROM, ROUGH, Math.abs(footing[4]) + Math.abs(this.heave));
       const drive = (1 + (t.turnDrive / 100) * driving * carving * calm) * (this.roped ? 1 : 0.5 + 0.5 * smoothstep(HIPS_LOW, HIPS_CLEAR, hips));
       // In the air there is nothing to lean against, so the rider swings the board back underneath to land on.
-      const aim = (wantedLean * eased * drive * (1 - round) - (round * SPIN_BRACE * Math.sin(slip)) / STANDING) * (AIR_LEAN + (1 - AIR_LEAN) * wetness);
+      const kept = kite ? 0 : AIR_LEAN;
+      const aim = (wantedLean * eased * drive * (1 - round) - (round * SPIN_BRACE * Math.sin(slip)) / STANDING) * (kept + (1 - kept) * wetness);
       // Letting go of the edge for a pop, the rider hurries upright to push up instead of sideways. Off the water it only throws them over.
       const pushing = this.popping > 0 && this.legTarget < LEG_MAX;
       const standing = pushing && this.letGo > 0 && (aim - this.leanGoal) * this.leanGoal < 0;
@@ -1195,7 +1213,7 @@ export class World {
       const wantedPress = steadyPress + (BRAKE_PRESS - steadyPress) * this.braking;
       const tailRoom = FOOT_SPREAD + BRAKE_ROOM * brake;
       const pressAhead = clamp(
-        wantedPress - STANCE_GAIN * (e - this.reach + this.trailing) + STANCE_CALM * (aheadVel - this.trailVel), -tailRoom, noseRoom);
+        wantedPress - STANCE_GAIN * (e - this.reach * (kite ? stance.ready : 1) + this.trailing) + STANCE_CALM * (aheadVel - this.trailVel), -tailRoom, noseRoom);
       // The rider's own speed, because the rope shakes the board's.
       const sitting = BRAKE_HIPS + BRAKE_HIPS_SPEED * Math.min(Math.hypot(riderVel[0], riderVel[2]), BRAKE_FAST);
       const sat = this.braking - before;
@@ -1215,8 +1233,10 @@ export class World {
       const pressAcross = clamp(rollTorque / roughForce, -0.19, 0.19);
       // Feet slide their pressure around the deck quickly, but not instantly.
       const slide = 9 * H;
-      this.pressure[0] = approach(this.pressure[0], pressAhead, slide);
-      this.pressure[1] = approach(this.pressure[1], pressAcross, slide);
+      // Hanging from a kite the feet only hold the board up, by its middle.
+      const footed = kite ? wetness : 1;
+      this.pressure[0] = approach(this.pressure[0], pressAhead * footed - STANCE_CENTRE * (1 - footed), slide);
+      this.pressure[1] = approach(this.pressure[1], pressAcross * footed, slide);
 
       // --- Ankles: small twists, mostly to hold the board level in the air.
       const rollLeft = clamp((rollTorque - roughForce * this.pressure[1]) * air, -45, 45);
@@ -1259,7 +1279,7 @@ export class World {
       shoveAcross = clamp(shoveAcross, -260, 260);
       upright = this.straighten(wetness, hipDistance);
       const swing = this.trailLegs(this.telemetry.airborne ? this.yank(f0, f2) * air : 0, hipHeight, this.reach - e, aheadVel);
-      shoveAhead = clamp(900 * (e - this.reach + this.trailing) - 160 * (aheadVel - this.trailVel) + t.boardMass * swing, -220, 220);
+      shoveAhead = clamp(900 * (e - this.reach * (kite ? stance.ready : 1) + this.trailing) - 160 * (aheadVel - this.trailVel) + t.boardMass * swing, -220, 220);
       // Pushing sideways spins the body the other way, and a body can only take so much of that.
       const rollRoom = limit > 0 ? clamp(1 + (rollSpin * Math.sign(shoveAcross)) / limit, 0, 1) : 0;
       const pitchRoom = limit > 0 ? clamp(1 - (pitchSpin * Math.sign(shoveAhead)) / limit, 0, 1) : 0;
@@ -1268,8 +1288,9 @@ export class World {
       if (kite) {
         // Feet with little weight on them can't push the board around.
         const planted = clamp(Math.max(this.telemetry.legForce / FULL_FOOTING, air), 0.2, 1);
-        shoveAcross *= planted;
-        shoveAhead *= planted;
+        const firm = planted * (HANGS_LOOSE + (1 - HANGS_LOOSE) * stance.ready);
+        shoveAcross *= firm;
+        shoveAhead *= firm;
       }
     }
 
@@ -1464,26 +1485,30 @@ export class World {
    * gives a little, being light, so its give is added to that of the rider and board: one pull that suits both.
    */
   private flyKite(kite: Kite): number {
-    const { riderPos, tuning: t, x, g, gx, a, sample } = this;
+    const { riderPos, tipping, tug, tuning: t, x, g, gx, a, sample } = this;
     this.water.sample(kite.position[0], kite.position[1], kite.position[2], this.time, sample);
-    kite.fly(riderPos, t, sample.depth, H);
+    // A tipped body carries the hook from where it is over an upright one.
+    const held = this.heldAt();
+    const carried = cross(tipping, held);
+    kite.fly([riderPos[0] + held[0], riderPos[1] + held[1] - this.handleHeight(), riderPos[2] + held[2]], t, sample.depth, H);
     g.fill(0);
-    this.tug.fill(0);
+    tug.fill(0);
     let impulse = 0;
     if (this.roped && this.mode === 'riding') {
-      const riderVel = x.subarray(6, 9);
-      const parting = kite.leaving(riderVel) - kite.apart(riderVel, t.lineLength, H);
+      const hookVel = carried.map((n, i) => n + x[i + 6]);
+      const parting = kite.leaving(hookVel) - kite.apart(hookVel, t.lineLength, H);
       if (parting > 0) {
         for (let i = 0; i < 3; i++) g[i + 6] = -kite.along[i];
-        this.tug.splice(0, 3, ...cross([g[6], g[7], g[8]], this.heldAt()));
+        tug.splice(0, 3, ...cross([g[6], g[7], g[8]], held));
         choleskySolve(a, N, g, gx);
-        impulse = parting / (kite.give(H) + g[6] * gx[6] + g[7] * gx[7] + g[8] * gx[8]);
+        const tips = ((1 - this.grounded) * (tug[0] ** 2 + tug[2] ** 2)) / BODY_INERTIA;
+        impulse = parting / (kite.give(H) + g[6] * gx[6] + g[7] * gx[7] + g[8] * gx[8] + tips);
         for (let i = 0; i < N; i++) x[i] -= gx[i] * impulse;
       }
       const wind = kite.move(impulse, H);
       const onKite = kite.lineWork(impulse);
       let onRider = 0;
-      for (let i = 0; i < 3; i++) onRider += impulse * kite.along[i] * 0.5 * (x[i + 6] + this.x0[i + 6]);
+      for (let i = 0; i < 3; i++) onRider += impulse * kite.along[i] * (carried[i] + 0.5 * (x[i + 6] + this.x0[i + 6]));
       this.energy.wind += wind;
       this.energy.error -= wind + onKite;
       // Tight lines only pass work on, so any they make is an error. Lines coming tight soak some up.
@@ -1528,15 +1553,22 @@ export class World {
 
   /**
    * In the air a pull above the hips tips the body towards it, less whatever the arms can haul back. On the water the
-   * handle is held at the hips, and a tipped rider hauls it lower still, so the pull stands them up again.
+   * handle is held at the hips, and a tipped rider hauls it lower still, so the pull stands them up again. A kite pulls
+   * on the harness, and there the rider bends at the hips to bring the pull in line.
    */
   private twistBody(tension: number): void {
     const { bodyTilt, tipping, pullTwist, g, grounded } = this;
     const twist = cross(this.tipped([0, 1, 0]), [-g[6], -g[7], -g[8]]);
     const size = length(twist) || 1;
     const force = tension * this.handleHeight() * size * (1 - grounded);
-    // Hauling can bring the handle this far below the hips, and no further. A harness stays where it is.
-    const most = Math.min(ARM_STRENGTH, force + (this.kite ? 0 : tension * HAUL_LOW * size));
+    if (this.kite) {
+      const moved = tension * HOOK_MOVES * size * (1 - grounded);
+      const bend = clamp(((1 - grounded) * (BEND * dot(bodyTilt, twist) + BEND_CALM * dot(tipping, twist))) / size, -moved, force + moved);
+      for (let i = 0; i < 3; i++) pullTwist[i] = ((force - bend) * twist[i]) / size;
+      return;
+    }
+    // Hauling can bring the handle this far below the hips, and no further.
+    const most = Math.min(ARM_STRENGTH, force + tension * HAUL_LOW * size);
     const back = (HAUL * (1 - grounded) * dot(this.tooFar(LOOSE), twist) + grounded * (STRAIGHTEN * dot(bodyTilt, twist) + STRAIGHTEN_CALM * dot(tipping, twist))) / size;
     const haul = clamp(back, -grounded * most, most);
     for (let i = 0; i < 3; i++) pullTwist[i] = ((force - haul) * twist[i]) / size;
@@ -1551,11 +1583,14 @@ export class World {
     const { bodyTilt, tipping, pullTwist, bodySpin, energy, tuning: t } = this;
     const push: Vec3 = [0, 0, 0];
     const tooFar = this.tooFar(FOLD_FROM);
+    const hung = this.kite && this.roped;
+    const most = hung ? SWING_SHARE * t.bodySwing : t.bodySwing;
     const help = this.kite ? HIP_STRENGTH : HIP_ALONE + (HIP_HELP - HIP_ALONE) * Math.min(1, this.telemetry.tension / HOME_PULL);
     for (const i of [0, 2]) {
       const fold = clamp(FOLD * tooFar[i], -HIP_STRENGTH, HIP_STRENGTH);
       const effort = wetness * (clamp(STRAIGHTEN * bodyTilt[i] + STRAIGHTEN_CALM * tipping[i], -help, help) + fold);
-      const brake = (1 - wetness) * fold * clamp(1 - (bodySpin[i] * Math.sign(fold)) / (t.bodySwing + 1e-6), 0, 1);
+      const swing = fold + (hung ? clamp(SWING_UPRIGHT * bodyTilt[i] + SWING_CALM * tipping[i], -HIP_STRENGTH, HIP_STRENGTH) : 0);
+      const brake = (1 - wetness) * swing * clamp(1 - (bodySpin[i] * Math.sign(swing)) / (most + 1e-6), 0, 1);
       const pull = pullTwist[i];
       const before = tipping[i];
       tipping[i] += ((pull - effort - brake) / BODY_INERTIA) * H;

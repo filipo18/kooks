@@ -58,11 +58,22 @@ test('either edge can be held for a minute without touching the kite', () => {
   for (const edge of [-1, 1]) expect(ride(kiteRide(), 60, () => ({ edge })).mode).toBe('riding');
 });
 
-test('the rider turns round with the kite and back again, however it is timed', () => {
+test('with more power the edge still gains ground, until there is too much to hold', () => {
+  const gained = (startPower: number) => {
+    const w = kiteRide({ startPower });
+    ride(w, 20, () => ({ edge: -1 }));
+    return w.mode === 'riding' ? -w.boardPos[2] : -Infinity;
+  };
+  expect(gained(40)).toBeGreaterThan(15);
+  expect(gained(55)).toBeGreaterThan(15);
+  expect(gained(70)).toBeLessThan(-30);
+});
+
+test.each([30, 45])('with the bar in %i percent, the rider turns round with the kite and back again, however it is timed', (startPower) => {
   let made = 0;
   for (let i = 0; i < 8; i++) {
     const next = random(i + 1);
-    const w = kiteRide();
+    const w = kiteRide({ startPower });
     ride(w, 1 + 2 * next());
     turnRound(w, 1, 20 + 20 * next(), 0.5 + next());
     const wentBack = w.boardVel[0] < -3;
@@ -72,6 +83,59 @@ test('the rider turns round with the kite and back again, however it is timed', 
   }
   expect(made).toBeGreaterThanOrEqual(7);
 }, 60000);
+
+test.each([-1, 1])('an arrow and the edge key to side %i for a moment, or for seconds, leave the rider riding with the kite on their own side', (side) => {
+  for (const held of [0.2, 0.3, 0.6, 1, 1.4, 1.8, 2.2, 3]) {
+    for (const start of [2, 14]) {
+      const w = kiteRide();
+      // By the later start they have turned round and ride the other way.
+      ride(w, start + held + 10, (t) => {
+        if (start > 9 && t > 2 && t < 5) return { edge: 1, steer: 1 };
+        return t > start && t < start + held ? { edge: side, steer: side } : {};
+      });
+      const when = `${held} s from ${start} s`;
+      expect(w.mode, when).toBe('riding');
+      expect(kiteOf(w).clock() * -w.riderVel[0], when).toBeGreaterThan(0);
+      expect(w.telemetry.speed, when).toBeGreaterThan(6);
+      expect(w.telemetry.tension, when).toBeGreaterThan(200);
+    }
+  }
+}, 20000);
+
+test.each([-1, 1])('sending the kite to side %i against the edge for a moment, without a jump, leaves the rider riding', (side) => {
+  for (const held of [0.2, 0.3, 0.6, 0.8, 1, 1.2, 1.4]) {
+    for (const start of [2, 14]) {
+      const w = kiteRide();
+      ride(w, start + held + 10, (t) => {
+        if (start > 9 && t > 2 && t < 5) return { edge: 1, steer: 1 };
+        return t > start && t < start + held ? { edge: -side, steer: side } : {};
+      });
+      expect(w.mode, `${held} s from ${start} s`).toBe('riding');
+      expect(w.telemetry.speed, `${held} s from ${start} s`).toBeGreaterThan(5);
+    }
+  }
+}, 20000);
+
+test.each([['alone', 0, 10], ['with the edge on its side', 1, 9], ['against the edge', -1, 9]])('half a minute of short presses of an arrow %s rarely ends a ride', (_, edged, least) => {
+  let rode = 0;
+  for (let i = 0; i < 10; i++) {
+    const next = random(i + 1);
+    const w = kiteRide();
+    let until = 0;
+    let rests = 0;
+    let steer = 0;
+    ride(w, 30, (t) => {
+      if (t >= rests) {
+        steer = next() < 0.5 ? -1 : 1;
+        until = t + 0.2 + 1.2 * next();
+        rests = until + 0.5 + 2.5 * next();
+      }
+      return t < until ? { steer, edge: edged * steer } : {};
+    });
+    if (w.mode === 'riding' && w.restarts === 0) rode++;
+  }
+  expect(rode).toBeGreaterThanOrEqual(least);
+}, 20000);
 
 test('riding the other way, the edge into the wind gains ground too', () => {
   const w = kiteRide();
@@ -105,6 +169,118 @@ test('a dive at least doubles the pull, and letting the bar out at least halves 
   expect(pull(easing, 2, { power: -1 }).least).toBeLessThan(before / 2);
 });
 
+test('with parking on, a dive still pulls hard, comes out above the water and parks', () => {
+  const w = kiteRide();
+  ride(w, 2);
+  const parked = w.telemetry.tension;
+  let most = 0;
+  let lowest = Infinity;
+  ride(w, 10, (t) => (t < 2.5 ? { steer: -1, edge: -1 } : {}), () => {
+    most = Math.max(most, w.telemetry.tension);
+    lowest = Math.min(lowest, kiteOf(w).position[1]);
+  });
+  expect(most).toBeGreaterThan(1.5 * parked);
+  expect(lowest).toBeGreaterThan(2);
+  expect(w.mode).toBe('riding');
+  expect(kiteOf(w).clock() * DEG).toBeGreaterThan(-70);
+  expect(w.telemetry.tension).toBeLessThan(1.3 * parked);
+});
+
+test('the bar stays where the player leaves it', () => {
+  const w = kiteRide({ startPower: 45 });
+  ride(w, 1.5, () => ({ power: -1 }));
+  const left = kiteOf(w).power;
+  expect(left).toBeLessThan(0.1);
+  ride(w, 4, () => ({}), () => expect(kiteOf(w).bar).toBeLessThanOrEqual(left + 1e-9));
+});
+
+test('with the bar all the way in the kite stalls and falls, unless recovery lets it out', () => {
+  const held = (stallRecovery: boolean) => {
+    const w = kiteRide({}, { stallRecovery });
+    let stalled = 0;
+    let lowest = Infinity;
+    ride(w, 10, () => ({ power: 1, edge: 1 }), () => {
+      if (kiteOf(w).hold < 0.5) stalled += 1 / 120;
+      lowest = Math.min(lowest, kiteOf(w).position[1]);
+    });
+    return { w, stalled, lowest };
+  };
+  const alone = held(false);
+  expect(alone.stalled).toBeGreaterThan(2);
+  expect(alone.lowest).toBeLessThan(3);
+  const helped = held(true);
+  expect(helped.stalled).toBeLessThan(0.3);
+  expect(helped.lowest).toBeGreaterThan(8);
+  expect(helped.w.mode).toBe('riding');
+});
+
+test('a rider who lets go of the kite coasts to a stop, and the kite falls in the water', () => {
+  const w = kiteRide();
+  ride(w, 3);
+  const height = kiteOf(w).position[1];
+  ride(w, 1 / 120, () => ({ release: true }));
+  expect(w.telemetry.tension).toBe(0);
+  ride(w, 2, () => ({}), () => expect(w.telemetry.tension).toBe(0));
+  expect(w.mode).toBe('riding');
+  expect(kiteOf(w).position[1]).toBeLessThan(height - 2);
+  ride(w, 6, () => ({}), () => expect(w.telemetry.tension).toBe(0));
+  expect(w.mode).toBe('swimming');
+  expect(kiteOf(w).position[1]).toBeLessThan(1.5);
+  expect(Math.hypot(...kiteOf(w).velocity)).toBeLessThan(2);
+});
+
+/** Holds the edge and bends the knees, sends the kite up, then pulls the bar in and springs. */
+function jump(w: World, next: () => number, held: number) {
+  const late = () => 0.4 * (next() - 0.5);
+  const bend = 2 + late();
+  const pull = 4.2 + late();
+  const straight = pull + late();
+  const out = pull + held + late();
+  const back = 5 + late();
+  let landed = Infinity;
+  let highest = 0;
+  let air = 0;
+  ride(w, 14, (t) => ({
+    edge: t < straight ? -1 : 0,
+    crouch: t > bend && t < pull,
+    steer: t > 3 && t < back ? 1 : 0,
+    power: t > pull && t < out ? 1 : t > landed && t < landed + 1.2 ? -1 : 0,
+  }), (t) => {
+    highest = Math.max(highest, w.telemetry.clearance);
+    if (t > pull && w.telemetry.clearance > 0.05) air += 1 / 120;
+    else if (air > 0.3) landed = Math.min(landed, t);
+  });
+  return { highest, air };
+}
+
+test('the kite lifts a rider over a metre into the air, and sets them down on their feet', () => {
+  const next = random(11);
+  const jumps = Array.from({ length: 12 }, (_, i) => {
+    const w = kiteRide();
+    return { ...jump(w, next, i % 2 ? 1.2 : 0.7), rode: w.mode === 'riding' && w.restarts === 0 };
+  });
+  expect(jumps.filter((j) => j.rode).length).toBeGreaterThanOrEqual(10);
+  const middle = (values: number[]) => values.sort((a, b) => a - b)[6];
+  expect(middle(jumps.map((j) => j.highest))).toBeGreaterThan(0.9);
+  expect(middle(jumps.map((j) => j.air))).toBeGreaterThan(1.2);
+}, 20000);
+
+test.each([[9, 7], [9, 14], [12, 6], [12, 13], [16, 7], [16, 12]])('a ride on %i m2 in %i m/s of wind starts with a bar the rider can hold', (kiteArea, windSpeed) => {
+  const w = ride(kiteRide({ kiteArea, windSpeed }), 40);
+  expect(w.mode).toBe('riding');
+  expect(w.telemetry.speed).toBeGreaterThan(5);
+});
+
+test('changing the size of the kite while riding changes its weight and its pull', () => {
+  const w = kiteRide();
+  ride(w, 5);
+  const [weight, pull] = [kiteOf(w).give(0), w.telemetry.tension];
+  w.tuning.kiteArea = 9;
+  ride(w, 3);
+  expect(kiteOf(w).give(0)).toBeGreaterThan(1.15 * weight);
+  expect(w.telemetry.tension).toBeLessThan(0.9 * pull);
+});
+
 test('ten minutes of random keys break nothing', () => {
   let fastest = 0;
   let stretch = 0;
@@ -131,15 +307,21 @@ test('ten minutes of random keys break nothing', () => {
   expect(stretch).toBeLessThan(0.01);
 }, 60000);
 
-test('a kite that falls in the water relaunches by itself', () => {
-  const w = kiteRide({ startPower: 20 }, { kiteParking: false });
-  ride(w, 1.2, () => ({ steer: -1 }));
+test('a kite that falls in the water climbs off it at the edge of the wind without much pull', () => {
+  const w = kiteRide({ startPower: 35 }, { kiteParking: false });
+  ride(w, 1.5);
+  ride(w, 2.5, () => ({ steer: -1 }));
   const seen: string[] = [];
-  ride(w, 6, () => ({}), () => {
+  let most = 0;
+  w.assists.kiteParking = true;
+  ride(w, 15, () => ({}), () => {
     const now = kiteOf(w).wet > 0 ? 'wet' : kiteOf(w).relaunching ? 'relaunching' : 'flying';
     if (seen.at(-1) !== now) seen.push(now);
+    if (now !== 'flying') most = Math.max(most, w.telemetry.tension);
   });
-  expect(seen.slice(0, 3)).toEqual(['flying', 'wet', 'relaunching']);
+  expect(seen).toEqual(['flying', 'wet', 'relaunching', 'flying'].slice(seen[0] === 'wet' ? 1 : 0));
+  expect(most).toBeLessThan(750);
+  expect(w.mode).toBe('riding');
 });
 
 test('on a one metre swell a kite rider rides on, and still gains ground against the wind', () => {

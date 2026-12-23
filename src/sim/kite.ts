@@ -20,6 +20,7 @@ const TIP_GRIP = 2;
 /** Weight of the cloth, the tubes and the air inside: this much, plus this much for each square metre, kg. */
 const BASE_MASS = 1.2;
 const MASS_PER_AREA = 0.28;
+const weight = (tuning: Tuning): number => BASE_MASS + MASS_PER_AREA * tuning.kiteArea;
 
 /**
  * Lift and drag for each square metre of a surf kite laid flat, by the angle of the wind to the kite in degrees.
@@ -32,6 +33,17 @@ const DRAG: Curve = [
   [-180, 0.3], [-90, 1], [-20, 0.15], [-6, 0.08], [-1, 0.073], [4.2, 0.11], [7.3, 0.1], [9.4, 0.093], [11, 0.1], [12.5, 0.18],
   [18, 0.2], [24, 0.33], [45, 0.75], [90, 1.1], [180, 0.3],
 ];
+/** The measured lift with the bar out, and how much more there is with it all the way in. */
+const LIFT_OUT = 0.22;
+const LIFT_MORE = 0.46;
+/** The wind, m/s, and the size, m2, that the start setting of the bar is for. */
+const USUAL_WIND = 9.3;
+const USUAL_AREA = 12;
+/** With more wind or a bigger kite a rider starts with the bar further out, and with less further in, for the same pull. */
+function startBar(tuning: Tuning): number {
+  const more = (tuning.kiteLift * tuning.kiteArea * tuning.windSpeed ** 2) / (USUAL_AREA * USUAL_WIND ** 2);
+  return clamp(((LIFT_OUT + (LIFT_MORE * tuning.startPower) / 100) / more - LIFT_OUT) / LIFT_MORE, 0, 1);
+}
 /** Lift gained per radian while the air holds on. */
 const LIFT_SLOPE = 2.5;
 /** How the bar tips the kite, in degrees, from all the way out to all the way in. */
@@ -60,48 +72,87 @@ const LIGHT_FROM = 10;
 const LIGHT_OVER = 3;
 const FLOWN_TO = 55 * DEG;
 const LIGHT_SPEED = 10;
-/** They pull the bar in this far too, and let it out again as the kite speeds up. */
-const LIGHT_BAR = 0.7;
-/** When the board gets faster than this, m/s, parking brings the kite higher, where it lifts more and drives less. */
-const FAST_FROM = 9;
-const FAST_OVER = 2;
-const RAISED_TO = 25 * DEG;
 /** With the board too slow to plane, parking works the kite down and up between these places. A kite on the move pulls much harder. */
-const PLANES_FROM = 5.5;
+const PLANES_FROM = 4.5;
 const SLOW_OVER = 1;
 const WORKED_FROM = 22 * DEG;
-const WORKED_TO = 65 * DEG;
+const WORKED_TO = 55 * DEG;
 const WORK_SPEED = 12;
 /** Parking never holds the kite further over than this. */
 const PARK_LOWEST = 62 * DEG;
 /** Seconds ahead the kite is looked for when the steering key comes up, so it stays where it was going. */
 const PARK_AHEAD = 0.5;
-/** With parking on, a steering key sends the kite round the sky this far off its way up, never into a dive, and stops above the water. */
-const SEND_TILT = 45 * DEG;
-/** Below this airspeed, m/s, it is sent further over for each m/s missing, so the lines stay tight as the rider runs downwind. */
-const SEND_PACE = 10;
-const SEND_HARDER = 15 * DEG;
-const SEND_LEAST = 30 * DEG;
-const SEND_MOST = 80 * DEG;
-const SEND_LOWEST = 75 * DEG;
-const SEND_EASE = 25 * DEG;
+/** Turning round with an arrow and the edge key, parking brings the kite over to this place, */
+const CROSS_TO = 46 * DEG;
+/** with its nose this far round from up as the rider passes straight downwind, and this much further for each radian they turn. */
+const LEAD = 70 * DEG;
+const LEAD_PACE = 1.45;
+const LEAD_FROM = -55 * DEG;
+const LEAD_TO = 85 * DEG;
+const LEAD_TURN = 6;
+/** On a fast board parking brings a lower kite back up to that place: from this speed, and all the way by this much more, m/s. */
+const RAISES_FROM = 8;
+const RAISES_OVER = 2;
+/** How fast a held arrow moves the bar over with parking on, 1/s. */
+const PLAYER_RAMP = 0.3;
+/** Held against the edge with the knees bent, the way riders send the kite up to jump, it moves the bar this fast. */
+const SEND_RAMP = 1.5;
+/** Then the kite dives at most this steeply and this far over, */
+const DIVE_MOST = 45 * DEG;
+const DIVES_TO = 60 * DEG;
+/** flattening out over the last stretch before that, going by where the kite will be this soon, s, */
+const DIVE_EASE = 45 * DEG;
+const DIVE_AHEAD = 0.3;
+/** and with the rider in the air it isn't dived at all, but kept climbing this steeply, */
+const AIR_DIVE = -20 * DEG;
+/** and comes out of the dive over this long, s, to fly level this high, m, or climb at most this steeply when it is lower. */
+const FLARE = 1.3;
+const LEVEL_AT = 5;
+const CLIMB_MOST = 0.7;
+const DIVE_TURN = 3;
 /** The rider lets the bar out this fast at most, and pulls it in this fast, 1/s. */
 const EASE_OUT = 4;
-const EASE_BACK = 0.8;
+const EASE_BACK = 0.25;
 
 /** The kite counts as in the water when its middle is this low, m. */
 const WET_HEIGHT = 0.6;
-const FLOATS_FOR = 2;
-/** Bar let out this far while a kite climbs off the water. */
-const RELAUNCH_BAR = 0.3;
+/** Standing on a tip, it is clear of the water from here, m. */
+const OFF_WATER = 1.4;
+/** It floats for this long, s, with only this share of it catching the wind. */
+const FLOATS_FOR = 0.5;
+const FLOATING = 0.1;
+/** Then it rolls onto a tip, this fast, rad/s, and this share of it stands up in the wind. */
+const ROLLS = 4;
+const STANDS_UP = 0.5;
+/** Its middle rides this high while it creeps along the water to the edge of the wind, m. */
+const RIDES_AT = 0.9;
+/** This far round it turns up and climbs, with its nose this many times further up than out. */
+const CREEPS_TO = 55 * DEG;
+const CLIMBS = 2;
+/** Once clear of the water it opens up to the wind at this rate, 1/s. */
+const OPENS = 1 / 1.5;
+/** A kite further round than this goes to the side it is on. Nearer the middle it goes the way the rider is heading. */
+const SIDE_FROM = 35 * DEG;
+/** The rider keeps the bar this far out until the kite is this high, m, and then parks it here. */
+const RELAUNCH_BAR = 0.1;
 const RELAUNCH_HEIGHT = 9;
+const RELAUNCHED_TO = 45 * DEG;
+/** How hard the water holds a floating kite, and the tip of one standing up, N per m/s. */
 const WATER_DRAG = 60;
+const TIP_DRAG = 5;
 
 /** The rider can't tell where less wind than this comes from, m/s. */
 const LEAST_WIND = 1.5;
 
 /** The wind blows towards +z. */
 export const windAt = (tuning: Tuning): Vec3 => [0, 0, tuning.windSpeed];
+
+/** What the kite's assists know of the rider: how far the arms have let the bar out, the way they are turning round, and if they are in the air. */
+export interface RiderOnKite {
+  given: number;
+  turning: number;
+  aloft: number;
+}
 
 /** A kite on lines. The world solves the pull together with the rider and the board. */
 export class Kite {
@@ -130,6 +181,10 @@ export class Kite {
   /** Seconds it has been in the water, or 0 when flying. */
   wet = 0;
   relaunching = false;
+  /** Share of the kite that catches the wind. */
+  private open = 1;
+  /** The edge of the wind a kite in the water is making for: -1 left, 1 right. */
+  private relaunches = 1;
   flying = true;
 
   /** Angle between the kite and the wind it feels, and the speed of that wind. */
@@ -151,7 +206,12 @@ export class Kite {
   /** How fast it goes round the sky, clockwise, rad/s. */
   private sweep = 0;
   private wasSteering = false;
-  private sinceWet = 0;
+  /** The side the kite is being brought over to at the pace of the rider's turn, or 0. */
+  crossing = 0;
+  /** 1 with the rider in the air. Parking then brings the kite overhead, to hold them up. */
+  private aloft = 0;
+  /** The rider bends their knees and holds the edge against the way they send the kite, as they do to jump. */
+  private sending = false;
 
   /** Starts parked at the edge of the wind, 45 degrees up and a little ahead. */
   put(harness: Vec3, going: Vec3, tuning: Tuning): void {
@@ -167,18 +227,21 @@ export class Kite {
       velocity[i] = going[i];
       nose[i] = going[i] - wind[i];
     }
-    this.mass = BASE_MASS + MASS_PER_AREA * tuning.kiteArea;
+    this.mass = weight(tuning);
     this.face(going, wind);
     this.square();
-    this.power = tuning.startPower / 100;
+    this.power = startBar(tuning);
     this.bar = 0;
     this.steering = this.twist = this.sent = 0;
     this.place = this.clock();
     this.hold = 1;
     this.wet = 0;
+    this.open = 1;
     this.relaunching = false;
     this.flying = true;
     this.wasSteering = false;
+    this.crossing = 0;
+    this.sending = false;
     this.diving = true;
     this.slack = this.sweep = 0;
   }
@@ -192,6 +255,12 @@ export class Kite {
     const { along, felt } = this;
     const now = Math.atan2(along[2] * felt[0] - along[0] * felt[2], along[1] * Math.hypot(felt[0], felt[2]));
     return now + soon * this.sweep;
+  }
+
+  /** How far round from straight downwind the kite is, along the water, right positive. */
+  private around(): number {
+    const { along, felt } = this;
+    return Math.atan2(along[2] * felt[0] - along[0] * felt[2], along[0] * felt[0] + along[2] * felt[2]);
   }
 
   private face(going: Vec3, wind: Vec3): void {
@@ -221,26 +290,45 @@ export class Kite {
   }
 
   /** The player's keys, and the two assists, which only move the same bar. */
-  control(controls: Controls, parking: boolean, recovery: boolean, going: Vec3, tuning: Tuning, dt: number): void {
+  control(controls: Controls, parking: boolean, recovery: boolean, rider: RiderOnKite, going: Vec3, tuning: Tuning, dt: number): void {
     this.power = clamp(this.power + clamp(controls.power, -1, 1) * tuning.barSpeed * dt, 0, 1);
+    this.aloft = rider.aloft;
     this.face(going, windAt(tuning));
     const { velocity: v } = this;
     this.sweep = dot([v[0] - going[0], v[1] - going[1], v[2] - going[2]], this.clockwise()) / tuning.lineLength;
     let wanted = clamp(controls.steer, -1, 1);
-    const steering = wanted !== 0;
     this.sent = Math.sign(wanted);
-    if (!steering && this.flying) {
+    const { sent } = this;
+    const { turning } = rider;
+    const staysAcross = sent === 0 && this.crossing === turning;
+    const wasCrossing = this.crossing !== 0;
+    this.crossing = parking && turning !== 0 && !this.relaunching && (sent === turning || staysAcross) ? turning : 0;
+    // Round or given up, the kite belongs on the side the rider is heading for.
+    if (wasCrossing && this.crossing === 0) this.place = (going[0] > 0 ? -1 : 1) * CROSS_TO;
+    const helped = parking && !this.relaunching;
+    if (controls.edge * sent < 0 && controls.crouch) this.sending = true;
+    else if (sent === 0 || controls.edge * sent > 0) this.sending = false;
+    const steered = sent !== 0 && this.crossing === 0;
+    if (this.crossing !== 0) {
+      wanted = this.lead(going, tuning);
+    } else if (this.relaunching) {
+      this.place = this.relaunches * PARK_LOWEST;
+      wanted = this.park(going, tuning);
+    } else if (sent === 0 && this.flying) {
       if (this.wasSteering) this.place = this.clock(PARK_AHEAD);
       this.place = clamp(this.place, -PARK_LOWEST, PARK_LOWEST);
       if (parking) wanted = this.park(going, tuning);
-    } else if (parking && steering && !this.relaunching) wanted = this.send(wanted, tuning);
-    this.wasSteering = steering;
-    this.steering = approach(this.steering, wanted, STEER_RAMP * dt);
+    } else if (helped && sent * this.clock() > DIVES_TO) {
+      this.place = sent * PARK_LOWEST;
+      wanted = this.park(going, tuning);
+    } else if (helped) wanted = this.dive(sent, tuning);
+    this.wasSteering = steered;
+    const further = wanted * this.steering >= 0 && Math.abs(wanted) > Math.abs(this.steering);
+    this.steering = approach(this.steering, wanted, (parking && steered && further ? (this.sending ? SEND_RAMP : PLAYER_RAMP) : STEER_RAMP) * dt);
 
     const stalling = this.angle > STALL_FROM;
     const most = this.relaunching ? RELAUNCH_BAR : 1;
-    const wants = parking && !this.relaunching ? Math.max(this.power, this.power + (LIGHT_BAR - this.power) * this.light()) : this.power;
-    const eased = recovery && stalling ? 0 : Math.min(wants, most);
+    const eased = recovery && stalling ? 0 : Math.min(this.power - (recovery && sent === 0 && controls.power <= 0 ? rider.given : 0), most);
     this.bar = approach(this.bar, eased, (eased < this.bar ? EASE_OUT : EASE_BACK) * dt);
   }
 
@@ -254,15 +342,15 @@ export class Kite {
     const wind = windAt(tuning);
     const round = this.clockwise();
     const light = this.light();
-    const fast = clamp((length(going) - FAST_FROM) / FAST_OVER, 0, 1);
     const over = Math.abs(this.place);
     const side = Math.sign(this.place) || 1;
     const now = side * this.clock();
     if (now < WORKED_FROM + 5 * DEG) this.diving = true;
     if (now > WORKED_TO - 5 * DEG) this.diving = false;
-    const slow = clamp((PLANES_FROM - length(going)) / SLOW_OVER, 0, 1);
-    const parked = over + light * Math.max(0, FLOWN_TO - over) - fast * Math.max(0, over - RAISED_TO);
-    const place = side * (parked + slow * ((this.diving ? WORKED_TO : WORKED_FROM) - parked));
+    const slow = this.relaunching ? 0 : clamp((PLANES_FROM - length(going)) / SLOW_OVER, 0, 1);
+    const fast = clamp((length(going) - RAISES_FROM) / RAISES_OVER, 0, 1);
+    const parked = over + light * Math.max(0, FLOWN_TO - over) - fast * Math.max(0, over - CROSS_TO);
+    const place = side * (parked + slow * ((this.diving ? WORKED_TO : WORKED_FROM) - parked)) * (1 - this.aloft);
     const quickest = PARK_SPEED + Math.max(light * (LIGHT_SPEED - PARK_SPEED), slow * (WORK_SPEED - PARK_SPEED));
     const speed = clamp(PARK_GAIN * tuning.lineLength * (place - this.clock()), -quickest, quickest);
     // Point into the wind a kite moving with the rider feels, tipped towards the way it has to go.
@@ -271,24 +359,38 @@ export class Kite {
     return this.point(aim, tuning);
   }
 
-  /** How a pilot would steer to fly the kite round to one side without letting it dive. */
-  private send(way: number, tuning: Tuning): number {
-    const { felt, along } = this;
-    const round = this.clockwise();
-    const deep = dot(felt, along);
-    const up: Vec3 = [deep * along[0] - felt[0], deep * along[1] - felt[1], deep * along[2] - felt[2]];
-    const size = length(up) || 1;
-    const room = clamp((SEND_LOWEST - Math.sign(way) * this.clock()) / SEND_EASE, -0.5, 1);
-    const tilt = clamp(SEND_TILT + SEND_HARDER * (SEND_PACE - this.airspeed), SEND_LEAST, SEND_MOST) * way * room;
-    const aim: Vec3 = [0, 0, 0];
-    for (let i = 0; i < 3; i++) aim[i] = (Math.cos(tilt) * up[i]) / size + Math.sin(tilt) * round[i];
-    return this.point(aim, tuning);
+  /** How far the nose has gone round from pointing up, the way the key turns it. */
+  private rounded(way: number): number {
+    return Math.atan2(-way * this.right[1], this.nose[1]);
+  }
+
+  /** The steering that turns the nose at this rate, rad/s, or as near as it gets. */
+  private steer(rate: number, tuning: Tuning): number {
+    return clamp(rate / (this.turning(tuning) * Math.max(4, this.airspeed)), -1, 1);
+  }
+
+  /** The arrow steers all the way round into a dive. There the kite is held instead of looping, and levelled out above the water. */
+  private dive(way: number, tuning: Tuning): number {
+    const speed = Math.max(4, this.airspeed);
+    const steepest = DIVE_MOST * clamp((DIVES_TO - way * this.clock(DIVE_AHEAD)) / DIVE_EASE, -0.5, 1);
+    const sinking = clamp((this.position[1] - LEVEL_AT) / (FLARE * speed), -CLIMB_MOST, Math.sin(steepest + this.aloft * (AIR_DIVE - steepest)));
+    const answer = ANSWER_OUT + (ANSWER_IN - ANSWER_OUT) * this.bar;
+    const soon = this.rounded(way) + answer * this.turning(tuning) * speed * this.twist * way;
+    return way * this.steer(DIVE_TURN * (90 * DEG + Math.asin(sinking) - soon), tuning);
+  }
+
+  /** Turns the kite over with the board: its nose stays ahead of the way the rider is going. */
+  private lead(going: Vec3, tuning: Tuning): number {
+    const way = this.crossing;
+    const heading = way * Math.atan2(-going[0], going[2]);
+    const nose = clamp(LEAD_PACE * heading + LEAD, LEAD_FROM, LEAD_TO);
+    return way * this.steer(LEAD_TURN * (nose - this.rounded(way)), tuning);
   }
 
   /** Steers the nose round to `aim`. */
   private point(aim: Vec3, tuning: Tuning): number {
     const off = Math.atan2(dot(aim, this.right), dot(aim, this.nose));
-    return clamp((PARK_TURN * off) / (this.turning(tuning) * Math.max(4, this.airspeed)), -1, 1);
+    return this.steer(PARK_TURN * off, tuning);
   }
 
   /** How far the kite turns for each metre it flies, with full steering and the bar where it is, rad. */
@@ -305,6 +407,7 @@ export class Kite {
       distance += along[i] ** 2;
       before[i] = v[i];
     }
+    this.mass = weight(tuning);
     distance = Math.sqrt(distance) || 1;
     for (let i = 0; i < 3; i++) along[i] /= distance;
     this.slack = tuning.lineLength - distance;
@@ -321,14 +424,20 @@ export class Kite {
     this.airspeed = speed;
 
     this.touchWater(depth, dt);
+    const creeping = this.wet > FLOATS_FOR && this.flying;
 
     const angle = Math.atan2(through, onto) + read(TIP, this.bar) * DEG;
     this.angle = angle;
-    this.hold = this.wet > 0 ? 0 : 1 - smoothstep(STALL_FROM, STALL_BY, angle);
+    this.hold = this.wet > 0 ? (creeping ? 1 : 0) : 1 - smoothstep(STALL_FROM, STALL_BY, angle);
     const lift = this.flying ? read(LIFT, angle / DEG) * tuning.kiteLift : 0;
     const drag = this.flying ? read(DRAG, angle / DEG) + TWIST_DRAG * this.twist ** 2 : 0.5;
 
-    const area = this.wet > 0 ? 0.1 : 1;
+    const way = this.relaunches;
+    const out: Vec3 = [-way * along[2], 0, way * along[0]];
+    const atEdge = way * this.around() > CREEPS_TO;
+    const rolled = creeping ? clamp(atEdge ? 1 : dot(out, nose), 0, 1) : 0;
+    this.open = this.wet > 0 ? FLOATING + (STANDS_UP - FLOATING) * rolled ** 2 : approach(this.open, 1, OPENS * dt);
+    const area = this.open;
     const q = 0.5 * AIR_DENSITY * tuning.kiteArea * area;
     const tips = 0.5 * AIR_DENSITY * tuning.kiteArea * TIPS * TIP_GRIP * speed * area;
     const push = q * lift * flow;
@@ -338,14 +447,15 @@ export class Kite {
     }
     resist[0] = slow;
     resist[1] = slow + tips;
-    resist[2] = slow + (this.flying ? q * LIFT_SLOPE * flow * this.hold : 0);
+    resist[2] = slow + (this.flying ? q * LIFT_SLOPE * tuning.kiteLift * flow * this.hold : 0);
     if (this.wet > 0) {
+      const dips = (creeping ? TIP_DRAG : WATER_DRAG) * clamp((OFF_WATER + depth) / (OFF_WATER - WET_HEIGHT), 0, 1);
       for (let i = 0; i < 3; i++) {
-        force[i] -= WATER_DRAG * v[i];
-        resist[i] += WATER_DRAG;
+        force[i] -= dips * v[i];
+        resist[i] += dips;
       }
       // The tubes are full of air, so it floats.
-      force[1] += this.mass * GRAVITY * (1 + clamp((depth + WET_HEIGHT) / 0.4, 0, 3));
+      force[1] += this.mass * GRAVITY * clamp(1 + (depth + WET_HEIGHT) / 0.4, 0, 4);
     }
 
     const down = [0, -this.mass * GRAVITY, 0];
@@ -362,32 +472,30 @@ export class Kite {
     const answer = ANSWER_OUT + (ANSWER_IN - ANSWER_OUT) * this.bar;
     this.twist += (this.steering - this.twist) * (1 - Math.exp(-dt / answer));
     this.turn = this.wet > 0 ? 0 : this.turning(tuning) * this.twist * Math.max(1, onto) * dt;
+    if (creeping) {
+      out[1] = atEdge ? CLIMBS : clamp(RIDES_AT + depth, -0.3, 0.3);
+      const off = Math.atan2(dot(out, right), dot(out, nose));
+      this.turn = clamp(off, -ROLLS * dt, ROLLS * dt);
+    }
   }
 
-  /** A kite in the water floats for a moment, then stands up and climbs off again. */
+  /** A kite in the water floats for a moment, creeps to the edge of the wind on one tip, and climbs off again there. */
   private touchWater(depth: number, dt: number): void {
-    if (this.relaunching) {
-      this.sinceWet += dt;
-      if (-depth > RELAUNCH_HEIGHT || (depth > -WET_HEIGHT && this.sinceWet > FLOATS_FOR)) this.relaunching = false;
-      return;
+    const under = depth > -WET_HEIGHT;
+    if (this.relaunching && -depth > RELAUNCH_HEIGHT) {
+      this.relaunching = false;
+      this.place = this.relaunches * RELAUNCHED_TO;
     }
-    if (this.wet === 0) {
-      if (depth > -WET_HEIGHT) {
-        this.wet = dt;
-        this.hold = 0;
-      }
-      return;
+    if (this.wet > 0) {
+      this.wet += dt;
+      if (depth > -OFF_WATER || !this.flying) return;
+      this.wet = 0;
+      this.relaunching = true;
+    } else if (under) {
+      this.wet = dt;
+      this.relaunching = false;
+      this.relaunches = Math.abs(this.around()) > SIDE_FROM ? Math.sign(this.around()) : Math.sign(this.felt[0]) || 1;
     }
-    this.wet += dt;
-    if (this.wet < FLOATS_FOR || !this.flying) return;
-    this.wet = this.sinceWet = 0;
-    this.relaunching = true;
-    this.hold = 1;
-    this.bar = Math.min(this.bar, RELAUNCH_BAR);
-    // Up, and out towards the nearer edge of the wind.
-    this.nose.splice(0, 3, 0.7 * Math.sign(this.along[0] || 1), 1, 0);
-    this.square();
-    this.place = clamp(this.place, -PARK_LOWEST, PARK_LOWEST);
   }
 
   /** How fast the lines let the kite and the rider move apart: a little under zero when tight, as a circle curves inwards. */

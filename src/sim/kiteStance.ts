@@ -7,19 +7,39 @@ const FEEL = 0.06;
 /** The feet always carry at least this share of the rider's weight, as far as leaning goes. */
 const LIGHTEST = 0.3;
 /** Off the water there is nothing to lean against, so the rider brings the board back under them. */
-const AIR_SHARE = 0.4;
+const AIR_SHARE = 0.8;
+/** In the air the legs hang in line with the pull, at most this far over, rad, and this far ahead or behind, m. */
+const HANGS_OVER = 33 * DEG;
+const HANGS_AHEAD = 0.4;
+/** The pull counts as holding up at least this share of their weight. A light one says little about where the legs would hang. */
+const LIFTS_LEAST = 0.3;
+/** The rider moves hanging legs this much more gently, and lets the pull swing them. */
+export const HANGS_LOOSE = 0.3;
+/** They start to swing the legs in for the landing this long before touchdown, s, and are set for it by the second. */
+const SWINGS_FROM = 0.6;
+const SWINGS_BY = 0.35;
+/** Legs with nothing under them swing this fast at most, rad/s. */
+const LEGS_QUICKEST = 8;
 /** With the lines light, the rider sits back ready for a pull like this to come on, N. */
 const READY_FOR = 250;
 /** What a new ride braces for before the kite pulls, N. */
 const EXPECTED_PULL = 170;
 /** The furthest a rider leans out to hold the pull, and the furthest they lean to turn. */
-const LEAN_MOST = 56 * DEG;
-const TURN_MOST = 64 * DEG;
+const LEAN_MOST = 60 * DEG;
+const TURN_MOST = 68 * DEG;
 /** The feet press on the raised rail, so the hips go this much further out to keep the legs in line with the push. */
 const RAIL_SHARE = 1.18;
 /** Seconds the body takes to follow a change in the pull, and the quickest it leans, rad/s. */
 const SETTLE = 0.16;
 const LEAN_QUICKEST = 1.4;
+/** Pulled harder than they can lean against, the arms let the bar out this much at most, this fast, and take it back this fast, 1/s. */
+const GIVES_MOST = 0.2;
+const GIVES = 0.2;
+const TAKES_BACK = 0.05;
+/** They take it back once there is this much lean to spare, rad. */
+const SPARE = 16 * DEG;
+/** The rider is round once they head this far off straight downwind on the new side. */
+const ROUND_BY = 45 * DEG;
 /** They want at most this many times the lean there is room for. */
 const WANTS_MOST = 2;
 /** The most the rider flattens the board to lean out further, rad. */
@@ -32,12 +52,18 @@ const COURSE_HABIT = 14 * DEG;
 /** The furthest the hips go back or forward to meet the pull, m. */
 const BACK_MOST = 0.42;
 const FORWARD_MOST = 0.25;
+/** Leaning this much further than the pull holds, rad, the rider starts to let the knees go, and has by this much more. */
+const DROPPED_FROM = 25 * DEG;
+const DROPPED_OVER = 30 * DEG;
 /** How firmly the rider brings the board back to the course they want, 1/s, and the quickest they turn for it, rad/s. */
 const COURSE_GAIN = 2;
 const COURSE_TURN = 0.45;
 /** With no edge key the rider rides across the wind: no higher than the first angle, no lower than the second. */
 const HIGHEST = 8 * DEG;
 const LOWEST = -18 * DEG;
+/** Slower than this, m/s, they bear away this much further to get going again. */
+const SLOW_BELOW = 6;
+const BEARS_AWAY = 35 * DEG;
 /** How fast they come back to that, rad/s. */
 const COURSE_EASE = 0.35;
 /** With the kite over on the other side they turn this much less far for each degree of it, going by where it will be this soon, s. */
@@ -48,6 +74,8 @@ const SENDING = 0.6;
 /** How fast they turn to go with it, rad/s. */
 const FOLLOW_EASE = 0.9;
 const ACROSS = 90 * DEG;
+/** Turning round with the kite and this close to straight downwind, a rider who lets go of the keys goes on round. Further off they turn back. */
+const GOES_ON = 40 * DEG;
 /** Pulled harder than they can lean against, a rider lets the board run off this quickly, 1/s for each radian too much. */
 const GIVE_WAY = 60;
 /** A slow board can't be pointed into the wind. Across the wind at the first speed, m/s, and this much higher for each m/s more. */
@@ -78,6 +106,8 @@ export class KiteStance {
   course = -ACROSS;
   /** Share of their weight still on the feet. */
   weight = 1;
+  /** How far the arms have let the bar out, because the pull is more than the rider can hold. */
+  given = 0;
   /** How far the hips sit back from the pull, m. */
   back = 0;
   /** Their speed over the last moment, m/s. */
@@ -89,15 +119,29 @@ export class KiteStance {
   /** Seconds the player has been sending the kite over to the other side, and the way the rider turns to go with it. */
   private sending = 0;
   private following = 0;
+  /** They let go of the keys far enough round to finish the turn. */
+  private finishing = false;
+  /** The side the rider is turning round to, until they are round, or 0. */
+  turning = 0;
+  /** 1 with the board clear of the water, 0 on it. */
+  aloft = 0;
+  /** Share of their weight the kite holds up. */
+  private lifted = 0;
+  /** 1 with the feet set for the water, 0 with the legs hanging in line with the pull. */
+  ready = 1;
+  /** How far over the legs hang, rad. */
+  private hangs = 0;
   /** How much further the pull would have them lean than they can, rad. */
   private beyond = 0;
 
   start(): void {
     this.pull.fill(0);
     this.course = -ACROSS;
-    this.sideways = this.holding = this.habit = this.lastLean = this.back = 0;
-    this.weight = 1;
-    this.usual = this.sending = this.following = 0;
+    this.sideways = this.holding = this.habit = this.lastLean = this.back = this.given = 0;
+    this.weight = this.ready = 1;
+    this.aloft = this.lifted = this.hangs = 0;
+    this.usual = this.sending = this.following = this.turning = 0;
+    this.finishing = false;
   }
 
   /** Braces for a kite that is about to pull a rider heading for +x. Returns the lean. */
@@ -115,11 +159,27 @@ export class KiteStance {
     const ease = 1 - Math.exp(-dt / FEEL);
     for (let i = 0; i < 3; i++) pull[i] += (tension * kite.along[i] - pull[i]) * ease;
     const heavy = mass * GRAVITY;
-    this.weight = Math.max(0, 1 - pull[1] / heavy);
+    this.lifted = pull[1] / heavy;
+    this.weight = Math.max(0, 1 - this.lifted);
     const standing = Math.max(LIGHTEST, this.weight) * heavy;
     this.sideways = (pull[0] * r0 + pull[2] * r2) / heavy;
     const ready = Math.max(0, READY_FOR - length(pull)) * Math.max(0, kite.along[0] * f0 + kite.along[2] * f2);
     this.back = clamp((height * (pull[0] * f0 + pull[2] * f2 + ready)) / standing, -FORWARD_MOST, BACK_MOST);
+    if (this.ready < 1) {
+      const lift = Math.max(pull[1], LIFTS_LEAST * heavy);
+      this.hangs = clamp(Math.atan2(pull[0] * r0 + pull[2] * r2, lift), -HANGS_OVER, HANGS_OVER);
+      const ahead = clamp((height * (pull[0] * f0 + pull[2] * f2)) / lift, -HANGS_AHEAD, HANGS_AHEAD);
+      this.back = this.back * this.ready - ahead * (1 - this.ready);
+    }
+  }
+
+  /** In the air the legs hang in line with the pull, until it is time to swing them round for the landing. */
+  land(rise: number, clearance: number, wetness: number): void {
+    this.aloft = 1 - wetness;
+    const above = Math.max(0, clearance);
+    const quick = Math.sqrt(rise * rise + 2 * GRAVITY * (1 - this.lifted) * above) - rise;
+    const left = above === 0 ? 0 : quick > 0 ? (2 * above) / quick : Infinity;
+    this.ready = 1 - this.aloft * smoothstep(SWINGS_BY, SWINGS_FROM, left);
   }
 
   /** How quick the rider's balance is. With half their weight on the kite, falling and catching both take longer. */
@@ -127,12 +187,23 @@ export class KiteStance {
     return Math.sqrt(clamp(this.weight, LIGHTEST, 1));
   }
 
+  /** How far the rider has been let down: 1 with much less pull than their lean needs, 0 with enough. */
+  dropped(lean: number): number {
+    const side = Math.sign(lean);
+    const pushed = Math.atan2(-this.sideways * side, Math.max(LIGHTEST, this.weight));
+    return clamp((side * lean - pushed - DROPPED_FROM) / DROPPED_OVER, 0, 1);
+  }
+
   /** The lean that holds the pull, plus `turning`. There is less room to turn by leaning out even further. */
   lean(turning: number, wetness: number, dt: number): number {
     const pushed = Math.atan2(-this.sideways, Math.max(LIGHTEST, this.weight));
-    this.beyond = Math.max(0, Math.abs(pushed * RAIL_SHARE) - LEAN_MOST);
-    const hold = clamp(pushed * RAIL_SHARE, -LEAN_MOST, LEAN_MOST) * (AIR_SHARE + (1 - AIR_SHARE) * wetness);
-    this.holding += clamp((hold - this.holding) / SETTLE, -LEAN_QUICKEST, LEAN_QUICKEST) * dt;
+    const spare = LEAN_MOST - Math.abs(pushed * RAIL_SHARE);
+    this.beyond = Math.max(0, -spare);
+    const give = GIVES_MOST * clamp(1 - spare / SPARE, 0, 1) * wetness;
+    this.given = clamp(give, this.given - TAKES_BACK * dt, this.given + GIVES * dt);
+    const hold = clamp(pushed * RAIL_SHARE, -LEAN_MOST, LEAN_MOST) * (AIR_SHARE + (1 - AIR_SHARE) * wetness) * this.ready + this.hangs * (1 - this.ready);
+    const quickest = LEAN_QUICKEST + (1 - wetness) * (LEGS_QUICKEST - LEAN_QUICKEST);
+    this.holding += clamp((hold - this.holding) / SETTLE, -quickest, quickest) * dt;
     const { holding } = this;
     const way = Math.sign(turning);
     const room = Math.max(4 * DEG, TURN_MOST - way * holding);
@@ -174,12 +245,20 @@ export class KiteStance {
       return Math.atan((turn * speed) / GRAVITY) + this.habit;
     };
     this.sending = kite.sent * going < 0 ? this.sending + dt : 0;
-    if (Math.abs(edge) > 0.05) this.following = 0;
+    const keyed = Math.abs(edge) > 0.05;
+    if (!keyed && this.turning !== 0 && kite.crossing === this.turning && this.turning * heading > -GOES_ON) {
+      this.finishing = true;
+      this.following = this.turning;
+    }
+    if (keyed || kite.sent * this.following < 0 || this.following * heading > ACROSS + LOWEST) this.finishing = false;
+    if (this.finishing) edge = this.following;
+    else if (keyed) this.following = 0;
     else if (this.sending > SENDING) this.following = kite.sent;
     else if (this.following !== 0) {
       const done = this.following * heading > ACROSS + LOWEST;
       if (done || (kite.sent === 0 && this.following * kite.clock(LOOKS_AHEAD) < 0)) this.following = 0;
     }
+    this.turning = Math.abs(edge) > 0.05 && Math.sign(edge) * heading < ROUND_BY ? Math.sign(edge) : 0;
     if (this.following !== 0) edge = this.following;
     if (Math.abs(edge) > 0.05) {
       this.course = heading;
@@ -191,9 +270,10 @@ export class KiteStance {
       return this.within(near === 0 ? asked : asked + (lean(way * most, COURSE_TURN) - asked) * near);
     }
     const shed = clamp(HIGHER_PER_SPEED * (speed - FAST), 0, HIGHEST_FAST);
-    const high = clamp(going * this.course - ACROSS, LOWEST + shed, Math.max(shed, Math.min(HIGHEST, points)));
+    const lowest = LOWEST - BEARS_AWAY * clamp(SLOW_BELOW - soon, 0, 1);
+    const high = clamp(going * this.course - ACROSS, lowest + shed, Math.max(shed, Math.min(HIGHEST, points)));
     const wanted = going * Math.min(ACROSS + high, furthest(going, LOOKS_AHEAD));
-    const following = Math.min(going * wanted, going * heading) < ACROSS + LOWEST;
+    const following = Math.min(going * wanted, going * heading) < ACROSS + lowest;
     const ease = (following ? FOLLOW_EASE : COURSE_EASE) * dt;
     this.course += clamp(wanted - this.course, -ease, ease);
     if (this.beyond > 0) {

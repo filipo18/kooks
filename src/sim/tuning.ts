@@ -57,10 +57,10 @@ export const TUNING = define({
   towAcceleration: { group: 'Rope', value: 2.5, min: 0.5, max: 8, unit: 'm/s2', note: 'How fast the arrows change tow speed' },
   ropeLength: { group: 'Rope', value: 18, min: 8, max: 30, unit: 'm', note: 'Length of the tow rope' },
 
-  windSpeed: { group: 'Kite', value: 9.3, min: 4, max: 16, unit: 'm/s', note: '9.3 is 18 knots. More wind pulls harder' },
+  windSpeed: { group: 'Kite', value: 9.3, min: 6, max: 14, unit: 'm/s', note: '9.3 is 18 knots. More wind pulls harder, and wants a smaller kite' },
   kiteArea: { group: 'Kite', value: 12, min: 5, max: 18, unit: 'm2', note: 'Bigger pulls harder' },
   lineLength: { group: 'Kite', value: 24, min: 14, max: 30, unit: 'm', note: 'Longer lines give the kite more room, and longer pulls' },
-  startPower: { group: 'Kite', value: 30, min: 0, max: 60, unit: '%', note: 'Where the bar starts. 100 is pulled all the way in' },
+  startPower: { group: 'Kite', value: 30, min: 0, max: 60, unit: '%', note: 'Where the bar starts, 100 being all the way in. In more wind or on a bigger kite it starts further out, in less further in' },
   barSpeed: { group: 'Kite', value: 0.5, min: 0.2, max: 3, unit: '1/s', note: 'How fast the up and down arrows move the bar' },
   kiteLift: { group: 'Kite', value: 1, min: 0.5, max: 1.5, unit: '', note: 'Pull of the kite against measured ones. 1 is a typical surf kite' },
   kiteTurning: { group: 'Kite', value: 0.33, min: 0.1, max: 0.6, unit: 'rad/m', note: 'How sharply the kite turns, with the bar in. It turns less with the bar out' },
