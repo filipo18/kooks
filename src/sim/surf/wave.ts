@@ -1,4 +1,5 @@
 import type { Water, WaterSample } from '../water.ts';
+import { BreakingWave } from './breakWave.ts';
 
 /**
  * The shape of a wave, as a sheet of points. The physics and the picture both read this one table, so the board
@@ -36,6 +37,14 @@ export interface SurfWave extends Water {
   crestX(time: number): number;
   /** Where the break is, m along z. Distance from the break is (z - breakZ) * side. */
   breakZ(time: number): number;
+  /** How fast the break runs along the wave, m/s. A rider has to go sqrt(speed² + peel²) to stay the same distance ahead. */
+  peelSpeed(time: number): number;
+  /** Seconds from begin() until the wave closes out. The break then outruns any rider. */
+  readonly lasts: number;
+  /** How much a spot is inside the barrel: 0 out in the open, 1 behind the curtain of the lip. */
+  barrelAt(x: number, y: number, z: number, time: number): number;
+  /** How white and rough the water nearest to a spot is, 0 to 1. It is the foam in the table. */
+  foamAt(x: number, y: number, z: number, time: number): number;
 }
 
 const GRAVITY = 9.81;
@@ -87,6 +96,20 @@ export class HillWave implements SurfWave {
     return -1000 * this.side;
   }
 
+  readonly lasts = Infinity;
+
+  peelSpeed(): number {
+    return 0;
+  }
+
+  barrelAt(): number {
+    return 0;
+  }
+
+  foamAt(): number {
+    return 0;
+  }
+
   sample(x: number, y: number, _z: number, time: number, out: WaterSample): void {
     const ahead = x - this.crestX(time);
     const height = this.heightAt(ahead);
@@ -104,7 +127,7 @@ export class HillWave implements SurfWave {
   }
 }
 
-/** The wave for a ride. The same seed always gives the same wave. */
-export function makeWave(_seed: number): SurfWave {
-  return new HillWave();
+/** The wave for a ride. The same seed always gives the same wave, and 0 is a friendly one. */
+export function makeWave(seed: number): SurfWave {
+  return new BreakingWave(seed);
 }
