@@ -813,7 +813,7 @@ export class World {
 
   private feelWave(surfer: Surfer, controls: Controls): void {
     const wanted = clamp(controls.edge, -1, 1);
-    this.edge = approach(this.edge, wanted, SURF_KEYS * STEP);
+    this.edge = approach(this.edge, wanted, (wanted * this.edge <= 0 ? 1.5 : 1) * SURF_KEYS * STEP);
     this.trim = approach(this.trim, clamp(controls.trim, -1, 1), SURF_KEYS * STEP);
     rotationMatrix(this.boardRot, this.rot);
     surfer.feel(this.wave!, this.water, this.time, STEP, this.boardPos, this.riderVel, this.rot, this.telemetry.airborne, controls, this.edge, this.trim, this.tuning);
@@ -994,7 +994,7 @@ export class World {
       lift -= k * into * m1;
       pressed += Math.abs(k * into);
 
-      const skin = half * point.area * wet * speed * (this.surfer && this.mode === 'riding' ? t.skinFriction + t.surfDrag * smoothstep(6.6, 10, speed) : t.skinFriction) * (1 + covered);
+      const skin = half * point.area * wet * speed * (this.surfer && this.mode === 'riding' ? t.skinFriction + t.surfDrag * smoothstep(7.1, 10.1, speed) : t.skinFriction) * (1 + covered);
       for (let i = 0; i < 3; i++) {
         this.aim(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0, arm);
         this.addDrag(skin, sample.velocity[i]);
@@ -1439,12 +1439,12 @@ export class World {
   private standOnWave(surfer: Surfer): void {
     const { a, b, rot, boardPos, riderPos, tuning: t, foot } = this;
     this.grounded = approach(this.grounded, smoothstep(20, 260, this.pressed), 25 * H);
-    surfer.stand(rot, STANCE_CENTRE, this.board.deckHeight, this.grounded, this.bodySpin);
+    surfer.stand(rot, STANCE_CENTRE, this.board.deckHeight, this.grounded, this.bodySpin, H);
     const { n, r, hips, spin } = surfer;
     const leg: Vec3 = [0, 0, 0];
     const rising = dot(this.riderVel, n) - surfer.rise;
     const high = dot(riderPos, n) - dot(boardPos, n) - dot(hips, n);
-    const give = t.riderMass * GRAVITY * n[1] + 4500 * high - 900 * clamp(rising, -1, 1);
+    const give = t.riderMass * GRAVITY * n[1] + 4500 * high - (1100 - 750 * surfer.spring) * clamp(rising, -1, 1);
     for (let i = 0; i < 3; i++) {
       const offset = riderPos[i] - boardPos[i];
       leg[i] = offset - foot[i];
