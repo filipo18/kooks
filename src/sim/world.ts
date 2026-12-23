@@ -11,7 +11,7 @@ import { BODY_INERTIA, createTumble, stepTumble, type Tumble } from './tumble.ts
 import { defaultTuning, type Tuning } from './tuning.ts';
 import { Paddler, startLying, type Footing } from './surf/catch.ts';
 import { startOnFace } from './surf/start.ts';
-import { Surfer, type Body } from './surf/surfer.ts';
+import { Surfer } from './surf/surfer.ts';
 import { makeWave, type SurfWave } from './surf/wave.ts';
 import { emptySample, type Water } from './water.ts';
 import { Sea } from './waves.ts';
@@ -311,8 +311,6 @@ const HOME_FROM = 0.15;
 const HOME_BY = 0.6;
 /** With less pull than this they lean less, down to not at all on a slack rope, N. Much lower and they rock, as leaning in eases the pull. W in a turn eases off below it too. */
 const HOME_PULL = 150;
-
-const NO_PUSH: Vec3 = [0, 0, 0];
 
 /** Lumps of the rider's body, as a fraction of the way from the feet (0) to the hips (1) and beyond. */
 const BODY = [
@@ -817,11 +815,8 @@ export class World {
     const wanted = clamp(controls.edge, -1, 1);
     this.edge = approach(this.edge, wanted, SURF_KEYS * STEP);
     this.trim = approach(this.trim, clamp(controls.trim, -1, 1), SURF_KEYS * STEP);
-    const { boardPos, boardVel, riderVel, telemetry, sample } = this;
     rotationMatrix(this.boardRot, this.rot);
-    this.water.sample(boardPos[0], boardPos[1], boardPos[2], this.time, sample);
-    const falling = dot(riderVel, sample.normal) < dot(sample.velocity, sample.normal) - 0.5;
-    surfer.feel(this.water, this.time, STEP, boardPos, boardVel, this.rot, telemetry.airborne, falling, controls, this.edge, this.trim, this.tuning);
+    surfer.feel(this.wave!, this.water, this.time, STEP, this.boardPos, this.riderVel, this.rot, this.telemetry.airborne, controls, this.edge, this.trim, this.tuning);
     this.legTarget = surfer.legTarget;
   }
 
@@ -868,6 +863,7 @@ export class World {
     choleskySolve(a, N, b, x);
     const tension = this.kite ? this.flyKite(this.kite) : this.mode === 'riding' && this.roped ? this.pullRope() : 0;
     this.twistBody(tension);
+    if (this.surfer && this.mode === 'riding') this.surfReaction();
 
     this.accountForWork(tension);
     for (let i = 0; i < 3; i++) {
@@ -998,7 +994,7 @@ export class World {
       lift -= k * into * m1;
       pressed += Math.abs(k * into);
 
-      const skin = half * point.area * wet * speed * t.skinFriction * (1 + covered);
+      const skin = half * point.area * wet * speed * (this.surfer && this.mode === 'riding' ? t.skinFriction + t.surfDrag * smoothstep(6.6, 10, speed) : t.skinFriction) * (1 + covered);
       for (let i = 0; i < 3; i++) {
         this.aim(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0, arm);
         this.addDrag(skin, sample.velocity[i]);
@@ -1439,30 +1435,49 @@ export class World {
     this.telemetry.lean = lean;
   }
 
-  private readonly body: Body = {
-    rel: [0, 0, 0], relVel: [0, 0, 0], rot: this.rot, vel: this.boardVel, hipVel: this.riderVel, spin: this.boardSpin, legForce: 0, legLength: STANDING, wetness: 1, bodySpin: this.bodySpin,
-  };
-
-  /** The same legs on a wave, moved by a rider who goes by the slope of the water. */
+  /** The legs and feet work against relative movement in the same solve as the water. */
   private standOnWave(surfer: Surfer): void {
-    const { tuning: t, boardPos: p, boardVel, boardSpin: w, riderPos, riderVel, foot, body } = this;
-    const footVel = cross(w, foot);
-    for (let i = 0; i < 3; i++) {
-      body.rel[i] = riderPos[i] - p[i] - foot[i];
-      body.relVel[i] = riderVel[i] - boardVel[i] - footVel[i];
-    }
-    body.legForce = this.telemetry.legForce;
-    body.legLength = this.telemetry.legLength;
+    const { a, b, rot, boardPos, riderPos, tuning: t, foot } = this;
     this.grounded = approach(this.grounded, smoothstep(20, 260, this.pressed), 25 * H);
-    body.wetness = this.grounded;
-    surfer.stand(body, t, H);
-    const { f, r } = surfer;
-    this.addAnkle(f[0], f[1], f[2], dot(w, f), ANKLE_DAMPING);
-    this.addAnkle(r[0], r[1], r[2], dot(w, r), ANKLE_PITCH_DAMPING);
-    this.pressure[0] = surfer.press[0];
-    this.pressure[1] = surfer.press[1];
-    this.pushOff(surfer.legLength, surfer.effort * t.riderMass * GRAVITY, surfer.shove, NO_PUSH, surfer.twist);
-    this.telemetry.lean = surfer.lean;
+    surfer.stand(rot, STANCE_CENTRE, this.board.deckHeight, this.grounded, this.bodySpin);
+    const { n, r, hips, spin } = surfer;
+    const leg: Vec3 = [0, 0, 0];
+    const rising = dot(this.riderVel, n) - surfer.rise;
+    const high = dot(riderPos, n) - dot(boardPos, n) - dot(hips, n);
+    const give = t.riderMass * GRAVITY * n[1] + 4500 * high - 900 * clamp(rising, -1, 1);
+    for (let i = 0; i < 3; i++) {
+      const offset = riderPos[i] - boardPos[i];
+      leg[i] = offset - foot[i];
+      const push = 9000 * (hips[i] - offset) + give * n[i];
+      const torque = 2200 * spin[i];
+      this.legForceOnRider[i] = push;
+      this.legTwistOnBoard[i] = torque;
+      b[i] -= H * push;
+      b[i + 6] += H * push;
+      b[i + 3] += H * torque;
+      const damp = 1250 * H;
+      a[i * N + i] += damp;
+      a[(i + 6) * N + i + 6] += damp;
+      a[i * N + i + 6] -= damp;
+      a[(i + 6) * N + i] -= damp;
+      a[(i + 3) * N + i + 3] += 2200 * H;
+    }
+    this.telemetry.legLength = length(leg);
+    this.telemetry.lean = Math.atan2(dot(leg, r), dot(leg, n));
+  }
+
+  /** Recover the solved forces for work, and give the arms the opposite moment about the hips. */
+  private surfReaction(): void {
+    const { x, legForceOnRider: force, legTwistOnBoard: twist, riderPos, boardPos } = this;
+    const offset: Vec3 = [0, 0, 0];
+    for (let i = 0; i < 3; i++) {
+      offset[i] = riderPos[i] - boardPos[i];
+      force[i] -= 1250 * (x[i + 6] - x[i]);
+      twist[i] -= 2200 * x[i + 3];
+    }
+    const moment = cross(offset, force);
+    for (let i = 0; i < 3; i++) this.bodySpin[i] -= (twist[i] + moment[i]) * H;
+    this.telemetry.legForce = length(force);
   }
 
   /**
@@ -1926,7 +1941,7 @@ export class World {
     const speed = length([riderVel[0] - u[0], riderVel[1] - u[1], riderVel[2] - u[2]]);
     let cause: CrashCause | null = null;
     if (headDepth > 0) cause = 'fell in';
-    else if (deckUp < -0.1 || upright < 0.3) cause = 'flipped';
+    else if (deckUp < -0.1 || upright < (this.surfer ? -0.2 : 0.3)) cause = 'flipped';
     else if (this.telemetry.legForce > LANDING_LIMIT) cause = 'hard landing';
     else if (length(body) > LEG_MAX + 0.12) cause = 'overstretched';
     else if (length(this.bodyTilt) > PULLED_OVER) cause = 'pulled over';
