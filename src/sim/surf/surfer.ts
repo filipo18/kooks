@@ -74,7 +74,7 @@ export class Surfer {
     this.line = clamp(this.line + this.edge * Math.abs(this.edge) * side * dt * 1.7, 0, 0.64);
     const bent = smoothstep(0.55, 1, (STANDING - this.legTarget) / t.surfBend);
     const pump = bent * (1 - Math.abs(this.edge));
-    const target = 0.114 + Math.max(0.46 * near, this.line * smoothstep(5.5, 7.5, speed), 0.3 * trim, 0.38 * pump);
+    const target = 0.11 + Math.max(0.48 * near, this.line * smoothstep(5.5, 7.5, speed), 0.3 * trim, 0.38 * pump);
     const line = clamp(6 * (height - target), -1.2, 1.6);
     const over = vel[0] - wave.speed - dot(through, n) * n[0];
     const shore = clamp((over - line) * 1, -3.2, 2.6);
@@ -98,10 +98,11 @@ export class Surfer {
     const turn = this.edge * clamp((0.8 * speed + 2.7) / arc, 1, 3.2 + 1.15 * pivot) * (1 - 0.3 * front);
     const rate = (turn + (1 - Math.abs(edge)) * level) * hold;
     const letGo = this.release * smoothstep(0, 0.6, climb);
-    this.yaw = -rate - slip * (5 - 4.65 * turning + 0.55 * lift + 4 * turning * (1 - smoothstep(3.5, 6.5, speed)) + 2.5 * skid - 1.15 * pivot) + side * 1.8 * letGo;
+    this.yaw = -rate - slip * (5 - 4.65 * turning + 0.40 * lift + (4 - 1.6 * this.drive) * turning * (1 - smoothstep(3.5, 6.5, speed)) + 2.5 * skid - 1.15 * pivot) + side * 1.7 * letGo;
+    this.yaw = clamp(this.yaw, -4.8, 4.8);
 
     // In a steady turn the push has to hold the rider up and bend the line.
-    const bank = Math.atan2(G * r[1] + (rate * (1 - 1.05 * lift) - side * 3.6 * letGo) * speed, G * Math.max(0.45, n[1]));
+    const bank = Math.atan2(G * r[1] + (rate * (1 - 1.05 * lift) - side * 3.4 * letGo) * speed, G * Math.max(0.45, n[1]));
     const limit = (t.surfTilt - 16 * (1 - Math.max(tail, this.drive)) - 10 * this.drive) * DEG;
     this.bank = clamp(bank, -limit, limit) * hold * (1 - 0.30 * skid * pivot);
     if (this.fresh) this.lean = Math.atan2(dot([rot[3], rot[4], rot[5]], r), dot([rot[3], rot[4], rot[5]], n));
@@ -113,10 +114,10 @@ export class Surfer {
     this.load = Math.max(this.load - dt * 3, turning, smoothstep(0.1, 0.8, climb));
     if (this.crouched && !controls.crouch) this.spring = this.release;
     this.crouched = controls.crouch;
-    if (airborne || this.crouched || this.legTarget >= STANDING + this.spring * 0.18) this.spring = 0;
-    const goal = STANDING - (this.crouched ? t.surfBend : 0) + this.spring * 0.18;
+    if (airborne || this.crouched || this.legTarget >= STANDING + this.spring * 0.10) this.spring = 0;
+    const goal = STANDING - (this.crouched ? t.surfBend : 0) + this.spring * 0.10;
     this.rise = dot(sample.velocity, n);
-    this.legTarget = approach(this.legTarget, goal, (this.crouched ? 0.85 : 0.9 + this.spring * t.surfPush) * dt);
+    this.legTarget = approach(this.legTarget, goal, (1.1 + this.spring * t.surfPush) * dt);
   }
 
   /** Hips from the middle of the board, and the spin asked of the board, in world space. */
@@ -136,7 +137,7 @@ export class Surfer {
     const roll = clamp(22 * (this.bank * (0.65 + 0.35 * wet) - bank), -7, 7);
     const tip = clamp(24 * (this.pitch - pitch + clamp(dot(wound, r) * 0.00055, -0.10, 0.10)), -5, 5);
     for (let i = 0; i < 3; i++) {
-      hips[i] = (stance + this.back + this.shift) * f[i] + deck * up[i] + this.legTarget * ((0.92 - 0.32 * this.lean ** 2) * n[i] + Math.sin(this.lean) * r[i]) + this.across * r[i];
+      hips[i] = (stance + this.back + this.shift) * f[i] + deck * up[i] + this.legTarget * ((0.92 - 0.41 * this.lean ** 2) * n[i] + Math.sin(this.lean) * r[i]) + this.across * (1 - 0.55 * this.drive) * r[i];
       spin[i] = roll * f[i] + tip * r[i] + (this.yaw + clamp(dot(wound, up) * 0.01, -0.6, 0.6) * (1 - 0.8 * Math.abs(this.edge))) * n[i];
     }
   }

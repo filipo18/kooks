@@ -994,7 +994,7 @@ export class World {
       lift -= k * into * m1;
       pressed += Math.abs(k * into);
 
-      const skin = half * point.area * wet * speed * (this.surfer && this.mode === 'riding' ? t.skinFriction + t.surfDrag * smoothstep(7.1, 10.1, speed) : t.skinFriction) * (1 + covered);
+      const skin = half * point.area * wet * speed * (this.surfer && this.mode === 'riding' ? t.skinFriction + t.surfDrag * smoothstep(7, 10, speed) : t.skinFriction) * (1 + covered);
       for (let i = 0; i < 3; i++) {
         this.aim(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0, arm);
         this.addDrag(skin, sample.velocity[i]);
@@ -1444,7 +1444,7 @@ export class World {
     const leg: Vec3 = [0, 0, 0];
     const rising = dot(this.riderVel, n) - surfer.rise;
     const high = dot(riderPos, n) - dot(boardPos, n) - dot(hips, n);
-    const give = t.riderMass * GRAVITY * n[1] + 4500 * high - (1100 - 750 * surfer.spring) * clamp(rising, -1, 1);
+    const give = t.riderMass * GRAVITY * n[1] + 2500 * high - (880 - 520 * surfer.spring) * clamp(rising, -1, 1);
     for (let i = 0; i < 3; i++) {
       const offset = riderPos[i] - boardPos[i];
       leg[i] = offset - foot[i];

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { neutralControls, type Controls } from '../src/sim/controls.ts';
+import { DEG, dot } from '../src/sim/math.ts';
 import { makeWave } from '../src/sim/surf/wave.ts';
 import { World } from '../src/sim/world.ts';
 import { glimpse, KeySurfer, WallWave } from './helpers-surf.ts';
@@ -50,29 +51,50 @@ test('turns on breaking waves mostly last the whole ride, also when pressed 0.15
   }
 });
 
-/** The tightest a turn gets, m, as the speed over how fast the nose comes round for a quarter second, with keys held on flat water. */
-function tightest(keys: Partial<Controls>) {
-  const w = flat();
-  const { n } = w.surfer!;
-  const turning: number[] = [];
+// A turn lasts about a second on the face. Holding the rail for 1.7 s in flat water measures a stall.
+function turn(seed: number, way: number, keys: Partial<Controls>) {
+  const w = on(makeWave(seed));
+  const edge = way * w.wave!.side;
+  ride(w, 0.35, () => ({ edge: -edge }));
+  ride(w, 0.4);
+  const rates: number[] = [];
   let radius = Infinity;
-  ride(w, 2.2, (t) => (t > 0.5 ? { edge: 1, ...keys } : {}), (t) => {
-    if (t < 0.5) return;
-    turning.push(-(w.boardSpin[0] * n[0] + w.boardSpin[1] * n[1] + w.boardSpin[2] * n[2]));
-    const last = turning.slice(-30);
+  let start = Infinity;
+  let angle = 0;
+  let most = 0;
+  let slip = 0;
+  ride(w, 1, () => ({ edge, ...keys }), (t) => {
+    const rate = -edge * dot(w.boardSpin, w.surfer!.n);
+    if (rate > 30 * DEG) start = Math.min(start, t);
+    angle += rate / 120;
+    most = Math.max(most, angle);
+    slip = Math.max(slip, Math.abs(w.telemetry.slide));
+    rates.push(rate);
+    const last = rates.slice(-30);
     if (last.length === 30) radius = Math.min(radius, w.telemetry.speed / Math.max(0.01, last.reduce((a, b) => a + b) / 30));
   });
+  ride(w, 1);
   expect(w.mode).toBe('riding');
-  return radius;
+  expect(start).toBeLessThan(0.15);
+  return { radius, degrees: most / DEG, slip: slip / DEG };
 }
 
-test('an edge alone turns wide, and with Space or off the tail much tighter', () => {
-  const [plain, low, tail] = [tightest({}), tightest({ crouch: true }), tightest({ trim: -1 })];
-  expect(plain).toBeGreaterThan(5.5);
-  expect(plain).toBeLessThan(8);
-  for (const hard of [low, tail]) {
-    expect(hard).toBeLessThan(0.8 * plain);
-    expect(hard).toBeGreaterThan(3);
+test('the nose comes round promptly in three distinct arcs, with the most slide off the tail', () => {
+  for (const seed of [0, 4]) {
+    for (const way of [1, -1]) {
+      const plain = turn(seed, way, {});
+      const drive = turn(seed, way, { crouch: true });
+      const snap = turn(seed, way, { trim: -1 });
+      expect(plain.radius).toBeGreaterThan(4.3);
+      expect(plain.radius).toBeLessThan(6.3);
+      expect(drive.radius).toBeGreaterThan(3);
+      expect(drive.radius).toBeLessThan(4.6);
+      expect(snap.radius).toBeGreaterThan(1.8);
+      expect(snap.radius).toBeLessThan(3.2);
+      expect(snap.slip).toBeGreaterThan(drive.slip + 10);
+      expect(drive.degrees).toBeGreaterThan(80);
+      expect(snap.degrees).toBeGreaterThan(95);
+    }
   }
 });
 
@@ -105,7 +127,7 @@ test('a tap barely bends the line, and a longer press turns further', () => {
   expect(half).toBeGreaterThan(tap + 8);
 });
 
-test('the weight on the tail by itself stalls the board', () => {
+test('weight forward speeds up the line and weight on the tail stalls the board', () => {
   const after = (trim: number) => {
     const w = on(makeWave(1));
     ride(w, 3);
@@ -113,7 +135,23 @@ test('the weight on the tail by itself stalls the board', () => {
     expect(w.mode).toBe('riding');
     return w.telemetry.speed;
   };
-  expect(after(-1)).toBeLessThan(after(0) - 0.5);
+  const neutral = after(0);
+  expect(after(-1)).toBeLessThan(neutral - 0.5);
+  expect(after(1)).toBeGreaterThan(neutral + 0.2);
+});
+
+test('off the water the feet can spin the board but cannot turn the pair', () => {
+  const w = flat();
+  w.boardPos[1] += 3;
+  w.riderPos[1] += 3;
+  w.boardVel[2] = w.riderVel[2] = 0;
+  ride(w, 0.2, () => ({ edge: 1, trim: -1 }));
+  expect(w.telemetry.airborne).toBe(true);
+  expect(Math.abs(dot(w.boardSpin, w.surfer!.n))).toBeGreaterThan(1);
+  const { boardMass, riderMass } = w.tuning;
+  // Only the air on the rider can change sideways momentum here.
+  const momentum = boardMass * w.boardVel[2] + riderMass * w.riderVel[2];
+  expect(Math.abs(momentum)).toBeLessThan(0.2);
 });
 
 test('Space let go with nothing pressed into the legs is no hop', () => {
@@ -128,36 +166,35 @@ test('Space let go with nothing pressed into the legs is no hop', () => {
   }
 });
 
-test('weaving with a push at the start of every drop gains more than nothing, and more than the same push too late', () => {
-  /** Height plus speed, as metres of height, on average from 4 s to 16 s. A fall counts for as long as it lasted. */
-  const energy = (seed: number, keys: (t: number) => Partial<Controls>) => {
-    const w = on(makeWave(seed));
-    const { side } = w.wave!;
-    let sum = 0;
-    let steps = 0;
-    ride(w, 16, (t) => ({ ...keys(t), edge: (keys(t).edge ?? 0) * side }), (t) => {
-      if (t < 4 || w.mode !== 'riding') return;
-      sum += w.telemetry.speed ** 2 / 19.62 + w.boardPos[1];
-      steps++;
-    });
-    return { height: sum / steps, whole: w.mode === 'riding' };
-  };
-  /** Up for 0.3 s, down for 0.3 s, with the legs let go as the way down begins, or this much later, s. */
-  const pump = (late: number) => (t: number) => {
-    const at = (t - 2) % 2.4;
-    const bent = (at - late + 2.4) % 2.4;
-    return t < 2 ? {} : { edge: at < 0.3 ? 1 : at >= 1.2 && at < 1.5 ? -1 : 0, crouch: bent > 0.75 && bent < 1.2 };
-  };
-  for (const wave of [1, 3, 4]) {
-    const nothing = energy(wave, () => ({})).height;
-    const tooLate = energy(wave, pump(0.2)).height;
-    for (const late of [-0.1, 0]) {
-      const pumped = energy(wave, pump(late));
-      expect(pumped.whole, `wave ${wave}, ${late} s late`).toBe(true);
-      expect(pumped.height, `wave ${wave}, ${late} s late`).toBeGreaterThan(nothing + 0.1);
-      expect(pumped.height, `wave ${wave}, ${late} s late`).toBeGreaterThan(tooLate + 0.1);
-    }
+// The legs now load as the board drops and extend on the climb. No steering is needed to pump.
+test('a full stroke gains speed down the line, mashing Space does not', () => {
+  for (const seed of [1, 3, 4]) {
+    const distance = (period: number) => {
+      const w = on(makeWave(seed));
+      ride(w, 2);
+      const from = w.riderPos[2];
+      ride(w, 8, (t) => ({ crouch: period > 0 && t % period < period * 0.45 }));
+      expect(w.mode).toBe('riding');
+      return w.wave!.side * (w.riderPos[2] - from);
+    };
+    const coast = distance(0);
+    expect(distance(1.2)).toBeGreaterThan(coast + 2);
+    expect(distance(0.3)).toBeLessThan(coast + 1);
   }
+});
+
+test('extending out of a loaded turn carries more energy than staying low', () => {
+  const out = (seed: number, release: boolean) => {
+    const w = on(makeWave(seed));
+    const edge = w.wave!.side;
+    ride(w, 0.35, () => ({ edge: -edge }));
+    ride(w, 0.4);
+    ride(w, 0.6, () => ({ edge, crouch: true }));
+    ride(w, 0.5, (t) => ({ edge: t < 0.15 ? edge : 0, crouch: !release }));
+    expect(w.mode).toBe('riding');
+    return w.riderPos[1] + dot(w.riderVel, w.riderVel) / 19.62;
+  };
+  for (const seed of [0, 1, 3, 4]) expect(out(seed, true) - out(seed, false)).toBeGreaterThan(0.3);
 });
 
 test('a left mirrors a right', () => {

@@ -45,11 +45,11 @@ export const TUNING = define({
 
   carveRadius: { group: 'Rider', value: 4.7, min: 3, max: 9, unit: 'm', note: 'Radius of a flowing turn on a wave' },
   snapRadius: { group: 'Rider', value: 1.94, min: 1.5, max: 5, unit: 'm', note: 'Radius off the tail with S' },
-  driveRadius: { group: 'Rider', value: 3.5, min: 2.5, max: 6, unit: 'm', note: 'Radius of a driven turn with Space' },
+  driveRadius: { group: 'Rider', value: 3.35, min: 2.5, max: 6, unit: 'm', note: 'Radius of a driven turn with Space' },
   surfResponse: { group: 'Rider', value: 18, min: 6, max: 25, unit: '1/s', note: 'How quickly the rail bites' },
   surfTilt: { group: 'Rider', value: 61, min: 30, max: 72, unit: 'deg', note: 'How far the board banks against the wave' },
   surfPitch: { group: 'Rider', value: 7, min: 2, max: 14, unit: 'deg', note: 'Nose above the face when trimming' },
-  surfBend: { group: 'Rider', value: 0.28, min: 0.1, max: 0.4, unit: 'm', note: 'How deep the rider crouches on a wave' },
+  surfBend: { group: 'Rider', value: 0.32, min: 0.1, max: 0.4, unit: 'm', note: 'How deep the rider crouches on a wave' },
   surfPush: { group: 'Rider', value: 2.8, min: 0, max: 6, unit: 'm/s', note: 'How quickly loaded legs push off the wave' },
   surfDrag: { group: 'Rider', value: 0.020, min: 0, max: 0.06, unit: '', note: 'Extra drag at speed on a wave' },
   surfNoseRocker: { group: 'Surf', value: 0.2, min: 0, max: 0.3, unit: 'm', note: 'Nose lift on a wave. Less digs in at the foot of a steep one' },
