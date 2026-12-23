@@ -7,6 +7,7 @@ import { TOW_HEIGHT } from '../sim/world.ts';
 import { boardMesh } from './boardMesh.ts';
 import { ChaseCamera } from './camera.ts';
 import { KiteFigure, WindStreaks } from './kite.ts';
+import { PaddleCamera } from './paddler.ts';
 import type { Pose } from './pose.ts';
 import { RiderFigure } from './rider.ts';
 import { Spray } from './spray.ts';
@@ -29,6 +30,7 @@ export class View {
   private readonly water = new WaterSurface();
   private readonly surfWave = new SurfWaveSurface();
   private readonly surfCamera = new SurfCamera();
+  private readonly paddleCamera = new PaddleCamera();
   private readonly rider = new RiderFigure();
   private readonly tow = new Tow(TOW_HEIGHT);
   private readonly kite = new KiteFigure();
@@ -144,6 +146,7 @@ export class View {
 
     if (pose.wave) this.surfCamera.update(this.chase.camera, pose, dt, originX, restarted);
     else this.chase.update(pose, dt, originX);
+    this.paddleCamera.update(this.chase.camera, pose, dt, originX, restarted);
     this.surfWave.follow(pose.wave, pose.time, pose.boardPos[2], originX);
     const { camera } = this.chase;
     this.water.follow(pose.sea, camera.position.x + originX, camera.position.z, originX);

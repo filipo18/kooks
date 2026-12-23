@@ -42,13 +42,17 @@ export interface Pose {
   clearance: number;
   flail: number;
   restarts: number;
+  /** Lying on the board: how hard the arms paddle, where they are, in turns, and how far the rider has got up, 0 to 1. */
+  effort: number;
+  stroke: number;
+  rise: number;
 }
 
 export const emptyPose = (): Pose => ({
   mode: 'riding', boardPos: [0, 0, 0], boardRot: [0, 0, 0, 1], boardVel: [0, 0, 0], riderPos: [0, 0, 0],
   bodyRot: [0, 0, 0, 1], bodyTilt: [0, 0, 0], towX: 0, pressure: [0, 0], roped: true, armsIn: 0, kite: false, waves: false, sea: emptyWaves(), wave: null, time: 0,
   kitePos: [0, 0, 0], kiteNose: [1, 0, 0], bar: 0, steering: 0, slack: 0, speed: 0, slide: 0, lean: 0, bank: 0,
-  tension: 0, splash: 0, grip: 0, clearance: 0, flail: 0, restarts: 0,
+  tension: 0, splash: 0, grip: 0, clearance: 0, flail: 0, restarts: 0, effort: 0, stroke: 0, rise: 1,
 });
 
 export function readPose(world: World, out: Pose): void {
@@ -94,6 +98,9 @@ export function readPose(world: World, out: Pose): void {
   out.clearance = t.clearance;
   out.flail = t.flail;
   out.restarts = world.restarts;
+  out.effort = world.paddler?.effort ?? 0;
+  out.stroke = world.paddler?.stroke ?? 0;
+  out.rise = world.paddler?.rise ?? 1;
 }
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -132,7 +139,7 @@ export function blendPose(a: Pose, b: Pose, t: number, out: Pose): void {
   mixAll(from.kiteNose, b.kiteNose, t, out.kiteNose);
   turn(from.boardRot, b.boardRot, t, out.boardRot);
   turn(from.bodyRot, b.bodyRot, t, out.bodyRot);
-  for (const key of ['time', 'towX', 'armsIn', 'speed', 'slide', 'lean', 'bank', 'tension', 'splash', 'grip', 'clearance', 'flail', 'bar', 'steering', 'slack'] as const) {
+  for (const key of ['time', 'towX', 'armsIn', 'speed', 'slide', 'lean', 'bank', 'tension', 'splash', 'grip', 'clearance', 'flail', 'bar', 'steering', 'slack', 'effort', 'stroke', 'rise'] as const) {
     out[key] = mix(from[key], b[key], t);
   }
 }

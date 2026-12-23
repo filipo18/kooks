@@ -1,6 +1,7 @@
 import { CapsuleGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { smoothstep } from '../sim/math.ts';
 import { ARMS_REACH, DRAWN_LOWER, FOOT_SPREAD, HELD_AT, STANCE_CENTRE } from '../sim/world.ts';
+import { lieDown } from './paddler.ts';
 import type { Pose } from './pose.ts';
 
 const UP = new Vector3(0, 1, 0);
@@ -26,8 +27,8 @@ function joint(from: Vector3, to: Vector3, a: number, b: number, bend: Vector3, 
 /** A plain mannequin. Its feet and hips come from the physics, and the rest is worked out from those. */
 export class RiderFigure {
   readonly group = new Group();
-  private readonly limbs: Record<string, Mesh> = {};
-  private readonly head: Mesh;
+  readonly limbs: Record<string, Mesh> = {};
+  readonly head: Mesh;
   private readonly suit = new MeshStandardMaterial({ color: '#e4572e', roughness: 0.7 });
   private readonly dark = new MeshStandardMaterial({ color: '#1d2b33', roughness: 0.8 });
   private readonly skin = new MeshStandardMaterial({ color: '#c98f6b', roughness: 0.8 });
@@ -60,14 +61,14 @@ export class RiderFigure {
     this.group.add(this.head);
   }
 
-  private stretch(name: string, a: Vector3, b: Vector3): void {
+  readonly stretch = (name: string, a: Vector3, b: Vector3): void => {
     const mesh = this.limbs[name];
     const line = b.clone().sub(a);
     const size = Math.max(0.01, line.length());
     mesh.position.copy(a).addScaledVector(line, 0.5);
     mesh.quaternion.setFromUnitVectors(UP, line.divideScalar(size));
     mesh.scale.y = size;
-  }
+  };
 
   update(pose: Pose, originX: number, tow: Vector3, dt: number): void {
     this.time += dt;
@@ -81,7 +82,7 @@ export class RiderFigure {
     const toes = new Vector3();
     const bend = [new Vector3(), new Vector3()];
 
-    if (pose.mode === 'riding') {
+    if (pose.mode === 'riding' || pose.mode === 'paddling') {
       const turn = new Matrix4().makeRotationFromQuaternion(new Quaternion(...pose.boardRot));
       const nose = new Vector3().setFromMatrixColumn(turn, 0);
       const top = new Vector3().setFromMatrixColumn(turn, 1);
@@ -153,5 +154,6 @@ export class RiderFigure {
     this.stretch('waist', hips.clone().addScaledVector(spine, -0.02), hips.clone().addScaledVector(spine, 0.16));
     this.stretch('neck', hips.clone().addScaledVector(spine, 0.44), this.head.position);
     this.stretch('torso', hips.clone().addScaledVector(spine, 0.2), neck.addScaledVector(spine, -0.08));
+    if (pose.mode === 'paddling') lieDown(this, pose, originX);
   }
 }

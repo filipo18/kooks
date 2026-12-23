@@ -60,7 +60,7 @@ body:has(#panel[hidden]) #meter { visibility: hidden; }
 h1 { font-size: clamp(64px, 11vw, 136px); line-height: 0.9; font-weight: 800; letter-spacing: -0.05em; }
 #cover-action { font-size: 22px; font-weight: 600; max-width: 34ch; }
 dl { display: grid; gap: 7px; margin-top: 12px; max-width: 52ch; }
-dl div { display: grid; grid-template-columns: 92px 1fr; align-items: center; }
+dl div { display: grid; grid-template-columns: 104px 1fr; align-items: center; }
 dt { display: flex; gap: 5px; }
 kbd {
   font: 600 13px/1 ui-sans-serif, system-ui, sans-serif; min-width: 27px; padding: 6px 8px; text-align: center; border-radius: 5px;

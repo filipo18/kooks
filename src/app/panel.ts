@@ -34,6 +34,9 @@ export class Panel {
     this.tuning = tuning;
     this.actions = actions;
 
+    const start = this.section('Start of a ride', 'surf');
+    start.append(this.toggle('Paddle into the wave', 'Lie on the board, paddle with W and stand up with Space. When off, you start on your feet', false, (on) => actions.change('paddle', on ? 1 : 0)));
+
     const switches = this.section('Assists');
     for (const [key, name, note] of ASSISTS) {
       const toggle = this.toggle(name, note, assists[key], (on) => actions.change(key, on ? 1 : 0));

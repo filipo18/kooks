@@ -3,13 +3,14 @@ import { Sound } from '../audio/sound.ts';
 import { Keyboard } from '../input/keyboard.ts';
 import { View } from '../render/view.ts';
 import { neutralControls } from '../sim/controls.ts';
+import type { Setting } from '../sim/recording.ts';
 import { defaultTuning } from '../sim/tuning.ts';
 import type { Switches } from '../sim/world.ts';
 import { Game } from './game.ts';
 import { KiteReadout } from './kiteReadout.ts';
 import { Meter } from './meter.ts';
 import { Panel } from './panel.ts';
-import { again, ended } from './words.ts';
+import { again, ended, paddling } from './words.ts';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = find<HTMLCanvasElement>('view');
@@ -43,9 +44,17 @@ function start(): void {
   let state: State = 'waiting';
   let last = 0;
 
+  function change(key: Setting, value: number): boolean {
+    const fresh = game.change(key, value);
+    showWhatWorks();
+    // Nothing is drawn while paused, so show the new ride now.
+    if (fresh && state === 'paused') view.render(game.pose, 0);
+    return fresh;
+  }
+
   new Panel(panelBox, game.tuning, game.assists, {
     change: (key, value) => {
-      if (game.change(key, value)) view.rebuild(game.tuning);
+      if (change(key, value)) view.rebuild(game.tuning);
     },
     sound: (on) => (sound.on = on),
     ride: () => JSON.stringify(game.recording),
@@ -54,6 +63,7 @@ function start(): void {
   /** Shows only the keys, buttons and settings that do something on this kind of ride. */
   function showWhatWorks(): void {
     const ride = game.switches.surf ? 'surf' : game.switches.kite ? 'kite' : 'rope';
+    find('paddle-keys').hidden = !game.switches.paddle;
     for (const part of document.querySelectorAll<HTMLElement>('[data-for]')) part.hidden = !part.dataset.for!.split(' ').includes(ride);
   }
   showWhatWorks();
@@ -92,11 +102,8 @@ function start(): void {
   function flip({ key, button, lit }: (typeof switches)[number]): void {
     // It does nothing on this kind of ride.
     if (button.hidden) return;
-    const fresh = game.change(key, game.switches[key] ? 0 : 1);
+    change(key, game.switches[key] ? 0 : 1);
     button.setAttribute('aria-pressed', String(lit()));
-    showWhatWorks();
-    // Nothing is drawn while paused, so show the new ride now.
-    if (fresh && state === 'paused') view.render(game.pose, 0);
   }
   for (const one of switches) {
     one.button.addEventListener('click', (event) => {
@@ -161,7 +168,7 @@ function start(): void {
     speed.textContent = String(Math.round(pose.speed * 3.6));
     if (!pose.kite) pull.textContent = pose.wave ? '' : pose.roped ? `Tow ${world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
     kiteReadout.update(game, view, state === 'playing');
-    say(watch.ending ? `${ended(watch.ending, world)}\n${again(world)}` : kiteReadout.advice(game));
+    say(watch.ending ? `${ended(watch.ending, world)}\n${again(world)}` : paddling(world, watch.caught) || kiteReadout.advice(game));
   }
   document.body.dataset.state = 'waiting';
   requestAnimationFrame(frame);
