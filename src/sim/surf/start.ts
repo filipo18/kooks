@@ -8,6 +8,8 @@ const START_HEIGHT = 0.6;
 const START_LEAD = 3;
 /** How fast it begins along a wave that doesn't break, m/s. */
 const START_ALONG = 6;
+/** How far the board starts from flat on the water, 0, to level across, 1. */
+const START_BANK = 1.2;
 
 export interface SurfStart {
   boardPos: Vec3;
@@ -39,13 +41,19 @@ export function startOnFace(wave: SurfWave, time: number): SurfStart {
   const peel = wave.peelSpeed(time);
   const along = peel > 0 ? peel + START_LEAD : START_ALONG;
   // Keeping up with the wave and staying on its face, which moves too.
-  const velocity: Vec3 = [wave.speed, ((peel - along) * wave.side * up[2]) / up[1], along * wave.side];
-  // The board points the way the water comes at it, flat on the surface.
+  const velocity: Vec3 = [wave.speed, ((peel - along) * wave.side * up[2]) / Math.max(up[1], 0.2), along * wave.side];
+  // The board points the way the water comes at it.
   const f: Vec3 = [velocity[0] - sample.velocity[0], velocity[1] - sample.velocity[1], velocity[2] - sample.velocity[2]];
   const through = dot(f, up);
   for (let i = 0; i < 3; i++) f[i] -= through * up[i];
   const size = length(f);
   for (let i = 0; i < 3; i++) f[i] /= size;
+  // On a steep face it starts on its uphill edge, nearly level, as it is on any steady line.
+  const steady: Vec3 = [-f[1] * f[0], 1 - f[1] * f[1], -f[1] * f[2]];
+  const flat = length(steady);
+  for (let i = 0; i < 3; i++) up[i] += START_BANK * (steady[i] / flat - up[i]);
+  const tall = length(up);
+  for (let i = 0; i < 3; i++) up[i] /= tall;
   const r: Vec3 = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]];
   const w = Math.sqrt(1 + f[0] + up[1] + r[2]) / 2;
   const boardRot: Quat = [(up[2] - r[1]) / (4 * w), (r[0] - f[2]) / (4 * w), (f[1] - up[0]) / (4 * w), w];
