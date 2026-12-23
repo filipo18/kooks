@@ -319,7 +319,7 @@ const BODY = [
 const BODY_RADIUS = 0.14;
 const HEAD_AT = 1.55;
 /** A board that skims on its edge throws the water aside, so on a wave the shins above it are spared this share of the drag. */
-const SHELTER = Number(globalThis.process?.env.SH ?? 0.85);
+const SHELTER = 0.85;
 
 /** Swimming is what happens when a rider stops: the board sinks, they slip off it and tread water. */
 /** Paddling is lying on the board in front of a wave, until the rider is on their feet. */
@@ -637,7 +637,7 @@ export class World {
     if (this.wave && this.switches.paddle) this.lieDown(this.wave);
     else if (this.wave) {
       this.dropIn(this.wave);
-      this.surfer?.start(this.boardVel, STANDING);
+      this.surfer?.start(STANDING);
     }
     this.storedEnergy = this.mechanicalEnergy();
     this.measure();
@@ -684,7 +684,7 @@ export class World {
   private standUp(): void {
     this.mode = 'riding';
     this.legTarget = this.telemetry.legLength;
-    this.surfer?.start(this.boardVel, this.legTarget);
+    this.surfer?.start(this.legTarget);
     this.storedEnergy = this.mechanicalEnergy();
   }
 

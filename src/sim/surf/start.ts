@@ -9,7 +9,7 @@ const START_LEAD = 3;
 /** How fast it begins along a wave that doesn't break, m/s. */
 const START_ALONG = 6;
 /** How far the board starts from flat on the water, 0, to level across, 1. */
-const START_BANK = Number(globalThis.process?.env.SB ?? 1.2);
+const START_BANK = 1.2;
 
 export interface SurfStart {
   boardPos: Vec3;
@@ -41,7 +41,7 @@ export function startOnFace(wave: SurfWave, time: number): SurfStart {
   const peel = wave.peelSpeed(time);
   const along = peel > 0 ? peel + START_LEAD : START_ALONG;
   // Keeping up with the wave and staying on its face, which moves too.
-  const velocity: Vec3 = [wave.speed, ((peel - along) * wave.side * up[2]) / up[1], along * wave.side];
+  const velocity: Vec3 = [wave.speed, ((peel - along) * wave.side * up[2]) / Math.max(up[1], 0.2), along * wave.side];
   // The board points the way the water comes at it.
   const f: Vec3 = [velocity[0] - sample.velocity[0], velocity[1] - sample.velocity[1], velocity[2] - sample.velocity[2]];
   const through = dot(f, up);
