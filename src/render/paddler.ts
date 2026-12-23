@@ -61,7 +61,7 @@ const OUT = 1.6;
 const UP = 1.7;
 const BACK = 6.5;
 /** How fast it goes over to the riding camera once the rider is up, 1/s. */
-const HAND_OVER = 2.5;
+const HAND_OVER = 0.8;
 
 /** While the rider waits and paddles, the camera shows them from the side, with the wave coming up behind them. */
 export class PaddleCamera {

@@ -36,6 +36,11 @@ export interface Pose {
   slide: number;
   lean: number;
   bank: number;
+  /** How hard the player asks for an edge, -1 to 1, and how fast the board turns, rad/s. Right is positive. */
+  edge: number;
+  turnRate: number;
+  /** How hard the legs push, as a share of the rider's weight. */
+  load: number;
   tension: number;
   splash: number;
   grip: number;
@@ -52,7 +57,7 @@ export const emptyPose = (): Pose => ({
   mode: 'riding', boardPos: [0, 0, 0], boardRot: [0, 0, 0, 1], boardVel: [0, 0, 0], riderPos: [0, 0, 0],
   bodyRot: [0, 0, 0, 1], bodyTilt: [0, 0, 0], towX: 0, pressure: [0, 0], roped: true, armsIn: 0, kite: false, waves: false, sea: emptyWaves(), wave: null, time: 0,
   kitePos: [0, 0, 0], kiteNose: [1, 0, 0], bar: 0, steering: 0, slack: 0, speed: 0, slide: 0, lean: 0, bank: 0,
-  tension: 0, splash: 0, grip: 0, clearance: 0, flail: 0, restarts: 0, effort: 0, stroke: 0, rise: 1,
+  edge: 0, turnRate: 0, load: 1, tension: 0, splash: 0, grip: 0, clearance: 0, flail: 0, restarts: 0, effort: 0, stroke: 0, rise: 1,
 });
 
 export function readPose(world: World, out: Pose): void {
@@ -92,6 +97,9 @@ export function readPose(world: World, out: Pose): void {
   out.slide = t.slide;
   out.lean = t.lean;
   out.bank = t.bank;
+  out.edge = world.edge;
+  out.turnRate = t.turnRate;
+  out.load = t.legForce / (world.tuning.riderMass * 9.81);
   out.tension = t.tension;
   out.splash = t.splash;
   out.grip = t.grip;
@@ -139,7 +147,7 @@ export function blendPose(a: Pose, b: Pose, t: number, out: Pose): void {
   mixAll(from.kiteNose, b.kiteNose, t, out.kiteNose);
   turn(from.boardRot, b.boardRot, t, out.boardRot);
   turn(from.bodyRot, b.bodyRot, t, out.bodyRot);
-  for (const key of ['time', 'towX', 'armsIn', 'speed', 'slide', 'lean', 'bank', 'tension', 'splash', 'grip', 'clearance', 'flail', 'bar', 'steering', 'slack', 'effort', 'stroke', 'rise'] as const) {
+  for (const key of ['time', 'towX', 'armsIn', 'speed', 'slide', 'lean', 'bank', 'edge', 'turnRate', 'load', 'tension', 'splash', 'grip', 'clearance', 'flail', 'bar', 'steering', 'slack', 'effort', 'stroke', 'rise'] as const) {
     out[key] = mix(from[key], b[key], t);
   }
 }
