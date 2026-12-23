@@ -41,25 +41,25 @@ export const SESSIONS: readonly Session[] = [
   },
   {
     id: 'nursery-3', place: 'nursery', name: 'Beaten by a child', waves: 4, size: 2,
-    goals: [{ kind: 'win' }, { kind: 'score', points: 4 }, { kind: 'total', points: 9 }],
-    rival: { who: 'pip', scores: [1.6, 2.3, 1.1, 2.6] },
+    goals: [{ kind: 'win' }, { kind: 'score', points: 3 }, { kind: 'total', points: 6.5 }],
+    rival: { who: 'pip', scores: [1.6, 2.1, 0.9, 1.9] },
   },
   {
     id: 'point-1', place: 'point', name: 'The long way home', waves: 4, size: 0,
-    goals: [{ kind: 'ride', seconds: 20 }, { kind: 'move', move: 'turn', count: 6 }, { kind: 'ride', seconds: 40 }],
+    goals: [{ kind: 'ride', seconds: 20 }, { kind: 'move', move: 'turn', count: 6 }, { kind: 'ride', seconds: 35 }],
   },
   {
     id: 'point-2', place: 'point', name: 'Back to the foam', waves: 5, size: 1,
-    goals: [{ kind: 'move', move: 'cutback', count: 1 }, { kind: 'move', move: 'cutback', count: 2 }, { kind: 'score', points: 6 }],
+    goals: [{ kind: 'move', move: 'cutback', count: 1 }, { kind: 'move', move: 'cutback', count: 2 }, { kind: 'score', points: 4.5 }],
   },
   {
     id: 'point-3', place: 'point', name: 'The other one', waves: 4, size: 2,
-    goals: [{ kind: 'win' }, { kind: 'score', points: 6 }, { kind: 'total', points: 13 }],
-    rival: { who: 'teo', scores: [3.1, 2.4, 4.2, 3.7] },
+    goals: [{ kind: 'win' }, { kind: 'score', points: 4.5 }, { kind: 'total', points: 8.5 }],
+    rival: { who: 'teo', scores: [2.4, 1.9, 3.1, 2.7] },
   },
   {
     id: 'jetty-1', place: 'jetty', name: 'Both ways', waves: 5, size: 0,
-    goals: [{ kind: 'ride', seconds: 8, side: -1 }, { kind: 'move', move: 'top turn', count: 2 }, { kind: 'score', points: 5 }],
+    goals: [{ kind: 'ride', seconds: 8, side: -1 }, { kind: 'move', move: 'top turn', count: 2 }, { kind: 'score', points: 3 }],
   },
   {
     id: 'jetty-2', place: 'jetty', name: 'A suggestion', waves: 6, size: 1,
@@ -67,8 +67,8 @@ export const SESSIONS: readonly Session[] = [
   },
   {
     id: 'jetty-3', place: 'jetty', name: 'Nine lives', waves: 5, size: 2,
-    goals: [{ kind: 'win' }, { kind: 'score', points: 6.5 }, { kind: 'total', points: 13 }],
-    rival: { who: 'noa', scores: [4.4, 1.2, 5.1, 0.8, 4.7] },
+    goals: [{ kind: 'win' }, { kind: 'score', points: 4 }, { kind: 'total', points: 7.5 }],
+    rival: { who: 'noa', scores: [2, 0.6, 2.4, 0.5, 1.8] },
   },
   {
     id: 'shelf-1', place: 'shelf', name: 'Wait for it', waves: 6, size: 0,
@@ -80,8 +80,8 @@ export const SESSIONS: readonly Session[] = [
   },
   {
     id: 'shelf-3', place: 'shelf', name: 'Patience', waves: 5, size: 2,
-    goals: [{ kind: 'win' }, { kind: 'score', points: 7 }, { kind: 'total', points: 14 }],
-    rival: { who: 'sal', scores: [2.2, 4.8, 3.9, 5.6, 5.2] },
+    goals: [{ kind: 'win' }, { kind: 'score', points: 6 }, { kind: 'total', points: 10 }],
+    rival: { who: 'sal', scores: [1.7, 2.9, 2.2, 3.4, 2.4] },
   },
   {
     id: 'widow-1', place: 'widow', name: 'Just looking', waves: 5, size: 0,
@@ -89,12 +89,12 @@ export const SESSIONS: readonly Session[] = [
   },
   {
     id: 'widow-2', place: 'widow', name: 'Introduce yourself', waves: 5, size: 1,
-    goals: [{ kind: 'move', move: 'turn', count: 3 }, { kind: 'score', points: 6 }, { kind: 'move', move: 'barrel', count: 1 }],
+    goals: [{ kind: 'move', move: 'turn', count: 3 }, { kind: 'score', points: 4.5 }, { kind: 'move', move: 'barrel', count: 1 }],
   },
   {
     id: 'widow-3', place: 'widow', name: 'The wall', waves: 5, size: 2,
-    goals: [{ kind: 'win' }, { kind: 'score', points: 7.5 }, { kind: 'total', points: 15 }],
-    rival: { who: 'mo', scores: [4.1, 5.3, 2.7, 5.9, 5.5] },
+    goals: [{ kind: 'win' }, { kind: 'score', points: 6 }, { kind: 'total', points: 11 }],
+    rival: { who: 'mo', scores: [2.8, 3.3, 1.9, 3.6, 3.1] },
   },
 ];
 

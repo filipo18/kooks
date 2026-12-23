@@ -1,5 +1,5 @@
 // Plays the built game in a real browser with scripted keys, takes screenshots and reports errors and speed.
-// Usage: node scripts/playtest.ts [chromium|firefox|webkit] [--show] [--quick] [--uncapped]
+// Usage: node scripts/playtest.ts [chromium|firefox|webkit] [--show] [--quick] [--uncapped] [--from=<build folder>]
 // --quick skips the speed measurement. --uncapped lets Chromium draw as fast as it can, to see how much room is left.
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -9,7 +9,8 @@ import * as playwright from 'playwright';
 const name = (['firefox', 'webkit'].find((b) => process.argv.includes(b)) ?? 'chromium') as 'chromium' | 'firefox' | 'webkit';
 const show = process.argv.includes('--show');
 const quick = process.argv.includes('--quick');
-const root = new URL('../dist/', import.meta.url).pathname;
+const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7) ?? 'dist';
+const root = new URL(`../${from}/`, import.meta.url).pathname;
 const out = new URL('../test-output/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 
@@ -64,7 +65,7 @@ const card = await page.evaluate(() => {
 });
 console.log(`${name} ${browser.version()}, drawing with ${card}`);
 
-await page.keyboard.press('Enter');
+await page.getByRole('button', { name: 'Rope practice' }).click();
 await wait(1500);
 await shot('1-steady');
 await note('steady');
@@ -129,10 +130,10 @@ await page.keyboard.down('d');
 await wait(200);
 await page.evaluate(() => window.dispatchEvent(new Event('blur')));
 await wait(200);
-console.log('after losing focus:', await page.evaluate(() => document.body.dataset.state), '|', await text('#cover-action'));
+console.log('after losing focus:', await page.evaluate(() => document.body.dataset.state), '|', await text('#menu h2'));
 await shot('8-paused');
 await page.keyboard.up('d');
-await page.mouse.click(1200, 500);
+await page.keyboard.press('Enter');
 await wait(500);
 await note('carried on');
 
@@ -141,7 +142,7 @@ await page.evaluate(() => (document.querySelector('#view') as HTMLCanvasElement)
 await wait(200);
 await page.keyboard.press('Enter');
 await wait(200);
-console.log('after losing the graphics card:', await page.evaluate(() => document.body.dataset.state), '|', await text('#cover-action'));
+console.log('after losing the graphics card:', await page.evaluate(() => document.body.dataset.state), '|', (await text('#broken')).trim());
 console.log('page scrolled by', await page.evaluate(() => window.scrollY), 'px');
 console.log('requests to other sites:', outside.length ? outside : 'none');
 console.log('problems:', problems.length ? problems : 'none');

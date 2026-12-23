@@ -211,8 +211,8 @@ textarea { width: 100%; resize: vertical; color: inherit; background: rgb(0 0 0 
   #menu:is(.choose, .briefing, .result, .story, .title, .pause) { align-content: safe end; background: linear-gradient(rgb(6 38 50 / 0.1) 20%, rgb(6 38 50 / 0.88) 52%); }
   .about { min-height: 0; }
   #menu.coast { overflow-y: auto; }
-  .map { position: relative; height: 46vh; inset: auto; }
-  .chart { left: 50%; width: 118vw; }
+  #menu.coast > .map { position: relative; inset: auto; width: 100%; height: max(240px, 100dvh - 500px); }
+  .chart { left: 44%; width: max(118vw, (100dvh - 500px) * 1.25); }
   .pin .tag { font-size: 14px; }
   .side { position: relative; padding: 20px; background: var(--deep); }
   .card, .foot { padding-right: 0; }

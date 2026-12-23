@@ -23,11 +23,11 @@ export const SURFERS: Record<RiderId, { name: string; style: string; about: stri
   },
   teo: {
     name: 'Teo Vance', style: 'Power', about: 'Laid bricks for ten years. Buries the rail and leans until something gives. It is never him.',
-    traits: { speed: 4, turns: 4, air: 2, barrel: 3, steady: 3 },
+    traits: { speed: 4, turns: 5, air: 2, barrel: 4, steady: 4 },
   },
   noa: {
     name: 'Noa Adeyemi', style: 'Air', about: 'Former gymnast. Treats the top of a wave as a suggestion.',
-    traits: { speed: 3, turns: 4, air: 5, barrel: 2, steady: 2 },
+    traits: { speed: 3, turns: 4, air: 5, barrel: 2, steady: 3 },
   },
   sal: {
     name: 'Sal Moretti', style: 'Barrels', about: 'Forty years of waiting for the right moment, and rarely wrong about it.',
@@ -38,19 +38,19 @@ export const SURFERS: Record<RiderId, { name: string; style: string; about: stri
 export const GEAR: Record<BoardId, { name: string; about: string; traits: Traits }> = {
   door: {
     name: 'The Door', about: 'Soft foam, eight feet, and about as easy to tip over as a door. Turns like one too.',
-    traits: { speed: 2, turns: 1, air: 1, barrel: 2, steady: 5 },
+    traits: { speed: 3, turns: 1, air: 2, barrel: 4, steady: 5 },
   },
   shortboard: {
     name: 'The Shortboard', about: 'Does what you ask. Whether you asked for the right thing is up to you.',
-    traits: { speed: 3, turns: 4, air: 4, barrel: 3, steady: 3 },
+    traits: { speed: 3, turns: 4, air: 4, barrel: 2, steady: 3 },
   },
   fish: {
     name: 'The Fish', about: 'Short, wide and quick where the wave is weak. Gets nervous where it isn’t.',
-    traits: { speed: 4, turns: 5, air: 3, barrel: 2, steady: 2 },
+    traits: { speed: 4, turns: 5, air: 2, barrel: 4, steady: 2 },
   },
   needle: {
     name: 'The Needle', about: 'Long and thin, for waves that would rather you weren’t there. Holds on when others let go.',
-    traits: { speed: 5, turns: 2, air: 2, barrel: 5, steady: 4 },
+    traits: { speed: 4, turns: 2, air: 3, barrel: 3, steady: 4 },
   },
 };
 
