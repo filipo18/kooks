@@ -59,10 +59,6 @@ const CATCH_MOST = 1.6;
 /** Leg length upright, and at full stretch in a deep carve. */
 const STANDING = 0.87;
 const STRETCHED = 1;
-/** With no rope to hold them up, riders don't straighten their legs in a carve while the water falls away, or they run out of leg to follow it
- * down. They keep some bend from the first speed, and all of it from the second, m/s. */
-const DROP_FROM = 0.1;
-const DROP = 0.6;
 /** Against a kite the knees stay bent, to soak up a pull that comes and goes. */
 const KITE_STRETCH = 0.2;
 /** Against a kite the rider leans further out this much slower than they come back in. Faster leaves the feet light. */
@@ -161,15 +157,18 @@ const YANK = 350;
 /** A pull ahead sends the legs back behind the rider in the air: this far for each newton over the first, m, up to the last. */
 const TRAIL_FROM = 290;
 const TRAIL = 0.003;
-const TRAIL_MOST = 0.35;
+const TRAIL_MOST = 0.22;
 /** That also bends the knees, m for each m, so the board stays as high. */
 const TRAIL_KNEES = 0.3;
-/** The rider swings the legs no harder than this, m/s2, and has them home this long after the board could touch down, s. */
+/** The rider swings the legs no harder than this, m/s2. */
 const TRAIL_SWING = 50;
+/** They are home this long after the board could touch down, s, or sooner by the second time on a fast board, between these speeds, m/s. */
 const FEET_LATE = 0.04;
-/** They only start with this much time in the air, s, and with no more than this share of the body's swing used up. */
+const FEET_SOONER = 0.07;
+const FEET_SLOW = 7.5;
+const FEET_FAST = 10;
+/** They only start with this much time in the air, s. */
 const TRAIL_LEAST = 0.15;
-const TRAIL_CALM = 0.45;
 const RESTART_AFTER = 3;
 /** Slower than this, a fall is just getting wet, m/s. */
 const STOPPING_SPEED = 2.2;
@@ -281,8 +280,6 @@ const BRAKE_SIT = 0.15;
 const BRAKE_UNWIND = 0.25;
 /** A body wound up more than this by a slide has to unwind before it can brake, as a share of the body's swing. */
 const BRAKE_WOUND = 0.4;
-/** A rope that pulls them sideways harder than this, N, takes leaning against, and sitting back waits. */
-const BRAKE_SIDEWAYS = 200;
 /** How much of the lean that brings them home behind the rope they give up while braking. With all of it the brake makes them fall. */
 const BRAKE_HOME = 0.5;
 /** A swell that lifts or drops the rider faster than this, m/s, makes them stand up out of a brake to stay over the board. */
@@ -394,6 +391,11 @@ export interface Telemetry {
   flail: number;
 }
 
+const NOTHING_FELT: Telemetry = {
+  speed: 0, slide: 0, tailSlide: 0, lean: 0, bank: 0, pitch: 0, turnRate: 0, tension: 0, legForce: 0, legLength: STANDING,
+  grip: 0, lift: 0, floating: 0, splash: 0, clearance: 0, airborne: false, flail: 0,
+};
+
 export class World {
   readonly tuning: Tuning;
   readonly assists: Assists;
@@ -442,10 +444,7 @@ export class World {
   readonly pressure: [number, number] = [0, 0];
 
   readonly energy: EnergyAccount = { rope: 0, arms: 0, legs: 0, water: 0, air: 0, wind: 0, slack: 0, error: 0 };
-  readonly telemetry: Telemetry = {
-    speed: 0, slide: 0, tailSlide: 0, lean: 0, bank: 0, pitch: 0, turnRate: 0, tension: 0, legForce: 0, legLength: STANDING,
-    grip: 0, lift: 0, floating: 0, splash: 0, clearance: 0, airborne: false, flail: 0,
-  };
+  readonly telemetry: Telemetry = { ...NOTHING_FELT };
 
   private readonly options: WorldOptions;
   private readonly rot: Mat3 = new Float64Array(9);
@@ -571,6 +570,8 @@ export class World {
     this.tumble = null;
     this.sea.begin(this.tuning);
     this.footing.fill(0);
+    this.g.fill(0);
+    Object.assign(this.telemetry, NOTHING_FELT);
     this.gives = this.knees = this.heave = 0;
     this.roped = this.options.roped ?? true;
     this.towSpeed = towSpeed;
@@ -1193,17 +1194,15 @@ export class World {
       const tailUp = this.roped ? 1 : 1 - smoothstep(NOSE_HIGH, NOSE_HIGHEST, pitch);
       const sitBack = this.roped ? 0 : SIT_BACK * tailUp * Math.abs(this.edge) * (1 - smoothstep(SIT_BACK_FULL, SIT_BACK_FROM, speed));
       const slackTurn = this.roped && !kite ? Math.abs(this.edge) * (1 - smoothstep(ARMS_HOLD, HOME_PULL, this.telemetry.tension)) : 0;
-      const shift = this.trim > 0 ? this.trim * (1 - TURN_EASE * slackTurn) : this.trim * tailUp;
-      const shifted = Math.max(furthestBack, 0.02 - (kite ? KITE_STANCE : 0) + (shift * t.weightShift * clamp(speed / 7, 0.3, 1) - sitBack) * (1 - round));
-      // --- Weight back with no edge: sit back over the tail and hold the nose up, so the tail digs in and brakes.
-      const wound = this.bodySpin[1] / (t.bodySwing + 1e-6);
       // Legs that load a jump or take a landing are needed right under the hips.
       const jumping = this.wasCrouched || this.sprung > 0 || this.absorbing > 0;
-      const [toX, toZ] = [this.towX - riderPos[0], -riderPos[2]];
-      const sideways = (this.telemetry.tension * Math.abs(toX * r0 + toZ * r2)) / Math.hypot(toX, toZ);
+      const back = this.trim * tailUp * (this.roped && !kite && jumping ? Math.abs(this.edge) : 1);
+      const shift = this.trim > 0 ? this.trim * (1 - TURN_EASE * slackTurn) : back;
+      const shifted = Math.max(furthestBack, 0.02 - (kite ? KITE_STANCE : 0) + (shift * t.weightShift * clamp(speed / 7, 0.3, 1) - sitBack) * (1 - round));
+      // --- Weight back with no edge: sit back over the tail and hold the nose up, so the tail digs in and brakes.
+      const wound = this.bodySpin[1] / Math.max(t.bodySwing, 5);
       const wantedBrake = (kite || jumping ? 0 : wetness) * smoothstep(0.5, 1, -this.trim * (1 - Math.abs(this.edge)))
         * (1 - smoothstep(BRAKE_WOUND, BRAKE_WOUND + 0.1, Math.abs(wound)))
-        * (1 - smoothstep(BRAKE_SIDEWAYS, 2 * BRAKE_SIDEWAYS, sideways))
         * (1 - smoothstep(BRAKE_SWELL, 2 * BRAKE_SWELL, Math.abs(footing[4])));
       const before = this.braking;
       this.braking = approach(before, wantedBrake, (wantedBrake > this.braking ? BRAKE_IN : BRAKE_OUT) * H);
@@ -1240,7 +1239,9 @@ export class World {
 
       // --- Ankles: small twists, mostly to hold the board level in the air.
       const rollLeft = clamp((rollTorque - roughForce * this.pressure[1]) * air, -45, 45);
-      const wantedPitch = 4 * DEG - this.trim * 10 * DEG;
+      // A rope that pulls in the air already tips the body forward. Twisting the nose up tips it further, so that waits.
+      const loose = this.roped && !kite ? clamp(1 - this.telemetry.tension / HOME_PULL, 0, 1) : 1;
+      const wantedPitch = 4 * DEG - (this.trim < 0 ? this.trim * loose : this.trim) * 10 * DEG;
       const pitchTwist = clamp(60 * air * (wantedPitch - pitch), -45, 45);
       this.addAnkle(f0, f2, bankVel, ANKLE_DAMPING);
       this.addAnkle(r0, r2, pitchVel, 12);
@@ -1312,8 +1313,7 @@ export class World {
     const carve = clamp((1 - Math.cos(lean)) / 0.36, 0, 1);
     // Legs stretch in a carve, and reach for the water when the board goes light.
     const stretchOut = this.popping > 0 || this.wasCrouched ? 0 : Math.max(carve, 1 - wetness);
-    const straighten = kite ? KITE_STRETCH : this.roped ? 1 : 1 - smoothstep(DROP_FROM, DROP, -footing[4]);
-    const standing = this.legTarget + (STRETCHED - STANDING) * stretchOut * straighten - TRAIL_KNEES * Math.max(0, this.trailing);
+    const standing = this.legTarget + (STRETCHED - STANDING) * stretchOut * (kite ? KITE_STRETCH : 1) - TRAIL_KNEES * Math.max(0, this.trailing);
     if (!options.passiveLegs) this.soakUp(standing);
     const settled = options.passiveLegs ? this.legTarget : standing - this.knees;
     let push = t.legStiffness * (settled - legLength);
@@ -1617,13 +1617,14 @@ export class World {
     const left = (rise + Math.sqrt(Math.max(0, rise * rise + 2 * GRAVITY * (hipHeight - STRETCHED)))) / GRAVITY;
     let wanted = clamp(TRAIL * (yank - TRAIL_FROM), 0, TRAIL_MOST);
     if (Math.abs(this.trailing) + Math.abs(this.trailVel) < 1e-6) {
-      if (wanted === 0 || left < TRAIL_LEAST || length(this.bodySpin) > TRAIL_CALM * this.tuning.bodySwing) return 0;
+      if (wanted === 0 || left < TRAIL_LEAST) return 0;
       this.trailing = late;
       this.trailVel = lateVel;
     }
     const { trailing, trailVel } = this;
     const home = trailVel / TRAIL_SWING + 2 * Math.sqrt(Math.max(0, trailing + trailVel ** 2 / (2 * TRAIL_SWING)) / TRAIL_SWING);
-    if (trailVel < -0.5 || left < home - FEET_LATE) wanted = 0;
+    const after = FEET_LATE - FEET_SOONER * smoothstep(FEET_SLOW, FEET_FAST, this.telemetry.speed);
+    if (trailVel < -0.5 || left < home - after) wanted = 0;
     const gap = wanted - trailing;
     const speed = Math.min(Math.sqrt(2 * TRAIL_SWING * Math.abs(gap)), Math.abs(gap) / H);
     this.trailVel = approach(trailVel, Math.sign(gap) * speed, TRAIL_SWING * H);

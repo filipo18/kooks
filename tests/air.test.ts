@@ -57,7 +57,7 @@ function watch(tuning: Partial<Tuning>, pop: number, plan: Parameters<typeof rid
   return seen;
 }
 
-test.each([[8, 1.7, 3, 6], [11, 2, 3.6, 10]])('a slack rope that catches in the air tips the body towards it, and the rider stands up again, at %i m/s', (towSpeed, turn, back, further) => {
+test.each([[8, 1.7, 3, 6], [11, 2, 3.6, 8]])('a slack rope that catches in the air tips the body towards it, and the rider stands up again, at %i m/s', (towSpeed, turn, back, further) => {
   const { crash, pull, tipped, furthest, legs, standing } = popAsRopeCatches(towSpeed, turn, back, 0.2);
   expect(crash).toBeNull();
   expect(pull).toBeLessThan(900);
@@ -70,6 +70,53 @@ test.each([[8, 1.7, 3, 6], [11, 2, 3.6, 10]])('a slack rope that catches in the 
   expect(Math.abs(legs.start - still.start)).toBeLessThan(1);
   expect(legs.most - legs.start).toBeGreaterThan(still.most - still.start + further);
   expect(legs.landing).toBeLessThan(legs.most - further / 2);
+});
+
+/** Many slack ropes, with a pop somewhere around the moment each one catches. S is held from the end of the cut back or not at all. */
+function popsAroundCatches(towSpeed: number, trim: 0 | -1, slacks: number) {
+  const seen = { rides: 0, falls: 0, legs: 0 };
+  for (let k = 0; seen.rides < 3 * slacks; k++) {
+    const next = random(17 * k + 3);
+    const side = k % 2 ? 1 : -1;
+    const turn = 1 + 1.6 * next();
+    const back = turn + 0.8 + 1.4 * next();
+    const keys = (t: number) => ({ edge: t < turn ? side : t < back ? -side : 0, trim: t > back ? trim : 0 });
+    let slackest = 0;
+    let caught = 0;
+    const probe = world({ tuning: { towSpeed } });
+    ride(probe, 7, keys, (t) => {
+      if (caught || t < turn) return;
+      if (probe.telemetry.tension === 0) slackest = Math.max(slackest, ropeOf(probe).slack);
+      if (slackest > 0.3 && probe.telemetry.tension > 250) caught = t;
+    });
+    if (!caught) continue;
+    for (const late of [-0.25, -0.1, 0.05]) {
+      const pop = caught + late;
+      const w = world({ tuning: { towSpeed } });
+      let [start, most, up] = [0, -90, 0];
+      ride(w, pop + 1.8, (t) => ({ ...keys(t), crouch: t > pop - 0.4 && t < pop }), (t) => {
+        if (t < pop || t > pop + 0.7) return;
+        const { legs } = posture(w);
+        if (!up && w.telemetry.clearance > 0.02) [up, start] = [t, legs];
+        if (up && w.telemetry.airborne) most = Math.max(most, legs);
+      });
+      seen.rides++;
+      if (w.mode !== 'riding' || w.restarts > 0) seen.falls++;
+      else if (most - start > 6) seen.legs++;
+    }
+  }
+  return seen;
+}
+
+test.each([11, 14])('weight held back through a jump as the rope catches does not throw the rider, at %i m/s', (towSpeed) => {
+  const { rides, falls } = popsAroundCatches(towSpeed, -1, 10);
+  expect(falls).toBeLessThan(0.1 * rides);
+});
+
+test.each([[11, 0.35], [14, 0.6]])('the legs fly back in a good share of the jumps as the rope catches, at %i m/s', (towSpeed, share) => {
+  const { rides, falls, legs } = popsAroundCatches(towSpeed, 0, 10);
+  expect(legs).toBeGreaterThan(share * rides);
+  expect(falls).toBeLessThan(0.1 * rides);
 });
 
 test('a harder pull tips the body more', () => {

@@ -39,7 +39,7 @@ export const TUNING = define({
   balanceStrength: { group: 'Rider', value: 2, min: 0, max: 3, unit: '', note: 'How firmly the board steers back under a fall' },
   leanDamping: { group: 'Rider', value: 0.45, min: 0, max: 1, unit: 's', note: 'Calms wobble while leaning' },
   bodySwing: { group: 'Rider', value: 28, min: 0, max: 80, unit: 'N m s', note: 'How much the arms and hips can throw' },
-  weightShift: { group: 'Rider', value: 0.26, min: 0.05, max: 0.4, unit: 'm', note: 'How far W and S move the weight' },
+  weightShift: { group: 'Rider', value: 0.26, min: 0.05, max: 0.4, unit: 'm', note: 'How far W, or S with an edge, moves the weight. S alone brakes' },
   hipTwist: { group: 'Rider', value: 240, min: 0, max: 400, unit: 'N m', note: 'How hard the hips throw the tail out with S and an edge' },
   slideAngle: { group: 'Rider', value: 40, min: 0, max: 80, unit: 'deg', note: 'How far the hips try to swing the tail out. Above 20 only matters on the tow rope, as they stop there with no rope, and at 13 with a kite' },
 

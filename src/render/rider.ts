@@ -1,4 +1,5 @@
 import { CapsuleGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { smoothstep } from '../sim/math.ts';
 import { ARMS_REACH, DRAWN_LOWER, FOOT_SPREAD, HELD_AT, STANCE_CENTRE } from '../sim/world.ts';
 import type { Pose } from './pose.ts';
 
@@ -7,6 +8,8 @@ const THIGH = 0.49;
 const SHIN = 0.49;
 const UPPER_ARM = 0.29;
 const FOREARM = 0.29;
+/** How long the hands take to leave the handle, s. */
+const LET_GO = 0.3;
 
 /** Where a knee or elbow goes, given both ends, the two lengths and the way it bends. */
 function joint(from: Vector3, to: Vector3, a: number, b: number, bend: Vector3, out: Vector3): Vector3 {
@@ -31,6 +34,9 @@ export class RiderFigure {
   private time = 0;
   /** Where the hands hold the rope, in picture space. */
   readonly handle = new Vector3();
+  /** Where the hands were, from the hips, when they last held it, and how long ago that is, s. */
+  private readonly held = [new Vector3(), new Vector3()];
+  private freeFor = Infinity;
 
   constructor() {
     const limb = (name: string, radius: number, material: MeshStandardMaterial) => {
@@ -118,12 +124,16 @@ export class RiderFigure {
     this.handle.copy(hips).addScaledVector(spine, HELD_AT).add(tow.clone().sub(hips).normalize().multiplyScalar(0.5));
     // Drawn all the way in, it is held just in front of the hip.
     this.handle.lerp(hips.clone().addScaledVector(spine, HELD_AT - DRAWN_LOWER).addScaledVector(facing, 0.19), pose.armsIn / ARMS_REACH);
+    this.freeFor = holding ? 0 : this.freeFor + dt;
     hands.forEach((hand, i) => {
       const out = i === 0 ? -1 : 1;
-      if (holding) hand.copy(this.handle).addScaledVector(shoulderLine, out * 0.13);
-      else {
+      if (holding) {
+        hand.copy(this.handle).addScaledVector(shoulderLine, out * 0.13);
+        this.held[i].subVectors(hand, hips);
+      } else {
         const wave = pose.mode === 'crashed' ? 0.3 * Math.sin(this.time * 13 + i * 2) : 0.06 * Math.sin(this.time * 3 + i);
         hand.copy(chest).addScaledVector(shoulderLine, out * 0.55).addScaledVector(spine, 0.02 + wave + 0.35 * pose.flail).addScaledVector(facing, 0.15);
+        hand.lerp(hips.clone().add(this.held[i]), 1 - smoothstep(0, LET_GO, this.freeFor));
       }
     });
 

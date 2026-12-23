@@ -237,9 +237,17 @@ test.each([8, 11, 14])('weight back in the air after a jump still lands, at %i m
   }
 });
 
-test.each([11, 14])('weight back just after a turn waits while the rope pulls from the side, at %i m/s', (towSpeed) => {
+test.each([11, 14])('weight back just after a turn rides on, at %i m/s', (towSpeed) => {
   const w = world({ tuning: { towSpeed } });
   ride(w, 7.7, (t) => ({ edge: t < 2 ? -1 : t < 5 ? 1 : 0, trim: t > 5.2 ? -1 : 0 }));
+  expect(w.mode).toBe('riding');
+  expect(w.restarts).toBe(0);
+});
+
+// Leaning home in full while braking throws the rider in each of these.
+test.each([[1.9, 3.8, 3.8, 5.9], [2.6, 4, 3.1, 7.7], [2.5, 3.4, 2.2, 6.8]])('weight kept back all the way home and into the next turn holds: turn %f s, back until %f, S from %f, next edge at %f', (turn, back, from, next) => {
+  const w = world({ tuning: { towSpeed: 14 } });
+  ride(w, 12, (t) => ({ edge: t < turn ? 1 : t < back ? -1 : t > next && t < next + 0.5 ? -1 : 0, trim: t > from ? -1 : 0 }));
   expect(w.mode).toBe('riding');
   expect(w.restarts).toBe(0);
 });

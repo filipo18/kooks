@@ -87,3 +87,22 @@ test('a frame between two steps is drawn between them, but never across a restar
   blendPose(a, b, 0.25, out);
   expect(out.riderPos).toEqual(b.riderPos);
 });
+
+test('after a restart the ride is exactly the one a new game gives, whatever came before', () => {
+  for (const kite of [false, true]) {
+    const switches = { kite, waves: false };
+    const w = new World({ assists, switches });
+    for (const controls of roughRiding(5, 900)) w.step(controls);
+    const fresh = new World({ assists, switches });
+    // Only the place may differ.
+    w.boardPos[0] = fresh.boardPos[0] = 0;
+    w.restart();
+    fresh.restart();
+    for (const controls of roughRiding(6, 360)) {
+      w.step(controls);
+      fresh.step(controls);
+    }
+    const place = ({ boardPos, riderPos, boardRot, bodyTilt, bodySpin }: World) => [boardPos, riderPos, boardRot, bodyTilt, bodySpin].map((v) => [...v]);
+    expect(place(w), kite ? 'kite' : 'rope').toEqual(place(fresh));
+  }
+});
