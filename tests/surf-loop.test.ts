@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Game } from '../src/app/game.ts';
-import { AGAIN_AFTER, RideWatch } from '../src/app/rideWatch.ts';
+import { AGAIN_AFTER, RideWatch } from '../src/sim/surf/rideWatch.ts';
 import { roar } from '../src/audio/sound.ts';
 import { neutralControls, type Controls } from '../src/sim/controls.ts';
 import { parseRecording, replay } from '../src/sim/recording.ts';
