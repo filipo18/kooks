@@ -1,5 +1,5 @@
-import { taken } from '../sim/surf/catch.ts';
-import type { World } from '../sim/world.ts';
+import { taken } from './catch.ts';
+import type { World } from '../world.ts';
 
 /** How a ride ended. */
 export type Ending =

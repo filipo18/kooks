@@ -16,6 +16,7 @@ import { SurfCamera } from './surfCamera.ts';
 import { SurferFigure } from './surfRider.ts';
 import { shore } from './surfShore.ts';
 import { SurfSpray } from './surfSpray.ts';
+import type { SurfSheet } from './surfSheet.ts';
 import { SurfWaveSurface } from './surfWave.ts';
 import { Tow } from './tow.ts';
 import { Wake } from './wake.ts';
@@ -107,6 +108,11 @@ export class View {
     this.renderer.setSize(width, height, false);
     this.chase.camera.aspect = width / height;
     this.chase.camera.updateProjectionMatrix();
+  }
+
+  /** Gets the next wave ready, a part at a time. Call it once a picture. */
+  prepare(sheet: SurfSheet): void {
+    this.surfWave.prepare(sheet, this.renderer);
   }
 
   render(pose: Pose, dt: number): void {

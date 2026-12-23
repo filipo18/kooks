@@ -134,8 +134,10 @@ export class SurfWaveSurface {
   /** Reads the same table for the camera and the spray. Null when not surfing. */
   sheet: SurfSheet | null = null;
   readonly track = new SurfTrack();
-  /** Columns and side the corners were laid out for. Most waves share them. */
-  private drawnFor = [0, 0];
+  /** The corners for a right and for a left, by columns and side. Most waves share them. */
+  private readonly laidOut = new Map<string, BufferGeometry>();
+  /** The next wave, with its tables already on the graphics card. */
+  private coming: { sheet: SurfSheet; tables: DataTexture[] } | null = null;
   private readonly uniforms = {
     waveTable: { value: null as DataTexture | null },
     waveDrift: { value: null as DataTexture | null },
@@ -175,6 +177,29 @@ export class SurfWaveSurface {
     this.mesh.visible = false;
   }
 
+  private corners(columns: number, side: number): BufferGeometry {
+    const key = `${columns} ${side}`;
+    let geometry = this.laidOut.get(key);
+    if (!geometry) this.laidOut.set(key, (geometry = sheet(columns, side)));
+    return geometry;
+  }
+
+  /** Does one part of getting the next wave ready. Call it once a picture, so none of them is late. */
+  prepare(sheet: SurfSheet, renderer: WebGLRenderer): void {
+    if (this.sheet?.wave === sheet.wave) return;
+    if (this.coming?.sheet !== sheet) {
+      if (this.coming) for (const table of this.coming.tables) table.dispose();
+      this.coming = { sheet, tables: [] };
+    }
+    const { tables } = this.coming;
+    const { rows, columns } = sheet.table;
+    if (tables.length < 2) {
+      const table = numbers(tables.length ? sheet.drift : sheet.drawn, columns, rows);
+      renderer.initTexture(table);
+      tables.push(table);
+    } else this.corners(columns, sheet.wave.side);
+  }
+
   /** z is the rider's, and originX is where the picture's zero is. */
   follow(wave: SurfWave | null, time: number, z: number, originX: number): void {
     this.mesh.visible = wave !== null;
@@ -184,19 +209,17 @@ export class SurfWaveSurface {
       return;
     }
     if (wave !== this.sheet?.wave) {
-      this.sheet = new SurfSheet(wave, time);
+      const ready = this.coming?.sheet.wave === wave ? this.coming : null;
+      this.sheet = ready?.sheet ?? new SurfSheet(wave, time);
       const { rows, columns, from, spacing } = wave.table;
       uniforms.waveTable.value?.dispose();
       uniforms.waveDrift.value?.dispose();
-      uniforms.waveTable.value = numbers(this.sheet.drawn, columns, rows);
-      uniforms.waveDrift.value = numbers(this.sheet.drift, columns, rows);
+      uniforms.waveTable.value = ready?.tables[0] ?? numbers(this.sheet.drawn, columns, rows);
+      uniforms.waveDrift.value = ready?.tables[1] ?? numbers(this.sheet.drift, columns, rows);
+      if (ready) this.coming = null;
       uniforms.waveSize.value.set(rows, columns, from, spacing);
       uniforms.waveHeight.value = wave.height;
-      if (columns !== this.drawnFor[0] || wave.side !== this.drawnFor[1]) {
-        this.mesh.geometry.dispose();
-        this.mesh.geometry = sheet(columns, wave.side);
-        this.drawnFor = [columns, wave.side];
-      }
+      this.mesh.geometry = this.corners(columns, wave.side);
       this.track.clear();
     }
     const crest = wave.crestX(time);

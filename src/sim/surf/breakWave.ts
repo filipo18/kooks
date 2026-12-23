@@ -76,6 +76,12 @@ function characterOf(seed: number): Character {
   return { side, height, length: 1.12 - 0.22 * steep, throw: 0.86 + 0.24 * steep, sections };
 }
 
+/** What the wave of a seed is like, without the work of making it. */
+export function waveLike(seed: number): { height: number; side: 1 | -1 } {
+  const { height, side } = characterOf(seed);
+  return { height, side };
+}
+
 /** Where the lip can hang over the water, in wave heights from the break. Elsewhere the sheet is a plain hill. */
 const FOLDS_FROM = -6.4;
 const FOLDS_TO = 1.2;
