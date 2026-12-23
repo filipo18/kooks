@@ -10,6 +10,7 @@ uniform vec3 eye;
 uniform float time;
 ${COMMON}
 ${SKY_LOOKUP}
+uniform sampler2D foamTile;
 ${RIPPLES}
 ${FOAM}
 ${OPTICS}
@@ -33,10 +34,12 @@ void main() {
   float crossed = max(0.0, vLight.x);
   float open = sat(vLight.y);
 
+  // The face is never quite even: slow swellings along it bend its reflections.
   vec3 r = ripples(vWater.xy, steep, vPlace.z);
   vec3 n = normalize(plain - alongZ * r.x - upFlow * r.y);
   // A ripple can't turn its back to the eye and still be seen.
-  n = normalize(n + toEye * max(0.0, 0.04 - dot(n, toEye)));
+  float facing = dot(n, toEye);
+  n = normalize(n + toEye * 0.5 * (sqrt(facing * facing + 0.012) - facing));
   float rough = 0.0006 + r.z;
   float cosine = sat(dot(n, toEye));
 
@@ -62,7 +65,7 @@ void main() {
   vec3 tube = deepColour * 0.7 + vec3(0.004, 0.012, 0.012);
   float skyBehind = smoothstep(0.35, -0.2, plain.y) * smoothstep(-0.25, 0.05, -toEye.y + 0.1);
   vec3 behind = mix(tube, sky(normalize(-toEye + 0.15 * (into + toEye)), 3.0), skyBehind);
-  body += behind * exp(-deep * (absorb + 0.9)) * 0.9;
+  body += behind * exp(-deep * (absorb * 1.5 + 1.6)) * 0.9;
 
   // Mirror image: sky where the way is open, and the wave itself where it isn't.
   float shine = fresnel(cosine, rough);
@@ -71,11 +74,12 @@ void main() {
   vec3 mirrored;
   #ifdef REFLECTIONS
   float level = 0.5 * log2(1.0 + rough * 900.0) + 1.0;
-  mirrored = sky(away, level);
-  float angle = atan(away.y, away.x);
+  mirrored = sky(normalize(vec3(away.x, abs(away.y) + 0.01, away.z)), level);
+  // A ray sent down by a ripple meets another ripple, and mostly goes up from there.
+  float angle = atan(abs(away.y) + 0.01, away.x);
   float soft = 0.10 + 1.6 * sqrt(rough) + 0.25 * abs(away.z);
-  float clear = smoothstep(vLight.z - soft, vLight.z + soft, angle) * (1.0 - smoothstep(vLight.w - soft, vLight.w + soft, angle));
-  if (away.y < 0.0 && vLight.z > 0.02 && vLight.y < 0.6) clear = 0.0;
+  float clear = max(smoothstep(0.06, 0.02, vLight.z), smoothstep(vLight.z - soft, vLight.z + soft, angle)) * (1.0 - smoothstep(vLight.w - soft, vLight.w + soft, angle));
+  clear *= mix(1.0, smoothstep(-0.05, 0.05, away.y), smoothstep(0.75, 0.45, open));
   // Rays that run along the wave get out past its ends.
   clear = mix(clear, 1.0, smoothstep(0.93, 0.995, abs(away.z)) * step(0.0, away.y));
   if (vLight.y > 0.985) clear = 1.0;

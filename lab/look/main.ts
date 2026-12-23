@@ -50,8 +50,8 @@ const shared = {
   waveAt: { value: new Vector4(0, 0, 1, 0) }, waveSize: { value: new Vector4(table.rows, table.columns, table.from, table.spacing) },
   roofMap: { value: roof }, roofSpan: { value: new Vector2(...ROOF) }, depthMap: { value: null as Texture | null }, unproject: { value: new Matrix4() },
   speeds: { value: new Vector2(SPEED, PEEL) }, screen: { value: new Vector2() },
-  absorb: { value: new Color(0.62, 0.115, 0.15) }, scatter: { value: new Color(0.75, 1.05, 0.95) },
-  glowSize: { value: Number(ask.get('glow') ?? 1) }, rippleSize: { value: 1 }, oldFoam: { value: 0.34 }, exposure: { value: 0.62 },
+  absorb: { value: new Color(0.85, 0.13, 0.20) }, scatter: { value: new Color(0.8, 1.0, 0.85) },
+  glowSize: { value: Number(ask.get('glow') ?? 0.85) }, rippleSize: { value: 1 }, oldFoam: { value: 0.4 }, exposure: { value: 0.62 },
 };
 
 /** The sheet's corners as column and metres from the break: fine by the lip, wider further off, out to the horizon. */
@@ -254,5 +254,5 @@ setInterval(() => {
 
 /** For the scripts that take pictures and measure. */
 Object.assign(window, {
-  lab: { shared, timer, draw, setPart, PARTS, VIEWS, bakeTook: lit.took, look: (name: string) => (view = VIEWS[name]), run: (on: boolean) => (running = on), at: (t: number) => (shared.time.value = t), rate: (v: number) => (speed = v) },
+  lab: { renderer, shared, timer, draw, setPart, PARTS, VIEWS, bakeTook: lit.took, look: (name: string) => (view = VIEWS[name]), run: (on: boolean) => (running = on), at: (t: number) => (shared.time.value = t), rate: (v: number) => (speed = v) },
 });

@@ -1,5 +1,5 @@
 /**
- * The sky, drawn once into a wide picture and looked up from then on. Rows are squeezed towards the horizon, where
+ * The sky above the horizon, drawn once into a wide picture and looked up from then on. Rows are squeezed towards the horizon, where
  * the eye looks. One unit of light is about 20 000 cd/m2, so white foam in full sun comes out near 1.
  */
 export const SKY_LOOKUP = /* glsl */ `
@@ -9,7 +9,7 @@ uniform vec3 sun;
 uniform vec3 sunlight;
 vec2 skySpot(vec3 d) {
   float up = asin(clamp(d.y, -1.0, 1.0)) / (0.5 * PI);
-  return vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, 0.5 + 0.5 * sign(up) * sqrt(abs(up)));
+  return vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, sqrt(max(up, 0.0)));
 }
 vec3 sky(vec3 d, float level) { return textureLod(skyMap, skySpot(d), level).rgb; }
 /** Light from the open sky on a surface facing this way. */
@@ -55,10 +55,9 @@ float cloudy(vec2 p, int octaves) {
   return sum;
 }
 void main() {
-  float v = vUv.y * 2.0 - 1.0;
-  float up = sign(v) * v * v * 0.5 * PI;
+  float up = vUv.y * vUv.y * 0.5 * PI;
   float turn = (vUv.x - 0.5) * 2.0 * PI;
-  vec3 d = vec3(cos(up) * cos(turn), abs(sin(up)) + 0.002, cos(up) * sin(turn));
+  vec3 d = vec3(cos(up) * cos(turn), sin(up) + 0.002, cos(up) * sin(turn));
   d = normalize(d);
   vec3 eye = vec3(0.0, GROUND + 5.0, 0.0);
   float far = leave(eye, d);
@@ -80,7 +79,8 @@ void main() {
   }
   float c = dot(d, sun);
   // Light bounced more than once is left out by the sum above. A share of it back, mostly near the horizon.
-  vec3 many = AIR * airSum * 0.045 + MIST * mistSum * 0.05;
+  vec3 thick = AIR * gone.x + MIST * gone.y;
+  vec3 many = vec3(0.034, 0.046, 0.058) * (1.0 - exp(-0.55 * thick));
   vec3 light = 6.4 * (AIR * airSum * 0.0597 * (1.0 + c * c) + MIST * mistSum * (0.75 * phase(c, 0.76) + 0.25 * phase(c, 0.2)) + many);
 
   // Thin high streaks, and a few small heaps low down.
@@ -103,12 +103,10 @@ void main() {
     float way = turn + PI * 0.5;
     float body = smoothstep(0.75 - 0.25 * near, 0.0, abs(way + 0.10 - 0.42 * near));
     float ridge = body * (0.030 + 0.012 * near) * (0.55 + 0.9 * cloudy(vec2(turn * 9.0 + near * 31.0, 3.0), 6));
-    float land = smoothstep(0.0, 0.0012, ridge - abs(up));
+    float land = smoothstep(0.0, 0.0012, ridge - up);
     vec3 ground = mix(vec3(0.050, 0.062, 0.040), vec3(0.10, 0.085, 0.06), cloudy(vec2(turn * 60.0, up * 300.0), 4)) * (0.6 + 0.8 * cloudy(vec2(turn * 40.0, up * 160.0), 4));
     light = mix(light, mix(ground * 1.6, light, 0.62 - 0.22 * near), land);
   }
-  // Below the horizon: what a downward glance would see, for ripples that tip that way.
-  if (up < 0.0) light = mix(light, vec3(0.03, 0.10, 0.11), smoothstep(0.0, 0.12, -up) * 0.8);
   outColour = vec4(light, 1.0);
 }
 `;

@@ -42,13 +42,13 @@ vec2 foamHere(vec3 p, bool fine) {
   float lump = (big.r - 0.30) * 1.55;
   float small = fine ? textureLod(heapTile, q * 1.55 + big.b * 0.3, 0.0).r : 0.5;
   float tiny = fine ? textureLod(heapTile, q * 4.7, 0.0).g : 0.5;
-  float rise = 0.42 * roof.y * lump + (small - 0.5) * 0.20 * roof.y + (tiny - 0.5) * 0.075;
+  float rise = 0.42 * roof.y * lump + (small - 0.42) * 0.30 * roof.y + (tiny - 0.45) * 0.13;
   float body = (rise - over) * (1.0 - smoothstep(roof.z * 0.7, roof.z, -over));
-  float dense = smoothstep(0.0, 0.07, body) * smoothstep(0.45, 0.8, roof.y) * 55.0;
+  float dense = smoothstep(0.0, 0.03, body) * smoothstep(0.45, 0.8, roof.y) * 90.0;
   // The splash is torn, with air in it: thick at the foot, threads at the top.
   if (roof.w > 0.02) {
     float share = max(over, 0.0) / (roof.w * 1.25);
-    float torn = lump * 0.75 + small * 0.55 + tiny * 0.25 - share * 1.15;
+    float torn = lump * 0.75 + small * 0.55 + tiny * 0.25 - share * 1.15 - 1.1 * (1.0 - smoothstep(0.0, 0.55, roof.w));
     dense = max(dense, smoothstep(0.0, 0.35, torn) * 26.0 * (1.0 - 0.6 * share));
     body = max(body, torn * 0.3);
   }
@@ -57,15 +57,22 @@ vec2 foamHere(vec3 p, bool fine) {
 /** Mist blown back off the top of the lip by wind from the land. */
 float mistHere(vec3 p) {
   float along = smoothstep(4.0, 0.5, p.z) * smoothstep(-13.0, -3.0, p.z);
-  if (along <= 0.0) return 0.0;
+  // And the fog a tube blows out as it shuts.
+  float fog = 0.0;
+  if (p.z < -2.8 && p.z > -9.0 && p.y < 1.9) {
+    vec2 off = (p.xy - vec2(0.55, 0.75)) / vec2(1.15, 0.85);
+    fog = (1.0 - smoothstep(0.5, 1.1, dot(off, off))) * smoothstep(-2.8, -4.8, p.z);
+    fog *= 3.5 * smoothstep(0.30, 0.62, textureLod(heapTile, vec3(p.x + waveAt.x, p.y, p.z + waveAt.y - time * 4.0) * 0.8, 0.0).b);
+  }
+  if (along <= 0.0) return fog;
   float back = -(p.x - 0.4);
-  if (back < 0.0) return 0.0;
+  if (back < 0.0) return fog;
   float base = 1.96 - 0.02 * back * back;
   float up = (p.y - base) / (0.10 + 0.17 * back);
-  if (abs(up - 0.7) > 1.6) return 0.0;
+  if (abs(up - 0.7) > 1.6) return fog;
   vec3 q = vec3(p.x + waveAt.x + time * 3.0, p.y, p.z + waveAt.y);
   float shred = textureLod(heapTile, q * vec3(0.10, 0.45, 0.30), 0.0).b * 0.6 + textureLod(heapTile, q * vec3(0.4, 1.3, 1.1), 0.0).a * 0.4;
-  return along * exp(-back * 0.42) * exp(-(up - 0.7) * (up - 0.7) * 2.2) * smoothstep(0.42, 0.72, shred) * 1.5;
+  return fog + along * exp(-back * 0.42) * exp(-(up - 0.7) * (up - 0.7) * 2.2) * smoothstep(0.42, 0.72, shred) * 1.5;
 }
 void main() {
   float depth = texture(depthMap, vUv).r;
@@ -99,13 +106,13 @@ void main() {
     if (foam.x > 0.01) {
       // How much foam lies between here and the sun.
       float shade = 0.0;
-      shade += foamHere(p + sun * 0.05, true).x * 0.07;
-      shade += foamHere(p + sun * 0.17, false).x * 0.15;
-      shade += foamHere(p + sun * 0.42, false).x * 0.28;
+      shade += foamHere(p + sun * 0.04, true).x * 0.05;
+      shade += foamHere(p + sun * 0.13, true).x * 0.11;
+      shade += foamHere(p + sun * 0.38, false).x * 0.28;
       // Light that has bounced around inside comes through long after the straight beam is gone.
-      vec3 direct = sunlight * (0.62 * exp(-shade * 0.55) + 0.30 * exp(-shade * 0.09) + 0.08);
+      vec3 direct = sunlight * (0.70 * exp(-shade * 0.5) + 0.26 * exp(-shade * 0.05) + 0.04);
       float edge = exp(-max(foam.y, 0.0) * 7.0);
-      vec3 colour = direct * (0.19 + 0.20 * edge * phase(toSun, 0.5) * 4.0) + skylight(vec3(0.0, 1.0, 0.0)) * (0.10 + 0.22 * edge);
+      vec3 colour = direct * (0.23 + 0.24 * edge * phase(toSun, 0.5) * 4.0) + skylight(vec3(0.0, 1.0, 0.0)) * (0.10 + 0.22 * edge);
       // Deep in the cracks light has gone through water too.
       colour *= mix(vec3(0.80, 0.93, 0.95), vec3(1.0), edge);
       float gone = 1.0 - exp(-foam.x * step);

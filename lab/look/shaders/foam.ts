@@ -1,6 +1,5 @@
 /** Foam lying on the water: how much of each spot it covers, its relief, and how milky the bubbles make the water under it. */
 export const FOAM = /* glsl */ `
-uniform sampler2D foamTile;
 uniform float oldFoam;
 struct Foam { float cover; float thick; float milk; vec2 slope; };
 Foam foamAt(vec2 water, float amount, float steep, float ahead, float s, float up) {
@@ -12,14 +11,15 @@ Foam foamAt(vec2 water, float amount, float steep, float ahead, float s, float u
   vec4 wide = texture(foamTile, b + 0.37);
   float patches = texture(foamTile, water / 61.0).a * 0.6 + wide.a * 0.4;
   // Left over from the waves before: rafts and trails on the flat, thinned out where the face stretches them.
-  float raft = smoothstep(0.44, 0.62, patches);
-  float left = oldFoam * raft * mix(1.0, 0.62, steep) * (1.0 - 0.85 * smoothstep(-0.2, -3.0, ahead) * smoothstep(-7.0, 0.0, s));
+  float raft = smoothstep(0.36, 0.60, patches);
+  float left = oldFoam * raft * mix(1.0, 1.15, steep) * (1.0 - 0.85 * smoothstep(-0.2, -3.0, ahead) * smoothstep(-7.0, 0.0, s));
   float much = max(amount, left);
-  float net = near.r * 0.62 + wide.r * 0.38;
-  float edge = mix(0.86, 0.16, pow(much, 0.7));
-  float body = smoothstep(edge, edge + 0.16, net + 0.10 * (near.g - 0.5));
+  // Evened out, so that a third of the water is above two thirds, and the amount asked for is the amount seen.
+  float net = 1.0 / (1.0 + exp(-13.0 * (near.r * 0.62 + wide.r * 0.38 + 0.16 * (near.g - 0.69) - 0.70)));
+  float edge = 1.0 - much;
+  float body = smoothstep(edge - 0.02, edge + 0.13, net);
   // Old foam is full of small holes. Fresh foam is not.
-  float holes = smoothstep(0.30, 0.62, near.g + 0.55 * much);
+  float holes = smoothstep(0.42, 0.70, near.g + 0.45 * much);
   Foam f;
   f.cover = body * mix(holes, 1.0, sat(much * 1.4 - 0.5)) * smoothstep(0.02, 0.10, much);
   f.thick = sat(body * (0.25 + 0.9 * much));

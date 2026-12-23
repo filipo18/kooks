@@ -72,8 +72,9 @@ function cut(s: number): Point[] {
   // Foam: the edge of the lip tears up first, then the outside of the curtain.
   points[13][2] = 0.5 * edge;
   points[14][2] = edge;
-  points[15][2] = 0.85 * edge;
-  points[16][2] = 0.4 * smooth(0.15, 0.5, flown);
+  points[15][2] = 0.9 * edge;
+  points[16][2] = 0.62 * smooth(0.05, 0.4, flown);
+  points[17][2] = 0.4 * smooth(0.2, 0.6, flown);
   if (landed > 0) {
     // Broken: a rough heap that runs on ahead and sinks slowly, with foam left behind it.
     const old = smooth(-8, -60, s);

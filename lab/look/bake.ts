@@ -168,11 +168,18 @@ export function light(table: WaveTable, sun: readonly [number, number, number], 
         }
       }
     }
+    // Just past the edge of the lip the top falls away at once. Foam there would be smeared down the drop.
+    const cliff = Array.from(tops, (top, i) => [i - 1, i + 1].some((n) => n >= 0 && n < roofColumns && Math.abs(tops[n] - top) > 0.22));
     for (let i = 0; i < roofColumns; i++) {
+      if (cliff[i] && tops[i] !== -1) foams[i] = 0;
       if (tops[i] === -1) [tops[i], foams[i]] = i ? [tops[i - 1], foams[i - 1]] : [0, 0];
       const x = ROOF[0] + ((i + 0.5) / roofColumns) * (ROOF[1] - ROOF[0]);
       let shell = 0.03;
       while (shell < 1.5 && at(x, tops[i] - shell, row)) shell += 0.03;
+      // A lip with air under it keeps its foam on its own surface. Only what lies on water heaps up.
+      let hollow = false;
+      for (let y = tops[i] - shell; y > 0.05 && !hollow; y -= 0.05) hollow = at(x, y, row) === 0;
+      if (hollow) foams[i] = 0;
       // Where the lip lands, water jumps up again: ahead of the lip, a little way behind the break.
       const s = table.from + row * spacing;
       const jump = Math.max(0, Math.min(1, (-3.7 - s) / 1.6)) * Math.max(0, Math.min(1, (s + 15) / 8.5));

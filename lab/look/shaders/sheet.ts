@@ -39,6 +39,13 @@ vec3 chop(vec2 p, float far) {
   WAVE(0.37, 0.52, 0.04, 2.4, 3.3)
   return sum;
 }
+/** Lumps along the top of the wave, so the crest is never a ruled line. Height and slope along z. */
+vec2 lumps(float z) {
+  vec2 sum = vec2(0.0);
+  #define LUMP(k, a, p) sum += a * vec2(sin(k * z + p), k * cos(k * z + p));
+  LUMP(0.83, 0.050, 0.4) LUMP(1.94, 0.030, 2.2) LUMP(4.7, 0.011, 1.0) LUMP(9.1, 0.0055, 4.0) LUMP(17.3, 0.0022, 0.0)
+  return sum;
+}
 void main() {
   float column = clamp(position.x, 0.0, waveSize.y - 1.0);
   float row = clamp((position.y - waveSize.z) / waveSize.w, 0.0, waveSize.x - 1.0);
@@ -65,6 +72,10 @@ void main() {
   small *= calm;
   n = normalize(n - vec3(small.y, 0.0, small.z) * max(n.y, 0.0));
   world += normalize(facing.xyz) * small.x;
+  vec2 lump = lumps(z + 0.25 * sin(world.x * 1.7)) * smoothstep(0.5, 1.7, here.y);
+  world.y += lump.x;
+  world.x += 0.5 * lump.x;
+  n = normalize(n - vec3(0.0, 0.0, lump.y) * (max(n.y, 0.0) + 0.5 * n.x));
   vOut = n;
   vUpFlow = normalize(cross(n, vec3(0.0, 0.0, 1.0)));
   vWorld = world;

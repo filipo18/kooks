@@ -16,14 +16,16 @@ vec3 oneRipple(vec2 at, float metres, float turn, vec2 drift, float strength) {
 vec3 ripples(vec2 water, float steep, float stretch) {
   vec3 sum = vec3(0.0);
   // Clean wind from the land smooths the face and leaves the flat a little rougher.
-  float calm = mix(1.0, 0.5, steep) * rippleSize;
-  sum += oneRipple(water, 23.0, 0.3, vec2(1.1, 0.5), 0.16 * calm);
-  sum += oneRipple(water, 6.1, 1.9, vec2(-0.55, 0.40), 0.20 * calm);
+  float calm = mix(1.0, 0.75, steep) * rippleSize;
+  sum += oneRipple(water, 23.0, 0.3, vec2(1.1, 0.5), 0.095 * calm);
+  sum += oneRipple(water, 6.1, 1.9, vec2(-0.55, 0.40), 0.10 * calm);
   #ifdef FINE_RIPPLES
-  sum += oneRipple(water, 1.7, -0.7, vec2(0.25, 0.31), 0.17 * calm);
+  sum += oneRipple(water, 1.7, -0.7, vec2(0.25, 0.31), 0.085 * calm);
   // Threads drawn up the face by the water: short across, long along the flow.
-  vec3 thread = oneRipple(water * vec2(1.0, 0.16), 1.15, 0.12, vec2(0.02, 0.0), 0.30 * steep);
-  sum += thread * vec3(1.0, 0.25, 1.0);
+  // They come in bands, with smooth glass between.
+  float band = smoothstep(0.35, 0.75, texture(foamTile, water * vec2(0.13, 0.03)).a);
+  vec3 thread = oneRipple(water * vec2(1.0, 0.13), 1.9, 0.12, vec2(0.02, 0.0), steep * mix(0.06, 0.24, band));
+  sum += thread * vec3(1.0, 0.3, 1.0);
   #endif
   return sum;
 }
