@@ -123,7 +123,7 @@ export class KeySurfer {
   private readonly coming: { at: number; keys: { edge: number; trim: number; crouch: boolean } }[] = [];
 
   constructor(plan: SurferPlan = {}) {
-    this.plan = { low: 0.2, high: 0.6, angle: 15, lead: 0.3, easing: 0.35, tail: [false, false], pump: false, error: 0.1, delay: 0.2, seed: 1, ...plan };
+    this.plan = { low: 0.2, high: 0.5, angle: 15, lead: 0.3, easing: 0.5, tail: [false, false], pump: false, error: 0.1, delay: 0.2, seed: 1, ...plan };
     this.next = random(this.plan.seed);
   }
 

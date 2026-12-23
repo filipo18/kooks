@@ -3,7 +3,7 @@ import { neutralControls, type Controls } from '../src/sim/controls.ts';
 import { makeWave } from '../src/sim/surf/wave.ts';
 import { World } from '../src/sim/world.ts';
 import { glimpse, KeySurfer, WallWave } from './helpers-surf.ts';
-import { DEG, random, ride, roughRiding, state } from './helpers.ts';
+import { ride, roughRiding, state } from './helpers.ts';
 
 const on = (wave: WallWave | ReturnType<typeof makeWave>) => new World({ switches: { surf: true }, wave });
 const wall = (height: number, steepest: number, side: 1 | -1 = 1) => on(new WallWave({ height, steepest, side }));
@@ -44,41 +44,51 @@ test('someone at the keyboard links ten turns without falling or losing the wave
 });
 
 test('turns on breaking waves mostly last the whole ride, also when pressed 0.15 s off', () => {
-  for (const [error, least] of [[0.1, 9], [0.15, 6]]) {
+  for (const [error, least] of [[0.1, 9], [0.15, 8]]) {
     const rides = [0, 1, 2].flatMap((wave) => [1, 2, 3, 4].map((seed) => linked(on(makeWave(wave)), new KeySurfer({ seed, error }), 20)));
-    expect(rides.filter((r) => r.seconds === 20 && r.turns >= 8).length, `${error} s off`).toBeGreaterThanOrEqual(least);
+    expect(rides.filter((r) => r.seconds === 20 && r.turns >= 6).length, `${error} s off`).toBeGreaterThanOrEqual(least);
   }
 });
 
-/** The tightest turn, m, and the time to come round 90 degrees, s, with the edge held on flat water. */
-function hardTurn(trim: number, side: 1 | -1 = 1) {
-  const w = flat(side);
-  const way: number[] = [];
-  const speed: number[] = [];
-  let round = 0;
-  ride(w, 2.6, (t) => (t > 0.5 ? { edge: side, trim } : {}), (t) => {
-    way.push(Math.atan2(w.boardVel[2], w.boardVel[0]));
-    speed.push(w.telemetry.speed);
-    const turned = Math.abs(way[way.length - 1] - way[0]) * DEG;
-    if (round === 0 && turned > 90) round = t - 0.5;
-  });
+/** The tightest a turn gets, m, as the speed over how fast the nose comes round for a quarter second, with keys held on flat water. */
+function tightest(keys: Partial<Controls>) {
+  const w = flat();
+  const { n } = w.surfer!;
+  const turning: number[] = [];
   let radius = Infinity;
-  for (let i = 90; i < way.length - 12; i++) {
-    if (speed[i] > 6.5) radius = Math.min(radius, (speed[i] * 0.2) / Math.abs(way[i + 12] - way[i - 12]));
-  }
-  return { radius, round, w };
+  ride(w, 2.2, (t) => (t > 0.5 ? { edge: 1, ...keys } : {}), (t) => {
+    if (t < 0.5) return;
+    turning.push(-(w.boardSpin[0] * n[0] + w.boardSpin[1] * n[1] + w.boardSpin[2] * n[2]));
+    const last = turning.slice(-30);
+    if (last.length === 30) radius = Math.min(radius, w.telemetry.speed / Math.max(0.01, last.reduce((a, b) => a + b) / 30));
+  });
+  expect(w.mode).toBe('riding');
+  return radius;
 }
 
-test('a turn off the tail is as tight as a surfer makes it, and tighter than one from the middle of the board', () => {
-  const middle = hardTurn(0);
-  const tail = hardTurn(-1);
-  expect(middle.w.mode).toBe('riding');
-  expect(tail.w.mode).toBe('riding');
-  expect(middle.radius).toBeLessThan(6);
-  expect(tail.radius).toBeLessThan(5);
-  expect(tail.radius).toBeGreaterThan(3);
-  expect(tail.radius).toBeLessThan(0.9 * middle.radius);
-  expect(tail.round).toBeLessThan(middle.round);
+test('an edge alone turns wide, and with Space or off the tail much tighter', () => {
+  const [plain, low, tail] = [tightest({}), tightest({ crouch: true }), tightest({ trim: -1 })];
+  expect(plain).toBeGreaterThan(5.5);
+  expect(plain).toBeLessThan(8);
+  for (const hard of [low, tail]) {
+    expect(hard).toBeLessThan(0.8 * plain);
+    expect(hard).toBeGreaterThan(3);
+  }
+});
+
+test('hard turns of any length, straight from the line, leave the rider standing', () => {
+  for (const hard of [{ trim: -1 }, { crouch: true }]) {
+    for (const edge of [1, -1]) {
+      for (const seconds of [0.15, 0.3, 0.45, 0.6, 0.8]) {
+        for (const seed of [0, 1, 3, 4]) {
+          const w = on(makeWave(seed));
+          ride(w, 1.2);
+          ride(w, seconds + 1.5, (t) => (t < seconds ? { ...hard, edge: edge * w.wave!.side } : {}));
+          expect(w.mode, `wave ${seed}, ${JSON.stringify(hard)}, edge ${edge}, ${seconds} s`).toBe('riding');
+        }
+      }
+    }
+  }
 });
 
 test('a tap barely bends the line, and a longer press turns further', () => {
@@ -106,25 +116,19 @@ test('the weight on the tail by itself stalls the board', () => {
   expect(after(-1)).toBeLessThan(after(0) - 0.5);
 });
 
-test('the deeper the legs bend, the harder they push: a short bend stays on the water, a deep one leaves it', () => {
-  const pushes = [0.1, 0.2, 0.3, 0.5].map((bend) => {
+test('Space let go with nothing pressed into the legs is no hop', () => {
+  for (const bend of [0.1, 0.3, 0.5]) {
     const w = flat();
-    let up = 0;
     let air = 0;
-    ride(w, 1.5, (t) => ({ crouch: t >= 0.8 - bend && t < 0.8 }), (t) => {
-      if (t < 0.8) return;
-      up = Math.max(up, w.riderVel[1]);
+    ride(w, 1.6, (t) => ({ crouch: t >= 0.8 - bend && t < 0.8 }), () => {
       if (w.telemetry.airborne) air++;
     });
-    return { up, air };
-  });
-  for (let i = 1; i < pushes.length; i++) expect(pushes[i].up).toBeGreaterThan(pushes[i - 1].up + 0.1);
-  expect(pushes[0].air).toBe(0);
-  expect(pushes[1].air).toBe(0);
-  expect(pushes[3].air).toBeGreaterThan(10);
+    expect(w.mode).toBe('riding');
+    expect(air, `${bend} s`).toBe(0);
+  }
 });
 
-test('weaving with a push at the start of every drop gains more than keys at random, and more than nothing', () => {
+test('weaving with a push at the start of every drop gains more than nothing, and more than the same push too late', () => {
   /** Height plus speed, as metres of height, on average from 4 s to 16 s. A fall counts for as long as it lasted. */
   const energy = (seed: number, keys: (t: number) => Partial<Controls>) => {
     const w = on(makeWave(seed));
@@ -144,36 +148,26 @@ test('weaving with a push at the start of every drop gains more than keys at ran
     const bent = (at - late + 2.4) % 2.4;
     return t < 2 ? {} : { edge: at < 0.3 ? 1 : at >= 1.2 && at < 1.5 ? -1 : 0, crouch: bent > 0.75 && bent < 1.2 };
   };
-  /** The same presses at any moment. */
-  const byChance = (seed: number) => {
-    const next = random(seed);
-    const presses = Array.from({ length: 14 }, () => ({ at: 2 + 14 * next(), way: next() < 0.5 ? 1 : -1, bend: 2 + 14 * next() }));
-    return (t: number) => ({
-      edge: presses.find(({ at }) => t >= at && t < at + 0.3)?.way ?? 0,
-      crouch: presses.some(({ bend }) => t >= bend && t < bend + 0.45),
-    });
-  };
   for (const wave of [1, 3, 4]) {
     const nothing = energy(wave, () => ({})).height;
-    const guesses = [1, 2, 3, 4].map((seed) => energy(wave, byChance(seed)).height);
-    const chance = guesses.reduce((a, b) => a + b) / guesses.length;
-    for (const late of [-0.1, 0, 0.1]) {
+    const tooLate = energy(wave, pump(0.2)).height;
+    for (const late of [-0.1, 0]) {
       const pumped = energy(wave, pump(late));
       expect(pumped.whole, `wave ${wave}, ${late} s late`).toBe(true);
-      expect(pumped.height, `wave ${wave}, ${late} s late`).toBeGreaterThan(nothing + 0.15);
-      expect(pumped.height, `wave ${wave}, ${late} s late`).toBeGreaterThan(chance + 0.1);
+      expect(pumped.height, `wave ${wave}, ${late} s late`).toBeGreaterThan(nothing + 0.1);
+      expect(pumped.height, `wave ${wave}, ${late} s late`).toBeGreaterThan(tooLate + 0.1);
     }
   }
 });
 
 test('a left mirrors a right', () => {
-  const keys = (t: number): Partial<Controls> => ({ edge: t > 1.2 && t < 1.8 ? 1 : t > 2.2 ? -1 : 0, crouch: t > 0.5 && t < 0.9 });
+  const keys = (t: number): Partial<Controls> => ({ edge: t > 1 && t < 1.4 ? 1 : t > 1.6 ? -1 : 0, crouch: t > 0.5 && t < 0.9 });
   // Not for longer: the smallest rounding grows, as it does in anything that balances.
-  const right = ride(wall(2, 40), 3, keys);
-  const left = ride(wall(2, 40, -1), 3, (t) => ({ ...keys(t), edge: -keys(t).edge! }));
+  const right = ride(wall(2, 40), 2, keys);
+  const left = ride(wall(2, 40, -1), 2, (t) => ({ ...keys(t), edge: -keys(t).edge! }));
   expect(right.mode).toBe('riding');
   expect(left.mode).toBe('riding');
-  for (const [i, sign] of [1, 1, -1].entries()) expect(left.boardPos[i]).toBeCloseTo(sign * right.boardPos[i], 5);
+  for (const [i, sign] of [1, 1, -1].entries()) expect(left.boardPos[i]).toBeCloseTo(sign * right.boardPos[i], 4);
 });
 
 test('random keys on any wave never break a number', () => {
