@@ -234,6 +234,12 @@ test('plain and crouched turns redirect travel without throwing the tail out', (
         });
         expect(slide / DEG).toBeLessThan(14);
         expect(edge * (heading() - start) / DEG).toBeGreaterThan(30);
+        let release = 0;
+        ride(w, 0.6, () => ({}), () => {
+          release = Math.max(release, Math.abs(w.telemetry.slide));
+        });
+        expect(release / DEG).toBeLessThan(18);
+        expect(Math.abs(w.telemetry.slide) / DEG).toBeLessThan(12);
         expect(w.mode).toBe('riding');
       }
     }

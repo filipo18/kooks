@@ -166,7 +166,10 @@ export class Surfer {
     const slow = (4 - 1.6 * this.drive) * turning * (1 - smoothstep(3.5, 6.5, speed));
     // As the rider comes off the rail, bring the nose back in line with travel through the water.
     const align = 0.55 + 11.45 * (1 - turning) ** 2 - 0.35 * pivot + 0.4 * lift + slow + 2.5 * skid - t.surfPivot * pivot;
-    this.yaw = clamp(-rate - slip * align + push, -4.8, 4.8);
+    // The board can still skid under the rider as the hips cross back. Follow its track once planing.
+    const slide = w.telemetry.slide;
+    const catchUp = edge === 0 ? smoothstep(3, 5, speed) * smoothstep(0.08, 0.22, Math.abs(slide)) * slide : 0;
+    this.yaw = clamp(-rate - slip * align + push - 20 * catchUp, -4.8, 4.8);
     // The breaking crest can run faster than the board. Sight along the lip
     // and steer across it instead of aligning with water rushing past the tail.
     const lip = smoothstep(0.74, 0.94, pos[1] / wave.height) * (1 - smoothstep(0, 1.6, (pos[2] - wave.breakZ(w.time)) * side));

@@ -22,12 +22,15 @@ test('weight forward and a back-to-front pump recover speed at the crest', () =>
       return Math.hypot(...w.riderVel);
     };
     const coast = speed(0, 0);
-    expect(speed(0, 1)).toBeGreaterThan(coast + 0.1);
-    expect(speed(0.325, 1)).toBeGreaterThan(coast + 0.25);
+    const drive = speed(0, 1);
+    const pump = speed(0.325, 1);
+    expect(drive).toBeGreaterThan(coast + 0.1);
+    expect(pump).toBeGreaterThan(coast + 0.25);
+    expect(pump).toBeGreaterThan(drive + 0.05);
   }
 });
 
-test('pumping down the line beats coasting or rapidly alternating S and W', () => {
+test('driving or pumping down the line beats coasting or rapidly alternating S and W', () => {
   for (const seed of [0, 1, 4]) {
     const distance = (period: number, back: number) => {
       const w = start(seed);
@@ -38,7 +41,10 @@ test('pumping down the line beats coasting or rapidly alternating S and W', () =
       return w.wave!.side * (w.riderPos[2] - from);
     };
     const pumped = distance(132, 39);
-    expect(pumped).toBeGreaterThan(distance(0, 0) + 4);
+    const coast = distance(0, 0);
+    const drive = distance(1, 0);
+    expect(drive).toBeGreaterThan(coast + 4);
+    expect(pumped).toBeGreaterThan(coast + 4);
     expect(pumped).toBeGreaterThan(distance(32, 16) + 4);
   }
 });
