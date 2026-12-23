@@ -128,6 +128,16 @@ const SECTIONS: Section[] = [
     [-0.97, 0.375, -1.45, 0.33, -2.05, 0.265, -2.9, 0.18, -4.2, 0.09, -6.2, 0.025]),
 ];
 
+/** At the Nursery the crest crumbles down the face without pitching out over it. */
+const SPILLING = [
+  ...SECTIONS.filter(({ at }) => at >= 3.6),
+  clean(1.8, 1.04, 1.2, 3.2, 0.14),
+  { ...clean(0, 1.05, 1.16, 3, 0.14), foam: [0, 0, 0.1, 0.6, 0.2, 0, 0] },
+  { ...clean(-1.5, 0.92, 1.14, 3, 0.12), foam: [0.1, 0.3, 0.8, 1, 1, 0.5, 0.1] },
+  { ...clean(-4, 0.73, 1.12, 3, 0.1), foam: [0.3, 0.8, 1, 1, 1, 0.9, 0.4] },
+  ...SECTIONS.filter(({ at }) => at <= -7.5),
+];
+
 /** Slopes of a curve through the points (at, value) that never overshoots them. Level at both ends. */
 function slopes(at: number[], value: number[]): number[] {
   const n = at.length;
@@ -157,12 +167,13 @@ export interface BreakLook {
   length: number;
   /** How far the lip is thrown, 1 as drawn. */
   throw: number;
+  spilling?: boolean;
 }
 
 /** Draws the whole wave as one table of points. */
 export function drawBreak(look: BreakLook): BreakTable {
   const { height } = look;
-  const sections = [...SECTIONS].sort((a, b) => a.at - b.at);
+  const sections = [...(look.spilling ? SPILLING : SECTIONS)].sort((a, b) => a.at - b.at);
   const at = sections.map((section) => section.at);
 
   // Foam is given for each part, so spread it over the part's points.
@@ -179,7 +190,8 @@ export function drawBreak(look: BreakLook): BreakTable {
     return Array.from({ length: POINTS }, (_, i) => {
       let x = section.points[i * 2];
       // A steeper wave has a shorter face, and can throw its lip further. All whitewater is alike.
-      if (section.at > -3 && i >= 3 && x > 0) {
+      if (look.spilling && section.at >= -4 && i >= 3 && x > 0) x *= 1 + (look.length - 1) * Math.max(0, 1 - x / 10);
+      else if (section.at > -3 && i >= 3 && x > 0) {
         if (i < 11 || section.at > 0) x *= look.length;
         else if (section.at < 0 && i < 21) x *= look.throw;
       }
