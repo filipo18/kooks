@@ -43,7 +43,9 @@ function random(seed: number): () => number {
 const FRIENDLY: Character = {
   height: 2, length: 1, throw: 1, side: 1,
   sections: [
-    { lasts: 7, peel: 0.45 }, { lasts: 9, peel: 0.62 }, { lasts: 7, peel: 0.38 }, { lasts: 8, peel: 0.72 },
+    // Let the first lip peel more slowly before the faster section runs away.
+    { lasts: 6, peel: 0.5 }, { lasts: 5, peel: 0.45 }, { lasts: 5, peel: 0.7 },
+    { lasts: 7, peel: 0.38 }, { lasts: 8, peel: 0.72 },
     { lasts: 8, peel: 0.5 }, { lasts: 7, peel: 0.8 }, { lasts: 8, peel: 0.4 }, { lasts: 8, peel: 0.65 },
   ],
 };

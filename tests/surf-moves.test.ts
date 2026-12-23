@@ -96,8 +96,8 @@ test('steering in an air turns the nose while momentum carries the rider through
 });
 
 test('timing the rail change controls how long a floater rides the lip before returning to the face', () => {
-  const float = (turn: number) => {
-    const w = start(1);
+  const float = (seed: number, turn: number) => {
+    const w = start(seed);
     const wave = w.wave!;
     const judge = new Judge();
     const lead = () => wave.side * (w.boardPos[2] - wave.breakZ(w.time));
@@ -105,9 +105,9 @@ test('timing the rail change controls how long a floater rides the lip before re
     ride(w, 13, (t) => {
       if (climb < 0 && lead() < 1.8) climb = t;
       if (climb < 0) return { trim: -1 };
-      const elapsed = t - climb;
-      if (elapsed < 1.55) return { edge: wave.side };
-      return { edge: elapsed < 1.55 + turn ? -wave.side : 0, trim: 1 };
+      const elapsed = Math.round((t - climb) * 120);
+      if (elapsed < 186) return { edge: wave.side };
+      return { edge: elapsed < 186 + Math.round(120 * turn) ? -wave.side : 0, trim: 1 };
     }, () => judge.look(w, null));
     expect(w.restarts).toBe(0);
     expect(w.mode).toBe('riding');
@@ -116,7 +116,9 @@ test('timing the rail change controls how long a floater rides the lip before re
     expect(wave.side * w.riderVel[2]).toBeGreaterThan(4);
     return judge.moves.find((m) => m.name === 'floater')?.lasted ?? 0;
   };
-  const brief = float(0.2);
+  for (const turn of [0.55, 0.6]) expect(float(0, turn)).toBeGreaterThan(0.45);
+  const brief = float(1, 0.2);
   expect(brief).toBeGreaterThan(0.45);
-  expect(float(0.6)).toBeGreaterThan(brief + 0.3);
+  for (const turn of [0.3, 0.4, 0.5]) expect(float(1, turn)).toBeGreaterThan(brief);
+  expect(float(1, 0.6)).toBeGreaterThan(brief + 0.3);
 });
