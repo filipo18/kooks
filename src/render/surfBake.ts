@@ -1,4 +1,4 @@
-import { SUN } from './surfSun.ts';
+import { SUN } from './sun.ts';
 
 /** The sheet to light: rows along the wave, and four numbers a point: metres ahead of the crest, height, foam, and one spare. */
 export interface BakeJob {

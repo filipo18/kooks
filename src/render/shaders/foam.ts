@@ -1,19 +1,16 @@
 /** Foam lying on the water: how much of each spot it covers, its relief, and how milky the bubbles make the water under it. */
 export const FOAM = /* glsl */ `
-/** How much old foam lies about, 0 to 1. */
-const float OLD = 0.4;
 struct Foam { float cover; float net; float thick; float milk; float tone; vec2 slope; };
-/** left is foam in the board's track, and slick is water the board has smoothed. */
-Foam foamAt(vec2 water, float amount, float steep, float ahead, float far, float slick, float track) {
+/** old is how much is left over here from waves before, track is foam in the board's track, and slick is water the board has smoothed. */
+Foam foamAt(vec2 water, float amount, float old, float steep, float far, float slick, float track) {
   // Never the same tile twice at the same size and angle, so its repeat stays hidden.
   const mat2 turn = mat2(0.829, 0.559, -0.559, 0.829);
   vec4 near = pulled(foamTile, water, mat2(1.0), vec2(0.0), 4.3);
   float high = near.b + 0.5 * near.r;
   vec4 wide = pulled(foamTile, water, turn, vec2(0.37), 11.7);
   float patches = textureGrad(foamTile, water / 61.0, waterX / 61.0, waterY / 61.0).a * 0.6 + wide.a * 0.4;
-  // Left over from the waves before: rafts and trails on the flat, thinned out where the face stretches them.
-  float raft = smoothstep(0.30, 0.56, patches);
-  float left = OLD * raft * mix(1.0, 1.45, steep) * (1.0 - 0.85 * smoothstep(-0.2, -3.0, ahead)) * (1.0 - 0.95 * slick);
+  // It lies in rafts and trails, thinned out where the face stretches them.
+  float left = old * smoothstep(0.30, 0.56, patches) * (1.0 - 0.95 * slick);
   float much = max(max(amount, left), track);
   // Evened out, so that a third of the water is above two thirds, and the amount asked for is the amount seen.
   float sum = near.r * 0.62 + wide.r * 0.38 + 0.16 * (near.g - 0.69);

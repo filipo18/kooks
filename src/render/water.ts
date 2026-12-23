@@ -1,11 +1,16 @@
-import { BufferAttribute, BufferGeometry, Color, type Material, Mesh, MeshStandardMaterial, ShaderChunk, Vector2, Vector4 } from 'three';
+import { BufferAttribute, BufferGeometry, GLSL3, type Material, Mesh, ShaderChunk, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 import { WAVE_COUNT, type WaveList } from '../sim/waves.ts';
-import { patchTexture, waterTextures } from './textures.ts';
+import { SEA_VERTEX } from './shaders/sea.ts';
+import { SEA_CODE, WAVE_LINES } from './shaders/seaWaves.ts';
+import { WATER_FRAGMENT } from './shaders/water.ts';
+import { TURNS } from './surfBake.ts';
+import type { WakeMap } from './wake.ts';
+import type { WaterLook } from './waterLook.ts';
 
-const SIZE = 1400;
-/** Metres covered by one repeat of the close-up texture, and of the large patches. */
-const CLOSE = 11;
-const PATCH = 173;
+export { WAVE_LINES };
+
+/** How far out the sea is drawn, m. */
+const REACH = 3200;
 /** Corners of the mesh are this far apart near the camera, m, and this share of the distance further out. */
 export const FINE = 0.25;
 const COARSE = 0.03;
@@ -13,50 +18,6 @@ const COARSE = 0.03;
 /** How much brighter the water gets for each unit of slope towards the sun, and for each metre above level. */
 const SUNNY = 3.5;
 const TOPS = 0.22;
-
-/**
- * What one wave adds at a spot. The same sum as the physics, written for the graphics card. Plain numbers only, so
- * a test can run these very lines and compare them with the physics.
- */
-export const WAVE_LINES = `
-  float angle = kx * x + kz * z + phase;
-  float c = cos(angle);
-  float s = sin(angle);
-  float k = sqrt(kx * kx + kz * kz) + 0.000001;
-  height += size * c + 0.5 * k * size * size * (2.0 * c * c - 1.0);
-  slope = -size * s * (1.0 + 2.0 * k * size * c);
-  slopeX += kx * slope;
-  slopeZ += kz * slope;
-  movedX -= size * s * kx / k;
-  movedZ -= size * s * kz / k;
-`;
-
-export const SEA_CODE = `
-uniform vec4 seaWaves[${WAVE_COUNT}];
-uniform vec2 seaCentre;
-struct Sea { float height; vec2 slope; vec2 moved; };
-/** The sea at a spot counted from seaCentre. Short waves melt away in the distance, where a pixel can't hold them. */
-Sea seaAt(vec2 spot) {
-  float x = spot.x;
-  float z = spot.y;
-  float far = length(spot);
-  float height = 0.0;
-  float slope = 0.0;
-  float slopeX = 0.0;
-  float slopeZ = 0.0;
-  float movedX = 0.0;
-  float movedZ = 0.0;
-  for (int i = 0; i < ${WAVE_COUNT}; i++) {
-    float kx = seaWaves[i].x;
-    float kz = seaWaves[i].y;
-    float phase = seaWaves[i].w;
-    float reach = 80.0 / length(vec2(kx, kz) + 0.000001);
-    float size = seaWaves[i].z * (1.0 - smoothstep(0.5 * reach, reach, far));
-    ${WAVE_LINES}
-  }
-  return Sea(height, vec2(slopeX, slopeZ), vec2(movedX, movedZ));
-}
-`;
 
 /** Puts our own lines at a spot in three.js's shader. If that spot is gone, the sea would quietly lie flat. */
 function swap(code: string, spot: string, lines: string): string {
@@ -67,17 +28,24 @@ function swap(code: string, spot: string, lines: string): string {
 /** The waves as the graphics card gets them, counted from a spot near the camera so its short numbers stay exact. */
 export class SeaUniforms {
   readonly seaWaves = { value: Array.from({ length: WAVE_COUNT }, () => new Vector4()) };
+  /** The same waves one picture earlier, counted from the same spot. */
+  readonly seaWavesBefore = { value: Array.from({ length: WAVE_COUNT }, () => new Vector4()) };
   /** The spot they are counted from, in picture space. */
   readonly seaCentre = { value: new Vector2() };
+  private last: { anchor: number[]; size: number[]; phase: number[] } | null = null;
 
   /** x and z are in the world, and originX is where the picture's zero is. */
   set(waves: WaveList, x: number, z: number, originX: number): void {
-    const { anchor, kx, kz, size, phase } = waves;
+    const { kx, kz } = waves;
+    const now = { anchor: [...waves.anchor], size: [...waves.size], phase: [...waves.phase] };
     this.seaCentre.value.set(x - originX, z);
-    this.seaWaves.value.forEach((wave, i) => {
-      const at = kx[i] * (x - anchor[0]) + kz[i] * (z - anchor[1]) + phase[i];
-      wave.set(kx[i], kz[i], size[i], at % (2 * Math.PI));
-    });
+    for (const [list, { anchor, size, phase }] of [[this.seaWaves, now], [this.seaWavesBefore, this.last ?? now]] as const) {
+      list.value.forEach((wave, i) => {
+        const at = kx[i] * (x - anchor[0]) + kz[i] * (z - anchor[1]) + phase[i];
+        wave.set(kx[i], kz[i], size[i], at % (2 * Math.PI));
+      });
+    }
+    this.last = now;
   }
 
   /** Makes a flat thing drawn with this material lie on the sea and rock with it. Its corners are in picture space. */
@@ -102,9 +70,9 @@ export function shapeSea(shader: { vertexShader: string; fragmentShader: string 
     vSeaSpot = position.xz;
     // Texture belongs to the water, so look up where the water here has come from.
     vec2 stay = vec2(-sea.moved.x, sea.moved.y);
-    vMapUv += stay / ${CLOSE.toFixed(1)};
-    vNormalMapUv += stay / ${CLOSE.toFixed(1)};
-    vEmissiveMapUv += stay / ${PATCH.toFixed(1)};`);
+    vMapUv += stay / 11.0;
+    vNormalMapUv += stay / 11.0;
+    vEmissiveMapUv += stay / 173.0;`);
   shader.vertexShader = swap(code, '#include <begin_vertex>', '#include <begin_vertex>\n transformed.y += sea.height;');
 
   code = swap(shader.fragmentShader, '#include <common>', common);
@@ -123,20 +91,14 @@ export function shapeSea(shader: { vertexShader: string; fragmentShader: string 
 /** Rings of corners, close together in the middle and further apart with distance. */
 function discGeometry(): BufferGeometry {
   const radii = [0];
-  while (radii.at(-1)! < SIZE / 2) radii.push(radii.at(-1)! + Math.max(FINE, COARSE * radii.at(-1)!));
+  while (radii.at(-1)! < REACH) radii.push(radii.at(-1)! + Math.max(FINE, COARSE * radii.at(-1)!));
   const spokes = Math.round((2 * Math.PI) / COARSE);
   const position = new Float32Array(radii.length * (spokes + 1) * 3);
-  const normal = new Float32Array(position.length);
-  const uv = new Float32Array(radii.length * (spokes + 1) * 2);
   const index: number[] = [];
   radii.forEach((radius, i) => {
     for (let j = 0; j <= spokes; j++) {
       const at = i * (spokes + 1) + j;
-      const x = radius * Math.cos((j / spokes) * 2 * Math.PI);
-      const z = radius * Math.sin((j / spokes) * 2 * Math.PI);
-      position.set([x, 0, z], at * 3);
-      normal.set([0, 1, 0], at * 3);
-      uv.set([x / SIZE + 0.5, 0.5 - z / SIZE], at * 2);
+      position.set([radius * Math.cos((j / spokes) * 2 * Math.PI), 0, radius * Math.sin((j / spokes) * 2 * Math.PI)], at * 3);
       if (i === 0 || j === spokes) continue;
       const inner = at - spokes - 1;
       index.push(inner, inner + 1, at, inner + 1, at + 1, at);
@@ -144,46 +106,30 @@ function discGeometry(): BufferGeometry {
   });
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new BufferAttribute(normal, 3));
-  geometry.setAttribute('uv', new BufferAttribute(uv, 2));
   geometry.setIndex(index);
   return geometry;
 }
 
-/** The sea around the rider. Its shape comes from the physics' own list of waves, and its texture stays with the water. */
+/** The sea around the rider when there is no wave to surf. Its shape comes from the physics' own list of waves. */
 export class WaterSurface {
-  readonly mesh: Mesh;
+  readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   readonly sea = new SeaUniforms();
-  private readonly material: MeshStandardMaterial;
+  private readonly uniforms;
 
-  constructor() {
-    const { colour, bumps } = waterTextures();
-    const patches = patchTexture();
-    colour.repeat.setScalar(SIZE / CLOSE);
-    bumps.repeat.setScalar(SIZE / CLOSE);
-    patches.repeat.setScalar(SIZE / PATCH);
-    this.material = new MeshStandardMaterial({
-      map: colour, normalMap: bumps, normalScale: new Vector2(0.55, 0.55), roughness: 0.32, metalness: 0,
-      emissive: new Color('#0e5a63'), emissiveMap: patches, emissiveIntensity: 0.55, envMapIntensity: 0.9,
-      // A planing board presses a hollow into the water. The water here has none, so it is drawn slightly
-      // further away than it is, which keeps it from covering the deck.
-      polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 9000,
-    });
-    this.material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { seaWaves: this.sea.seaWaves, seaCentre: this.sea.seaCentre });
-      shapeSea(shader);
+  constructor(look: WaterLook, wakes: WakeMap) {
+    const { seaWaves, seaWavesBefore, seaCentre } = this.sea;
+    this.uniforms = {
+      ...look.uniforms, ...wakes.uniforms, seaWaves, seaWavesBefore, seaCentre, seaFrom: { value: new Vector2() },
+      // There is no wave, so nothing stands in its shade, and the break is far away.
+      unit: { value: 1 }, baked: { value: 0 }, heaps: { value: 1 }, turns: { value: new Vector3(...TURNS) }, veil: { value: 0 }, veilAt: { value: new Vector3() },
     };
-    this.mesh = new Mesh(discGeometry(), this.material);
+    this.mesh = new Mesh(discGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: SEA_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: this.uniforms }));
     this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
   }
 
   /** x and z are the world position under the camera, and originX is where the picture's zero is. */
   follow(waves: WaveList, x: number, z: number, originX: number): void {
-    this.mesh.position.set(x - originX, 0, z);
+    this.uniforms.seaFrom.value.set(x, z);
     this.sea.set(waves, x, z, originX);
-    const shift = (metres: number, size: number) => (((metres / size) % 1) + 1) % 1;
-    for (const map of [this.material.map!, this.material.normalMap!]) map.offset.set(shift(x, CLOSE), shift(-z, CLOSE));
-    this.material.emissiveMap!.offset.set(shift(x, PATCH), shift(-z, PATCH));
   }
 }

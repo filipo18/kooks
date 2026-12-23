@@ -17,7 +17,7 @@ const LEADS = 0.35;
 
 /** Follows behind the rider. Speed widens the view and pulls the camera low and back. */
 export class ChaseCamera {
-  readonly camera = new PerspectiveCamera(60, 1, 0.1, 900);
+  readonly camera = new PerspectiveCamera(60, 1, 0.1, 6000);
   /** Turns off tilting and shaking for people who ask their computer for less motion. */
   calm = false;
   private readonly position: [number, number, number] = [0, 2, 0];

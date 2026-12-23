@@ -1,5 +1,6 @@
 import { COMMON } from './common.ts';
 import { FOAM } from './foam.ts';
+import { MOVED, MOVED_FROM } from './motion.ts';
 import { OPTICS } from './optics.ts';
 import { RIPPLES } from './ripples.ts';
 import { SKY_LOOKUP } from './sky.ts';
@@ -29,7 +30,7 @@ vec4 waveRead(sampler2D from, float column, float row) {
 }
 `;
 
-const BETWEEN = (way: 'in' | 'out') => /* glsl */ `
+export const BETWEEN = (way: 'in' | 'out') => /* glsl */ `
 centroid ${way} vec3 vWorld;
 centroid ${way} vec3 vNormal;
 centroid ${way} vec3 vAcross;
@@ -58,6 +59,9 @@ uniform vec3 boardAt;
 /** 1 when no whitewater is drawn on top, so the sheet has to heap up itself. */
 uniform float heaps;
 uniform sampler2D foamTile;
+/** How fast the wave comes in, and how fast it breaks along its own side, m/s. */
+uniform vec2 pace;
+${MOVED_FROM}
 ${BETWEEN('out')}
 /** Chop too small for the table and too big for the ripple textures. Height and slope. */
 vec3 chop(vec2 p, float far, float time) {
@@ -79,11 +83,10 @@ vec2 lumps(float z) {
   LUMP(0.83, 0.050, 0.4) LUMP(1.94, 0.030, 2.2) LUMP(4.7, 0.011, 1.0) LUMP(9.1, 0.0055, 4.0)
   return sum;
 }
-/**
- * Where this corner of the water is at a moment, with everything the pixels need to know about it. For another moment,
- * such as the picture before, ask it first with that moment's numbers and then again with the present ones.
- */
-vec3 waterAt(vec4 waveAt, float crestAt, float time) {
+/** How the water at this corner moves, m/s, as opposed to the wave, which only passes through it. */
+vec3 flow;
+/** Where this corner of the water is, with everything the pixels need to know about it. */
+vec3 waterAt() {
   float z = position.z + waveAt.w;
   float row = waveRow(z, waveAt);
   float column = position.x;
@@ -96,6 +99,22 @@ vec3 waterAt(vec4 waveAt, float crestAt, float time) {
   float reach = max(0.25, 0.5 * waveSize.w);
   vec4 up = waveRead(waveTable, column, waveRow(z + reach, waveAt));
   vec4 down = waveRead(waveTable, column, waveRow(z - reach, waveAt));
+  // Water keeps its place in the pattern it had before the wave came. That says how it slides through the wave's shape:
+  // along the sheet by q columns a second, and along the wave by w metres.
+  vec4 driftAhead = waveRead(waveDrift, column - 1.0, row), driftBehind = waveRead(waveDrift, column + 1.0, row);
+  float side = waveAt.z;
+  vec4 shapeQ = (behind - ahead) * 0.5, shapeS = (up - down) * side / (2.0 * reach);
+  vec2 driftQ = (driftBehind.xy - driftAhead.xy) * 0.5;
+  vec2 driftS = (waveRead(waveDrift, column, waveRow(z + reach, waveAt)).xy - waveRead(waveDrift, column, waveRow(z - reach, waveAt)).xy) * side / (2.0 * reach);
+  float restQ = shapeQ.x - driftQ.x, restS = shapeS.x - driftS.x;
+  mat2 pattern = mat2(restQ, -driftQ.y, restS * side, 1.0 - driftS.y * side);
+  float room = determinant(pattern);
+  flow = vec3(0.0);
+  if (past == 0.0 && abs(room) > 1e-4) {
+    vec2 qw = inverse(pattern) * vec2(restS * pace.y - pace.x, -driftS.y * pace.y);
+    float s1 = side * qw.y - pace.y;
+    flow = clamp(vec3(pace.x + shapeQ.x * qw.x + shapeS.x * s1, shapeQ.y * qw.x + shapeS.y * s1, qw.y), -15.0, 15.0);
+  }
   vec3 across = past == 0.0 ? vec3(ahead.xy - behind.xy, 0.0) : vec3(1.0, 0.0, 0.0);
   float wide = length(across);
   across = wide > 1e-5 ? across / wide : vec3(1.0, 0.0, 0.0);
@@ -142,13 +161,14 @@ vec3 waterAt(vec4 waveAt, float crestAt, float time) {
   vLight = mix(guess, waveRead(waveLight, column, row), baked);
   vLight = mix(vec4(0.0, 0.0, PI, 3.0), vLight, settle);
   float squeeze = 1.0;
-  if (past == 0.0 && wide > 1e-4) squeeze = clamp(abs((ahead.x - waveRead(waveDrift, column - 1.0, row).x) - (behind.x - waveRead(waveDrift, column + 1.0, row).x)) / wide, 0.5, 5.0);
+  if (past == 0.0 && wide > 1e-4) squeeze = clamp(abs((ahead.x - driftAhead.x) - (behind.x - driftBehind.x)) / wide, 0.5, 5.0);
   vWater = vec4(z - drift.y, crestAt + spot.x - drift.x, here.z * settle, here.w);
   vPlace = vec4(spot.x / unit, s / unit, squeeze, high);
   return world;
 }
 void main() {
-  vec3 world = waterAt(waveAt, crestAt, time);
+  vec3 world = waterAt();
+  vBefore = before * vec4(world - flow * since, 1.0);
   vec4 seen = viewMatrix * vec4(world, 1.0);
   gl_Position = projectionMatrix * seen;
   // A planing board presses a hollow into the water. The water here has none, so near the board it counts as slightly
@@ -176,6 +196,7 @@ uniform sampler2D foamTile;
 /** The board's marks: smoothed water, and foam. */
 uniform sampler2D surfTrack;
 uniform float trackSize;
+uniform vec2 trackFrom;
 /** How much of the water before a covered rider to clear away, and where the rider is. */
 uniform float veil;
 uniform vec3 veilAt;
@@ -183,22 +204,38 @@ uniform vec3 veilAt;
 uniform sampler2DShadow shadowMap;
 uniform mat4 shadowPlace;
 uniform float shadows;
+/** From a place to the board's own space, and half the board's length, thickness and width, m. */
+uniform mat4 onBoard;
+uniform vec3 boardSize;
+/** The rider and the board as seen from under the water by them, and the rider's place. The last is 0 when there is nothing to see. */
+uniform sampler2D mirrorMap;
+uniform mat4 mirrorAt;
+uniform vec4 mirrored;
 ${RIPPLES}
 ${FOAM}
 ${OPTICS}
 ${BETWEEN('in')}
-out vec4 outColour;
+${MOVED}
+layout(location = 0) out vec4 outColour;
+layout(location = 1) out vec4 outMoved;
 
 float shadowHere() {
   if (shadows < 0.5) return 1.0;
   vec3 at = (shadowPlace * vec4(vWorld, 1.0)).xyz;
   if (any(lessThan(at, vec3(0.0))) || any(greaterThan(at, vec3(1.0)))) return 1.0;
   float sum = 0.0;
-  for (int i = 0; i < 4; i++) sum += texture(shadowMap, vec3(at.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.0016, at.z - 0.001));
+  for (int i = 0; i < 4; i++) sum += texture(shadowMap, vec3(at.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.0024, at.z - 0.001));
   // Water is full of light from the sides, so no shadow on it is black.
   return mix(0.28, 1.0, sum / 4.0);
 }
 
+/** How much of the sky the board takes from water close under it and beside it. */
+float underBoard() {
+  vec3 at = (onBoard * vec4(vWorld, 1.0)).xyz;
+  // The board is pointed at both ends.
+  float off = length(max(abs(at) - boardSize * vec3(1.0, 1.0, sqrt(max(0.0, 1.0 - pow(abs(at.x) / boardSize.x, 3.0)))), 0.0));
+  return 1.0 - 0.62 * exp(-off * off * 28.0) - 0.16 * exp(-off * off * 4.0);
+}
 void main() {
   vec3 toEye = eye - vWorld;
   float far = length(toEye);
@@ -222,8 +259,9 @@ void main() {
   float crossed = max(0.0, vLight.x) * unit;
   float open = sat(0.5 * (cos(vLight.y) - cos(vLight.z)));
   float shade = shadowHere();
+  float room = underBoard();
 
-  vec4 marks = texture(surfTrack, vWater.yx / trackSize);
+  vec4 marks = texture(surfTrack, (vWater.yx - trackFrom) / trackSize);
   float slick = 0.85 * marks.r * marks.r * marks.r;
   pull(vWater.xy, vPlace.z * (1.0 + 1.6 * steep));
   vec4 r = ripples(vWater.xy, steep, far) * vec4(vec2(1.0 - 0.8 * slick), 1.0 - 0.9 * slick, 1.0 - 0.8 * slick);
@@ -239,10 +277,13 @@ void main() {
 
   // Light in the water: sun that has come through the wave, and sky.
   vec3 sunHere = sunlight * shade * exp(-(absorb + scatter * 0.25) * crossed);
-  vec3 skyHere = skylight(plain) * open;
+  vec3 skyHere = skylight(plain) * open * room;
   // Where the tube shuts there is nothing but foam inside.
   float shut = smoothstep(0.95, 0.6, open) * smoothstep(turns.z + 2.5, turns.z + 0.8, s);
-  Foam foam = foamAt(vWater.xy, max(vWater.z, shut), steep, ahead, far, slick, 0.95 * marks.g);
+  // Old foam lies where whitewater has been through, and round the break. A clean wave only has a few threads on its face.
+  float been = smoothstep(6.0, -1.5, s + 0.5 * max(0.0, ahead));
+  float old = mix(0.13 * steep, 0.42, been) * (1.0 - 0.6 * (1.0 - been) * smoothstep(-0.2, -3.0, ahead));
+  Foam foam = foamAt(vWater.xy, max(vWater.z, shut), old, steep, far, slick, 0.95 * marks.g);
   // Where the lip has fallen into the whitewater it turns white, and further down the whitewater takes over.
   float landed = baked * smoothstep(turns.y + 0.4, turns.y - 2.4, s) * smoothstep(0.02, 0.35, vWater.w);
   float sunk = (1.0 - heaps) * landed * smoothstep(1.15, 0.5, vPlace.w + 0.5 * (sat(foam.net) - 0.5));
@@ -252,7 +293,7 @@ void main() {
   foam.cover = max(foam.cover, white);
   foam.thick = max(foam.thick, white);
   // Light also spreads sideways in water, so no shadow on it is black.
-  vec3 lightIn = (sunHere + 0.2 * sunlight) * max(0.25, sun.y) + skyHere;
+  vec3 lightIn = (sunHere + 0.2 * sunlight * room) * max(0.25, sun.y) + skyHere;
   vec3 deepColour = deepLight(lightIn, foam.milk);
 
   vec3 into = refract(-toEye, n, 0.75);
@@ -275,7 +316,7 @@ void main() {
   float level = 0.5 * log2(1.0 + rough * 900.0) + 2.8;
   // A ray sent down by a ripple meets another ripple, and mostly goes up from there.
   float up = sqrt(away.y * away.y + 0.004);
-  vec3 mirrored = sky(normalize(vec3(away.x, up, away.z)), level + 1.5 * smoothstep(0.35, 0.0, abs(away.y)));
+  vec3 image = sky(normalize(vec3(away.x, up, away.z)), level + 1.5 * smoothstep(0.35, 0.0, abs(away.y)));
   // Rays that run along the wave cross it slowly, so they count as steeper than they are.
   float angle = atan(up + 0.18 * abs(away.z), away.x);
   float soft = 0.10 + 1.6 * sqrt(rough) + 0.25 * abs(away.z);
@@ -284,8 +325,21 @@ void main() {
   clear = mix(clear, 1.0, smoothstep(0.93, 0.98, open));
   vec3 wall = mix(deepColour * 0.9, glowSize * sunlight * vec3(0.004, 0.030, 0.026), sat(away.y * 1.4 + 0.1));
   wall = mix(wall, vec3(0.42, 0.46, 0.48), smoothstep(turns.y + 1.0, turns.z, s + away.z * skySide * 2.0) * smoothstep(0.0, 1.0, ahead));
-  mirrored = mix(wall, mirrored, clear);
-  vec3 colour = mix(body, mirrored, shine);
+  image = mix(wall, image, clear) * mix(room, 1.0, 0.5);
+  // Only water that faces the way it does by the board. A roof over the rider would need a picture of its own.
+  if (mirrored.w > 0.5 && plain.y > 0.2) {
+    vec3 gap = mirrored.xyz - vWorld;
+    float off = length(gap);
+    if (off < 6.0) {
+      vec4 spot = mirrorAt * vec4(vWorld + away * off, 1.0);
+      vec2 at = spot.xy / spot.w;
+      if (spot.w > 0.0 && at == clamp(at, 0.0, 1.0)) {
+        vec4 seen = textureLod(mirrorMap, at, 1.0 + 0.5 * log2(1.0 + rough * 4000.0)) * smoothstep(6.0, 4.0, off) * smoothstep(0.2, 0.5, plain.y);
+        image = image * (1.0 - seen.a) + seen.rgb;
+      }
+    }
+  }
+  vec3 colour = mix(body, image, shine);
   // As bright as it really is, the glitter would be as white as foam and hide where the wave is broken. Near the
   // rider only a glint of it is left.
   float glint = glitter(n, toEye, sun, rough + 0.0009, shine);
@@ -302,10 +356,11 @@ void main() {
     tone = mix(tone, 0.25 + 0.9 * smoothstep(0.25, 0.8, 0.6 * heap.b + 0.4 * crumbs.b), smoothstep(0.3, 0.7, vWater.z));
   }
   // Thin foam on glowing water glows with it.
-  vec3 froth = foamLight(frothOut, toEye, frothSun, open, foam.thick) * tone + body * 0.55 * (1.0 - shut);
+  vec3 froth = foamLight(frothOut, toEye, frothSun, open * room, foam.thick) * tone + body * 0.55 * (1.0 - shut);
   // In the thick of it light comes from every side, as it does in the whitewater around it.
   froth = mix(froth, (sunlight * vec3(0.075, 0.084, 0.095) + skylight(vec3(0.0, 1.0, 0.0)) * 0.2) * (0.7 + 0.5 * tone), white);
   colour = mix(colour, froth, foam.cover * (0.72 + 0.28 * foam.thick));
   outColour = vec4(clamp(haze(colour, -toEye, far), 0.0, 60.0), 1.0);
+  outMoved = vec4(moved(), 0.0, 1.0);
 }
 `;
