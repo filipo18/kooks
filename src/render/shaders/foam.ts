@@ -29,9 +29,12 @@ Foam foamAt(vec2 water, float amount, float steep, float ahead, float far, float
   float edge = 1.0 - much;
   // Seen from far off a net of foam is only a paler sea. Its edges get softer, so they don't flicker.
   float soft = 0.13 + 0.5 * smoothstep(20.0, 130.0, far);
-  float body = smoothstep(edge - 0.02 - 0.4 * (soft - 0.13), edge + soft, net);
+  // Nor may an edge be sharper than a pixel.
+  float pixel = min(0.6, fwidth(net));
+  float body = smoothstep(edge - 0.02 - 0.4 * (soft - 0.13) - 0.6 * pixel, edge + soft + 0.6 * pixel, net);
   // Old foam is full of small holes. Fresh foam is not.
-  float holes = smoothstep(0.42, 0.70, near.g + 0.45 * much);
+  float grain = min(0.4, fwidth(near.g));
+  float holes = smoothstep(0.42 - 0.6 * grain, 0.70 + 0.6 * grain, near.g + 0.45 * much);
   Foam f;
   f.net = net;
   f.cover = body * mix(holes, 1.0, sat(much * 1.4 - 0.5)) * smoothstep(0.02, 0.10, much);

@@ -109,7 +109,8 @@ void main() {
   float open = smoothstep(9.0, 45.0, abs(spot.x + 4.0));
   float line = spot.x * 0.115 + 0.35 * sin(z * 0.021) + 0.6;
   float swell = 0.42 * open * (0.7 + 0.3 * sin(z * 0.05 + 1.0));
-  small.xy += swell * vec2(sin(line), 0.115 * cos(line));
+  // Far off the corners are too far apart to follow it. There only its light and shade is left, and then nothing.
+  small.xy += swell * vec2(sin(line) * smoothstep(170.0, 70.0, abs(spot.x)), 0.115 * cos(line) * smoothstep(900.0, 200.0, abs(spot.x)));
   small *= mix(1.0, 0.35, smoothstep(0.3, 1.2, high)) * away;
   vec3 out3 = n;
   n = normalize(n - vec3(small.y, 0.0, small.z) * max(n.y, 0.0));
@@ -215,9 +216,12 @@ void main() {
   float shade = shadowHere();
 
   vec4 marks = texture(surfTrack, vWater.yx / trackSize);
-  float slick = marks.r * marks.r;
+  float slick = 0.85 * marks.r * marks.r * marks.r;
   pull(vWater.xy, vPlace.z * (1.0 + 1.6 * steep));
   vec4 r = ripples(vWater.xy, steep, far) * vec4(vec2(1.0 - 0.8 * slick), 1.0 - 0.9 * slick, 1.0 - 0.8 * slick);
+  // Far off every pixel holds many ripples, also where the card thinks otherwise.
+  float many = smoothstep(50.0, 170.0, far);
+  r = vec4(r.xy * (1.0 - many), max(r.z, 0.03 * many), r.w * (1.0 - many));
   vec3 n = normalize(plain - alongZ * r.x - upFlow * r.y);
   // A ripple can't turn its back to the eye and still be seen.
   float facing = dot(n, toEye);
@@ -247,7 +251,8 @@ void main() {
   float deep = min(vLight.w, 3.0) * unit / max(0.22, -dot(into, plain));
   vec3 body = deepColour * (1.0 - exp(-2.0 * deep * (absorb + 0.4)));
   body += glowLight(into, crossed, deep, foam.milk) * mix(1.0, shade, 0.7);
-  body *= clamp(1.0 + 1.1 * r.w, 0.75, 1.4) * (1.0 - 0.25 * slick);
+  // Every ripple catches more or less of the sun as it leans, and gathers it under its top.
+  body *= clamp(1.0 + 0.8 * r.w + 1.5 * (dot(n, sun) - dot(plain, sun)), 0.6, 1.6) * (1.0 - 0.12 * slick);
   // The lip is thin enough to see through: sky behind it from inside, the dark tube behind it from outside.
   vec3 tube = deepColour * 0.7 + vec3(0.004, 0.012, 0.012);
   float skyBehind = smoothstep(0.35, -0.2, plain.y) * smoothstep(-0.25, 0.05, -toEye.y + 0.1);

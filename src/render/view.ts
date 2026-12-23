@@ -36,7 +36,7 @@ export class View {
   private readonly water = new WaterSurface();
   private readonly surfWave: SurfWaveSurface;
   private readonly surfCamera = new SurfCamera();
-  private readonly surfSpray = new SurfSpray();
+  private readonly surfSpray: SurfSpray;
   private readonly surfSky: SurfSky;
   /** Light from all round, off the water and off it. */
   private readonly ropeLight;
@@ -74,6 +74,7 @@ export class View {
     this.surfSky = new SurfSky(this.renderer);
     this.film = new Film(this.renderer);
     this.surfWave = new SurfWaveSurface(this.renderer, this.surfSky, sun);
+    this.surfSpray = new SurfSpray(this.surfSky);
     scene.add(this.sky, this.surfSky.dome);
 
     sun.castShadow = true;
@@ -92,7 +93,7 @@ export class View {
     this.board = boardMesh(shape, tuning.boardLength);
     this.spray = new Spray(shape, tuning.boardLength);
     scene.add(this.kite.group, this.streaks.lines);
-    scene.add(this.surfWave.mesh, this.water.mesh, this.wake.mesh, this.towWake.mesh, this.board, this.rider.group, this.surfer.group, this.surfSpray.points, this.tow.group, this.spray.points);
+    scene.add(this.surfWave.mesh, this.water.mesh, this.wake.mesh, this.towWake.mesh, this.board, this.rider.group, this.surfer.group, this.surfSpray.drops, this.tow.group, this.spray.points);
     this.resize();
   }
 
@@ -145,7 +146,7 @@ export class View {
       : new Vector3(pose.towX - originX, TOW_HEIGHT, 0);
     const surfing = pose.wave !== null;
     this.rider.group.visible = this.spray.points.visible = this.water.mesh.visible = !surfing;
-    this.surfer.group.visible = this.surfSpray.points.visible = surfing;
+    this.surfer.group.visible = this.surfSpray.drops.visible = surfing;
     this.light(pose, surfing);
     (surfing ? this.surfer : this.rider).update(pose, originX, top, dt);
     const hips = new Vector3(pose.riderPos[0] - originX, pose.riderPos[1], pose.riderPos[2]);
@@ -194,6 +195,7 @@ export class View {
     }
     if (surfing) {
       this.surfWave.look(camera, this.board.position);
+      this.surfSpray.look(camera.position);
       this.film.shoot(this.scene, camera, this.surfWave.cloud, pose.time);
     } else this.film.copy(this.scene, camera);
   }

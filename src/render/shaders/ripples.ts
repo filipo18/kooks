@@ -20,7 +20,7 @@ void pull(vec2 water, float much) {
   waterY = dFdy(water);
   float level = clamp(log2(max(much, 1.0)), 0.0, 2.999);
   float whole = floor(level);
-  pullMix = smoothstep(0.25, 0.75, level - whole);
+  pullMix = smoothstep(0.38, 0.62, level - whole);
   pullA = vec2(1.0, exp2(-whole));
   pullB = vec2(1.0, exp2(-whole - 1.0));
 }

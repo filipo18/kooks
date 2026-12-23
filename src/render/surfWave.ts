@@ -29,7 +29,7 @@ const LONG = 3200;
 /** A break further off than this isn't worth following. */
 const OUT_OF_SIGHT = 120;
 /** The sheet's two ends carry on as flat sea, with corners this far past them, m. */
-const PAST = [...Array.from({ length: 24 }, (_, i) => 1.1 * (1.3 ** (i + 1) - 1) / 0.3), 3200];
+const PAST = [...Array.from({ length: 34 }, (_, i) => 1.1 * (1.18 ** (i + 1) - 1) / 0.18), 3200];
 /** How long the light takes to come up when it arrives late, s. */
 const DAWN = 0.4;
 

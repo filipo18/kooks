@@ -10,18 +10,18 @@ const DEEP = 64;
 
 /** Ripples, foam and lumps of whitewater, as pictures that repeat without a seam. The card draws them once, when the page opens. */
 export function surfTiles(renderer: WebGLRenderer) {
-  const once = (shader: string, uniforms: Record<string, { value: unknown }>, size: number, type: typeof HalfFloatType | typeof UnsignedByteType) => {
+  const once = (shader: string, uniforms: Record<string, { value: unknown }>, size: number, anisotropy: number, type: typeof HalfFloatType | typeof UnsignedByteType) => {
     const target = new WebGLRenderTarget(size, size, {
       format: RGBAFormat, type, wrapS: RepeatWrapping, wrapT: RepeatWrapping, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter,
-      generateMipmaps: true, depthBuffer: false, anisotropy: 4,
+      generateMipmaps: true, depthBuffer: false, anisotropy,
     });
     const material = fullscreen(COMMON + shader, uniforms);
     paint(renderer, material, target);
     material.dispose();
     return target.texture;
   };
-  const ripple = once(RIPPLE_TILE, { seed: { value: 3 }, band: { value: new Vector3(2, 90, 1) } }, 512, HalfFloatType);
-  const foam = once(FOAM_TILE, {}, 1024, UnsignedByteType);
+  const ripple = once(RIPPLE_TILE, { seed: { value: 3 }, band: { value: new Vector3(2, 90, 1) } }, 512, 2, HalfFloatType);
+  const foam = once(FOAM_TILE, {}, 1024, 4, UnsignedByteType);
   const heap = new WebGL3DRenderTarget(DEEP, DEEP, DEEP, {
     format: RGBAFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, wrapS: RepeatWrapping, wrapT: RepeatWrapping,
   });
