@@ -707,6 +707,11 @@ export class World {
     Object.assign(this.telemetry, { tension: 0, legForce: t.riderMass * GRAVITY, lift: t.riderMass * GRAVITY, floating: 0, grip: 0, clearance: 0, airborne: false });
   }
 
+  /** A visit may choose a new wave instead of restarting this one. */
+  get restartDue(): boolean {
+    return this.mode === 'crashed' && this.crashedFor + STEP >= RESTART_AFTER;
+  }
+
   step(controls: Controls = neutralControls()): void {
     this.tick++;
     if (controls.restart) {
@@ -716,8 +721,8 @@ export class World {
     this.sea.follow(this.tuning, this.switches.waves, STEP);
     this.ride(controls);
     if (this.mode === 'crashed') {
-      this.crashedFor += STEP;
-      if (this.crashedFor >= RESTART_AFTER) this.restart();
+      if (this.restartDue) this.restart();
+      else this.crashedFor += STEP;
     }
   }
 

@@ -1,6 +1,6 @@
 import type { CrashCause, World } from '../sim/world.ts';
 import type { Ending } from '../sim/surf/rideWatch.ts';
-import type { Move, Ride } from '../sim/surf/score.ts';
+import { LIMITS, type Move, type Ride } from '../sim/surf/score.ts';
 import type { Hint } from './hints.ts';
 import { SET, type Visit } from './visit.ts';
 
@@ -35,7 +35,7 @@ export function paddling({ paddler }: World, caught: boolean): string {
 }
 
 /** Which way to go, for the first moments of a wave that isn't the usual way round. */
-export const direction = ({ wave }: World, riding: number) => (wave?.side === -1 && riding < 2.5 ? 'This one is a left. A goes up the wave, D comes down it' : '');
+export const direction = ({ wave, mode }: World, riding: number) => (mode === 'riding' && wave?.side === -1 && riding < 2.5 ? 'This one is a left. A goes up the wave, D comes down it' : '');
 
 /** How to go again, or what comes by itself. */
 export function again({ wave }: World, visit: Visit): string {
@@ -48,6 +48,14 @@ export function again({ wave }: World, visit: Visit): string {
 export function standing({ wave }: World, { wave: number, best }: Visit): string {
   if (!wave) return '';
   return `Wave ${number} of ${SET}, ${wave.height.toFixed(1)} m${best === null ? '' : `\nBest ${best.toFixed(1)}`}`;
+}
+
+/** Keep a confirmed landing readable through the bottom turn that follows it. */
+export function callout(moves: readonly Move[]): Move | undefined {
+  const last = moves.at(-1);
+  const previous = moves.at(-2);
+  if (last?.name === 'bottom turn' && previous?.name === 'air' && last.at - previous.at < LIMITS.air.landed + 1) return previous;
+  return last;
 }
 
 /** The name of a move that was just done. */

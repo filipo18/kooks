@@ -11,7 +11,9 @@ import { Visit } from './visit.ts';
 import { Waves } from './waves.ts';
 
 /** These shape the board or the rope, or change how a ride begins, so changing one starts a new ride. */
-export const needsNewRide = (key: Setting) => key === 'surf' || key === 'paddle' || key === 'kite' || key in TUNING && (TUNING[key as keyof Tuning].group === 'Board' || ['ropeLength', 'lineLength'].includes(key));
+export const needsNewRide = (key: Setting) =>
+  ['surf', 'paddle', 'kite', 'ropeLength', 'lineLength', 'finArea', 'surfNoseRocker', 'surfTailRocker'].includes(key) ||
+  (key in TUNING && TUNING[key as keyof Tuning].group === 'Board');
 
 /** Runs the physics at its own fixed pace and hands out blended pictures of it. */
 export class Game {
@@ -22,7 +24,7 @@ export class Game {
   readonly switches: Switches = { surf: true, kite: false, waves: false, paddle: false };
   readonly stepper = new Stepper(STEP);
   readonly pose = emptyPose();
-  readonly watch = new RideWatch();
+  watch = new RideWatch();
   judge = new Judge();
   visit = new Visit();
   readonly waves = new Waves();
@@ -51,6 +53,7 @@ export class Game {
     // Counts as a restart, so the camera and wake start over too.
     world.restarts = restarts;
     this.judge = new Judge();
+    this.watch = new RideWatch();
     readPose(world, this.now);
     readPose(world, this.before);
     readPose(world, this.pose);
@@ -114,7 +117,7 @@ export class Game {
         this.nextWave();
         break;
       }
-      if (this.watch.again && this.world.wave && this.visit.movesOn) {
+      if (!controls.restart && this.world.wave && (this.watch.again || this.world.restartDue) && this.visit.movesOn) {
         this.nextWave();
         break;
       }

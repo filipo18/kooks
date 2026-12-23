@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { callout, direction } from '../src/app/words.ts';
 import { Game } from '../src/app/game.ts';
 import { AGAIN_AFTER, RideWatch } from '../src/sim/surf/rideWatch.ts';
 import { roar } from '../src/audio/sound.ts';
@@ -177,4 +178,55 @@ test('it tells being caught by the break, the wave closing out and running out o
   expect(called(8, -6, 10, 'riding')).toBe('behind');
   expect(called(40, -6, 10, 'riding')).toBe('shoulder');
   expect(called(8, 2, 10, 'riding')).toBeNull();
+});
+
+test('after a long ride the crash timer advances exactly one wave and clears the ending', () => {
+  const game = newGame();
+  play(game, 13);
+  game.world.crash('fell in');
+  play(game, AGAIN_AFTER - 0.1);
+  expect(game.visit.movesOn).toBe(true);
+  expect(game.seed).toBe(0);
+  play(game, 0.3);
+  expect(game.visit.wave).toBe(2);
+  expect(game.seed).toBeGreaterThan(0);
+  expect(game.world.restarts).toBe(1);
+  expect(game.watch.ending).toBeNull();
+  expect(again(game)).toEqual(numbers(game));
+});
+
+test('the left cue starts after paddling and standing up', () => {
+  const game = newGame();
+  game.visit.seed = 16;
+  game.change('paddle', 1);
+  const cue = () => direction(game.world, game.judge.seconds);
+  expect(cue()).toBe('');
+  play(game, 6, () => ({ trim: 1, crouch: game.watch.caught }));
+  expect(game.world.mode).toBe('riding');
+  expect(cue()).toContain('A goes up');
+  play(game, 3);
+  expect(cue()).toBe('');
+});
+
+test('an immediate bottom turn still scores while the landing stays on screen', () => {
+  const game = newGame();
+  play(game, 1.5);
+  play(game, 39 / 60, () => ({ crouch: true, edge: 1 }));
+  play(game, 12 / 60, () => ({ crouch: true, edge: -1 }));
+  play(game, 6 / 60, () => ({ edge: -1 }));
+  play(game, 2);
+  expect(game.judge.moves.slice(-2).map(m => m.name)).toEqual(['air', 'bottom turn']);
+  expect(callout(game.judge.moves)?.name).toBe('air');
+});
+
+test('changing fin area and surf rocker rebuilds the hull and replays the new ride', () => {
+  const game = newGame();
+  for (const [key, value] of [['finArea', 0.03], ['surfNoseRocker', 0.18], ['surfTailRocker', 0.06]] as const) {
+    expect(game.change(key, value)).toBe(true);
+    const board = game.world.board;
+    if (key === 'finArea') expect(board.fins.reduce((sum, fin) => sum + fin.area, 0)).toBeCloseTo(value);
+    else expect(board.bottomHeight(key === 'surfNoseRocker' ? 1 : -1) - board.bottomHeight(0)).toBeCloseTo(value);
+    play(game, 1);
+    expect(again(game)).toEqual(numbers(game));
+  }
 });

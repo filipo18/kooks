@@ -11,7 +11,7 @@ import { Hints, type Hint } from './hints.ts';
 import { KiteReadout } from './kiteReadout.ts';
 import { Meter } from './meter.ts';
 import { Panel } from './panel.ts';
-import { again, called, direction, earned, ended, hinted, paddling, standing } from './words.ts';
+import { again, called, callout, direction, earned, ended, hinted, paddling, standing } from './words.ts';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = find<HTMLCanvasElement>('view');
@@ -186,20 +186,14 @@ function start(): void {
     said.set(where, text);
     where.textContent = text;
   };
-  /** Moves already called out, by this judge, and when the last one was. */
-  let judge = game.judge;
-  let moves = 0;
+  let announced: ReturnType<typeof callout>;
   let movedAt = -Infinity;
   function callMoves(now: number): void {
-    if (game.judge !== judge || game.judge.moves.length < moves) {
-      movedAt = -Infinity;
-      judge = game.judge;
-      moves = 0;
-    }
-    if (judge.moves.length > moves) {
-      moves = judge.moves.length;
-      write(move, called(judge.moves[moves - 1]));
-      movedAt = now;
+    const latest = callout(game.judge.moves);
+    if (latest !== announced) {
+      announced = latest;
+      if (latest) write(move, called(latest));
+      movedAt = latest ? now : -Infinity;
     }
     move.classList.toggle('shown', now - movedAt < MOVE_SHOWN && !game.watch.ending);
   }
@@ -225,7 +219,7 @@ function start(): void {
     kiteReadout.update(game, view, state === 'playing');
     const { ride } = game.judge;
     const points = watch.ending && ride && ride.score !== null ? ride.score.toFixed(1) : '';
-    const text = watch.ending ? ended(watch.ending, world) : paddling(world, watch.caught) || direction(world, watch.length(world)) || kiteReadout.advice(game);
+    const text = watch.ending ? ended(watch.ending, world) : paddling(world, watch.caught) || direction(world, game.judge.seconds) || kiteReadout.advice(game);
     write(score, points && `${points} out of 10`);
     write(told, text);
     write(after, watch.ending ? [points && ride && `${earned(ride)}${visit.improved ? '. Your best yet' : ''}`, again(world, visit)].filter(Boolean).join('\n') : '');
