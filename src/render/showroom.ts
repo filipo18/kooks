@@ -41,11 +41,15 @@ function beach(time: { value: number }) {
         float depth = far - 3.8 - 0.44 * sin(seconds * 1.2 + p.y * 0.25);
         vec3 sand = vec3(0.56, 0.419, 0.27) * (0.8 + grit - 0.32 * smoothstep(1.5, 3.8, far));
         vec3 sea = mix(vec3(0.06, 0.34, 0.34), vec3(0.038, 0.12, 0.145), smoothstep(0.0, 12.0, depth));
-        float waves = sin(2.4 * far + seconds * 2.1 + ripples);
+        float tide = swell(p * vec2(0.81, 0.58) + 0.1 * seconds);
+        float waves = sin(2.2 * far + seconds * 2.1 + ripples + 1.2 * tide);
+        float glitter = swell(p * vec2(27.0, 3.2) + vec2(1.3, 0.7) * seconds);
+        sea *= 0.8 + 0.4 * tide;
+        sea += vec3(0.19, 0.24, 0.27) * smoothstep(0.67, 1.0, glitter) * (1.0 - smoothstep(6.0, 26.0, far));
         sea *= 0.75 + 0.38 * ripples + 0.12 * waves;
-        float foam = max(1.0 - smoothstep(0.07, 0.65, depth), smoothstep(0.85, 1.13, waves + ripples * 0.4));
-        sea = mix(sea, vec3(0.83, 0.88, 0.85), foam * (0.32 + ripples) * (1.0 - smoothstep(5.0, 20.0, far)));
-        sea = mix(sea, vec3(0.29, 0.43, 0.48), smoothstep(14.0, 110.0, far));
+        float foam = max(1.0 - smoothstep(0.07, 0.65, depth), smoothstep(0.88, 1.18, waves + ripples * 0.41 + 0.34 * (tide - 0.45)));
+        sea = mix(sea, vec3(0.83, 0.88, 0.85), foam * (0.18 + ripples + 0.25 * glitter) * (1.0 - smoothstep(5.0, 20.0, far)));
+        sea = mix(sea, vec3(0.195, 0.29, 0.355), smoothstep(14.0, 110.0, far));
         diffuseColor.rgb = mix(sand, sea, smoothstep(-0.03, 0.035, depth));
       `);
   };
@@ -122,7 +126,7 @@ export class Showroom {
 
   render(showing: Showing, dt: number): void {
     const { sky, renderer, sun, scene, camera, time, wardrobe } = this;
-    void wardrobe.wear(renderer, showing.rider);
+    void wardrobe.wear(showing.rider);
     const model = wardrobe.model;
     time.value += dt;
     const t = time.value;
@@ -134,6 +138,10 @@ export class Showroom {
         model.plain(false);
       }
       model.skeleton.solve(resting(model.skeleton, t));
+      // The eyes settle on a point before the head finishes turning. One degree of gaze
+      // occupies 1/180 of the half-turn in the eye texture.
+      const glance = Math.tanh(5 * Math.sin(1.34 * t)) - Math.sin(t * 0.73);
+      model.gaze.value.set(-4 * glance, 1.65 * Math.sin(t * 0.86)).multiplyScalar(0.07 / 180);
       const blink = Math.abs((t + 0.23 * Math.sin(t * 0.81)) % 3.95 - 2.64);
       model.move(Math.max(0, 1 - blink / 0.105));
       model.hair.follow(model.head, ZERO, [0, 0, 0.06 * Math.sin(t * 1.4)], !!fresh, dt);
@@ -145,9 +153,9 @@ export class Showroom {
     const { x, y } = renderer.getDrawingBufferSize(this.size);
     const aspect = x / y;
     const wide = Math.min(1, Math.max(0, (aspect - 0.75) / 0.7));
-    const span = (1 - f) * (1.52 - 0.43 * wide) + f * (Math.max(1.85, this.length) + 0.29) * (1.58 - 0.58 * wide);
-    const high = (1 - f) * (1.37 + 0.04 * wide) + f * (this.length * 0.5 - (1 - wide) * span * 0.19);
-    const z = wide * aspect * span * 0.147 - ACROSS * f;
+    const span = (1 - f) * (1.52 - 0.26 * wide) + f * (Math.max(1.85, this.length) + 0.29) * (1.58 - 0.58 * wide);
+    const high = (1 - f) * (1.37 - 0.035 * wide) + f * (this.length * 0.5 - (1 - wide) * span * 0.19);
+    const z = wide * aspect * span * (0.165 - 0.085 * f) - (1 - wide) * ACROSS * f;
     camera.aspect = aspect;
     camera.position.set(span / (2 * Math.tan(camera.fov * Math.PI / 360)), high + 0.065, z);
     camera.lookAt(0, high, z);

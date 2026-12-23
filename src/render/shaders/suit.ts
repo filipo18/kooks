@@ -105,7 +105,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
       // Knuckles and the backs of the hands.
       float skin = smoothstep(0.35, 0.5, along(q, elbow, hand) - 0.5);
       h += 0.00048 * skin * (noise(p * vec3(150.0, 90.0, 150.0)) - 0.5);
-      if (rider == 3) h -= 0.00052 * lines(q);
+      if (rider == 3) h -= 0.00034 * lines(q);
     }
     return h;
   }
@@ -136,12 +136,14 @@ export const SUIT_FRAGMENT = /* glsl */ `
     float fine = noise(vec3(w.xy * 2.0 + 9.0, (run - bump) * 130.0));
     // There is no direction around a limb right at its axis.
     bent *= smoothstep(0.022, 0.057, length(across.xz));
+    bent *= smoothstep(0.0, 0.018, abs(arm + 0.02));
+    bent *= smoothstep(0.0, 0.022, abs(q.y - 0.95));
     return bent * (0.0038 * smoothstep(0.2, 0.85, lines) + 0.00084 * fine);
   }
 
   void main() {
     if (vEye > 0.5) {
-      vec2 at = (vAt - middleOfEye.xy) / middleOfEye.z * 180.0 + vec2(0.0, rider == 1 || rider == 3 ? 6.5 : 2.8);
+      vec2 at = (vAt - middleOfEye.xy) / middleOfEye.z * 180.0 + vec2(0.0, rider == 3 ? 10.4 : rider == 1 ? 7.5 : 2.8);
       float far = length(at);
       float turn = atan(at.y, at.x);
       vec3 white = mix(vec3(0.42, 0.37, 0.32), vec3(0.25, 0.12, 0.085), smoothstep(32.0, 55.0, far));
@@ -167,7 +169,6 @@ export const SUIT_FRAGMENT = /* glsl */ `
 
     vec3 colour;
     float shine;
-
     float runs = rough3(p * vec3(26.0, 7.0, 26.0));
     if (inside > 0.0) {
       vec2 s = seam(q);
@@ -177,7 +178,13 @@ export const SUIT_FRAGMENT = /* glsl */ `
       colour = wine * (1.0 + 0.34 * arm);
       if (rider == 1) {
         float hem = p.y - knee.y - 0.084;
-        colour *= 1.0 - 0.55 * smoothstep(hip.y + 0.063, hip.y + 0.066, q.y);
+        float waist = hip.y + 0.114 - q.y - 0.09 * q.x;
+        colour *= 1.0 - 0.55 * fade(0.047, 0.049, waist);
+        if (q.x > 0.08) {
+          float tie = line(q.z - 0.011, 0.0026) * line(waist - 0.025, 0.011)
+            + line(waist - 0.026 + 0.45 * q.z, 0.002) * fade(0.009, 0.014, q.z);
+          colour = mix(colour, vec3(0.56, 0.45, 0.3), clamp(tie, 0.0, 1.0));
+        }
         colour = mix(colour, vec3(0.51, 0.19, 0.085), line(hem - 0.045 + 0.18 * q.x, 0.009));
         colour = mix(colour, vec3(0.63, 0.54, 0.42), line(hem - 0.063 + 0.18 * q.x, 0.003));
       } else if (rider == 2) {
@@ -242,9 +249,10 @@ export const SUIT_FRAGMENT = /* glsl */ `
       if (rider == 3) {
         float wrinkle = lines(q) + 0.5 * line(sin((d.y + d.z * d.z + 0.002 * patches) * 333.0), 0.45)
           * fade(0.008, 0.019, abs(d.y - 0.043)) * front;
-        colour *= 1.0 - 0.32 * wrinkle;
+        colour *= 1.0 - 0.28 * wrinkle;
         colour *= 0.8 + 0.38 * rough3(p * 122.0);
       }
+      float stubble = 0.0;
       if (rider == 1 || rider == 3) {
         // The moustache meets the beard at the corners, leaving the top lip clear.
         float grain = noise(p * vec3(620.0, 245.0, 740.0));
@@ -255,16 +263,19 @@ export const SUIT_FRAGMENT = /* glsl */ `
         beard = max(beard, burns);
         beard = max(beard, fade(0.004, 0.009, abs(dy - 0.012 + 0.005 * u + fuzz)) * fade(0.021, 0.03, q.z));
         beard *= smoothstep(0.052, 0.08, q.x) * smoothstep(-0.064, -0.035, dy) * (1.0 - lips);
-        colour = mix(colour, browColour * (0.55 + 1.8 * grain), beard * (rider == 1 ? 0.66 + 0.32 * grain : 0.14 + 0.32 * grain));
+        stubble = beard * (rider == 1 ? 0.7 + 0.29 * grain : 0.14 + 0.32 * grain);
+        colour = mix(colour, browColour * (0.31 + 1.9 * grain), stubble);
       }
       float hairline = eye.y - 0.045 + 0.064 * smoothstep(-0.116, -0.064, d.x) + 0.056 * smoothstep(-0.048, 0.006, d.x);
       if (rider == 3) hairline += 0.008 * smoothstep(-0.04, 0.01, d.x);
+      float temple = line(d.x + 0.042 + d.y * 0.15, 0.013) * smoothstep(0.058, 0.072, q.z) * smoothstep(-0.012, 0.016, d.y);
       float scalp = smoothstep(-0.006, 0.006, q.y - hairline + 0.007 * (noise(p * 280.0) - 0.5));
       scalp *= 1.0 - smoothstep(0.077, 0.085, q.z) * fade(eye.y + 0.005, eye.y + 0.024, q.y);
-      colour = mix(colour, browColour, scalp * 0.85);
+      vec3 roots = rider == 3 ? vec3(0.1, 0.085, 0.08) : browColour;
+      colour = mix(colour, roots, 0.94 * max(temple * (0.6 + 0.4 * noise(p * 700.0)), scalp));
       float freckles = smoothstep(0.76, 0.94, noise(p * 493.0)) * fade(0.026, 0.052, abs(d.y + 0.026));
-      colour *= 1.0 - 0.24 * freckles * front;
-      shine = 0.54 - 0.088 * smoothstep(0.4, 0.65, runs) - 0.012 * face + 0.056 * patches - 0.09 * lips;
+      colour *= 1.0 - 0.16 * freckles * front;
+      shine = 0.54 - 0.088 * smoothstep(0.4, 0.65, runs) - 0.012 * face + 0.056 * patches + 0.018 * lips + 0.32 * stubble;
     }
     colour *= vShade;
     outLook = vec4(pow(max(colour, 0.0), vec3(1.0 / 2.2)), clamp(shine, 0.04, 1.0));

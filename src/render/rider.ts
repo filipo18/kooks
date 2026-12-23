@@ -46,11 +46,10 @@ export class RiderFigure {
   readonly group = new Group();
   /** Where the hands hold the rope, in picture space. */
   readonly handle = new Vector3();
-  private readonly renderer: WebGLRenderer;
   private readonly wardrobe: Wardrobe;
   private readonly leashed: boolean;
   private simple = false;
-  protected rider: RiderId = 'maya';
+  private rider: RiderId = 'maya';
 
   protected get skeleton() { return this.wardrobe.model?.skeleton; }
   protected get mesh() { return this.wardrobe.model?.mesh; }
@@ -74,26 +73,26 @@ export class RiderFigure {
   private readonly last = new Vector3();
 
   constructor(renderer: WebGLRenderer, leashed = false) {
-    this.renderer = renderer;
     this.wardrobe = Wardrobe.for(renderer);
     this.leashed = leashed;
   }
 
   wear(rider: RiderId): Promise<void> {
     this.rider = rider;
-    return this.wardrobe.wear(this.renderer, rider);
+    return this.wardrobe.wear(rider);
   }
 
   /** Move the one dressed model here only once its clothes and hair are ready. */
-  protected take() {
+  private take() {
     void this.wear(this.rider);
     const model = this.wardrobe.model;
-    if (!model || model.body.rider !== this.rider) return;
+    if (!model || (model.body.rider !== this.rider && model.group.parent !== this.group)) return;
     if (model.group.parent !== this.group) {
       this.restarts = -1;
       this.group.add(model.group);
       model.leash.group.visible = this.leashed;
       model.plain(this.simple);
+      model.gaze.value.set(0, 0);
     }
     return model;
   }

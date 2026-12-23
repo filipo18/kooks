@@ -1,5 +1,4 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
-
 import type { RiderId } from '../../sim/surf/gear.ts';
 
 /** The surfer's body as the file keeps it: one set of points with a full and a simple set of triangles between them. */

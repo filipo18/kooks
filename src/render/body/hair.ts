@@ -7,7 +7,7 @@ import { TAIL_LOCKS, TIE } from './ponytail.ts';
 import { Sway } from './sway.ts';
 
 /** Half the width of a lock at its widest, m. */
-const WIDE = 0.0068;
+const WIDE = 0.0065;
 
 /** The parts of the hair that move by themselves: which way from the middle of the head, how often a second, and how calmly. */
 const PARTS: [Vector3, number, number][] = [
@@ -31,7 +31,7 @@ function strands(): DataTexture {
       const t = y / (h - 1);
       const from = Math.abs((x + 0.5) / w - 0.5) * 2;
       const ends = 0.69 + 0.31 * rows[(x >> 1) * 3 % w];
-      const there = from < 1 - 0.53 * t * t - 0.37 * rows[x] && t < ends - 0.08 * rows[x];
+      const there = from < 1 - 0.53 * t * t - 0.4 * rows[x] && t < ends - 0.08 * rows[x] && t > 0.13 * rows[(x * 3) % w];
       const o = (y * w + x) * 4;
       data[o] = 128 + 90 * Math.max(-1, Math.min(1, height(x - 1) - height(x + 1)));
       data[o + 1] = 128;
@@ -58,10 +58,16 @@ function locks({ hair: { knots, places }, joints, rider }: BodyFile): BufferGeom
   const bone: number[] = [];
   const weight: number[] = [];
   const index: number[] = [];
-  const at = (i: number) => new Vector3().fromArray(places, i * 3);
+  // Soften sharp kinks where a lock crosses a corner of the underlying mesh.
+  const path = Array.from({ length: many * knots }, (_, i) => new Vector3().fromArray(places, i * 3));
+  const curve = path.map((p, i) => {
+    if (rider === 'noa' || i % knots === 0 || (i + 1) % knots === 0) return p;
+    return p.clone().multiplyScalar(0.52).addScaledVector(path[i - 1], 0.24).addScaledVector(path[i + 1], 0.24);
+  });
+  const at = (i: number) => curve[i].clone();
   for (let l = 0; l < many; l++) {
     const tail = rider === 'maya' && l < TAIL_LOCKS;
-    const wide = WIDE * (0.58 + 0.9 * ((l * 0.618) % 1)) * (rider === 'noa' ? 0.76 : tail ? 1.65 : 1);
+    const wide = WIDE * (0.35 + 1.12 * ((l * 0.618) % 1)) * (rider === 'noa' ? 0.76 : tail ? 1.65 : 1);
     const tip = at((l + 1) * knots - 1).sub(middle).normalize();
     // The two nearest parts share the lock.
     const near = PARTS.map(([way], i) => [Math.max(0.01, way.clone().normalize().dot(tip)), i] as const).sort((a, b) => b[0] - a[0]);
@@ -69,18 +75,23 @@ function locks({ hair: { knots, places }, joints, rider }: BodyFile): BufferGeom
     for (let k = 0; k < knots; k++) {
       const i = l * knots + k;
       const p = at(i);
+      if (tail) {
+        // Bury the roots under the tie, then arc gently down towards the back.
+        p.x += 0.026 * (1 - Math.min(1, k / 3)) ** 2;
+        p.y -= 0.018 * Math.sin(Math.PI * Math.min(1, k / 5));
+      }
       const along = at(Math.min(i + 1, l * knots + knots - 1)).sub(at(Math.max(i - 1, l * knots))).normalize();
       const out = p.clone().sub(middle).normalize();
       if (tail) out.set(Math.cos(l * 2.4), Math.cos(l * 2.4), Math.sin(l * 2.4));
       out.addScaledVector(along, -out.dot(along)).normalize();
       const across = new Vector3().crossVectors(along, out);
       const t = k / (knots - 1);
-      const half = wide * (0.36 + 0.64 * Math.sin(Math.min(1, t * 2.4) * 1.57)) * (1 - 0.64 * t * t);
+      const half = wide * (tail ? 1 : 0.12 + 0.88 * Math.sin(Math.min(1, t * 2.4) * 1.57)) * (1 - 0.64 * t * t);
       const loose = (rider === 'noa' ? 0.25 : 0.67) * t * t;
       for (const c of [-1, 1]) {
         position.push(...p.clone().addScaledVector(across, c * half).toArray());
-        normal.push(...p.clone().sub(middle).normalize().lerp(out, tail ? 1 : 0.41).addScaledVector(across, 0.29 * c).normalize().toArray());
-        uv.push((c + 1) / 2, t);
+        normal.push(...p.clone().sub(middle).normalize().lerp(out, tail ? 1 : 0.41).addScaledVector(across, 0.4 * c).normalize().toArray());
+        uv.push((c + 1) / 2, tail ? 0.18 + 0.82 * t : t);
         if (tail) {
           const root = Math.max(0, 1 - 2 * t);
           const end = Math.max(0, 2 * t - 1);
@@ -104,19 +115,19 @@ function locks({ hair: { knots, places }, joints, rider }: BodyFile): BufferGeom
   return geometry.setIndex(index);
 }
 
-const colour = { maya: '#ffdb91', teo: '#764733', noa: '#2d211f', sal: '#d3ceca' };
+const colour = { maya: '#ffe2a1', teo: '#633f2c', noa: '#2d211f', sal: '#b7b2b1' };
 
 function make(body: BodyFile) {
   const picture = strands();
-  const material = new MeshPhysicalMaterial({ color: colour[body.rider], roughness: 0.48, specularIntensity: 0.51, normalMap: picture, map: picture, alphaTest: 0.5, side: DoubleSide });
+  const material = new MeshPhysicalMaterial({ color: colour[body.rider], roughness: 0.45, specularIntensity: 0.55, normalMap: picture, map: picture, alphaTest: 0.39, side: DoubleSide });
   material.addEventListener('dispose', () => picture.dispose());
   // The one picture holds slopes, brightness and gaps, so it has to be read as such.
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <map_fragment>', 'vec4 lock = texture2D(map, vMapUv);\ndiffuseColor.rgb *= (0.14 + 1.39 * lock.b * lock.b) * mix(vec3(0.45, 0.34, 0.25), vec3(1.0, 1.0, 1.1), smoothstep(0.0, 0.47, vMapUv.y));\ndiffuseColor.a = lock.a;')
+      .replace('#include <map_fragment>', 'vec4 lock = texture2D(map, vMapUv);\ndiffuseColor.rgb *= (0.14 + 1.29 * lock.b * lock.b) * mix(vec3(0.108, 0.074, 0.049), vec3(1.0, 1.0, 1.1), smoothstep(0.04, 0.56, vMapUv.y));\ndiffuseColor.a = lock.a;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mix(0.7, 1.2, lock.b);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.24, 0.2, 0.17);`)
+        reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.2, 0.17, 0.155);`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + tbn[0] * (lock.r * 2.0 - 1.0) * 0.8);');
   };
   return { geometry: locks(body), material };

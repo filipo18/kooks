@@ -1,9 +1,13 @@
-import { Bone, BufferAttribute, BufferGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, Skeleton as Bones, SkinnedMesh, Vector3, type WebGLRenderer } from 'three';
+import {
+  Bone, BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  Skeleton as Bones, SkinnedMesh, Vector2, Vector3, type WebGLRenderer,
+} from 'three';
 import type { RiderId } from '../../sim/surf/gear.ts';
 import { Leash } from '../leash.ts';
 import { type BodyFile, theBody } from './bodyFile.ts';
 import { BONES } from './bones.ts';
 import { Hair } from './hair.ts';
+import { TIE } from './ponytail.ts';
 import { Skeleton } from './skeleton.ts';
 import { suitMaterial } from './skin.ts';
 
@@ -55,27 +59,40 @@ export class Model {
   readonly hair: Hair;
   readonly leash: Leash;
   readonly group = new Group();
-  readonly bends = { value: new Float32Array(BONES.length) };
+  readonly gaze = { value: new Vector2() };
   readonly head = new Matrix4();
+  private readonly bends = { value: new Float32Array(BONES.length) };
   private readonly lashes;
+  private readonly tie?: Mesh;
   private readonly bones = BONES.map(() => new Bone());
 
   constructor(renderer: WebGLRenderer, body: BodyFile) {
     this.body = body;
     this.skeleton = new Skeleton(body.joints);
-    this.mesh = new SkinnedMesh(body.full, suitMaterial(renderer, body, this.bends));
+    this.mesh = new SkinnedMesh(body.full, suitMaterial(renderer, body, this.bends, this.gaze));
     this.mesh.bind(new Bones(this.bones, this.bones.map(() => new Matrix4())), new Matrix4());
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.hair = new Hair(body);
     this.leash = new Leash(body);
     this.lashes = eyelashes(body);
+    if (body.rider === 'maya') {
+      const band = new CylinderGeometry(0.019, 0.021, 0.013, 18);
+      band.rotateZ(Math.PI / 2).translate(...TIE);
+      this.tie = new Mesh(band, new MeshStandardMaterial({ color: '#592236', roughness: 0.67 }));
+      this.tie.matrixAutoUpdate = false;
+      this.group.add(this.tie);
+    }
     this.group.add(this.mesh, this.hair.mesh, this.leash.group, this.lashes);
   }
 
   move(blink: number): void {
     this.skeleton.move(this.bones, this.bends.value);
     this.head.copy(this.bones[HEAD].matrixWorld);
+    if (this.tie) {
+      this.tie.matrix.copy(this.head);
+      this.tie.matrixWorldNeedsUpdate = true;
+    }
     this.lashes.matrix.copy(this.head);
     this.lashes.matrixWorldNeedsUpdate = true;
     this.mesh.morphTargetInfluences![0] = this.lashes.morphTargetInfluences![0] = blink;
@@ -103,21 +120,31 @@ const active = new WeakMap<WebGLRenderer, Wardrobe>();
 
 export class Wardrobe {
   model?: Model;
+  private readonly ready = Promise.resolve();
   private request?: { rider: RiderId; controller: AbortController; ready: Promise<void> };
+  private readonly renderer: WebGLRenderer;
+
+  private constructor(renderer: WebGLRenderer) {
+    this.renderer = renderer;
+  }
 
   static for(renderer: WebGLRenderer): Wardrobe {
-    if (!active.has(renderer)) active.set(renderer, new Wardrobe());
+    if (!active.has(renderer)) active.set(renderer, new Wardrobe(renderer));
     return active.get(renderer)!;
   }
 
-  wear(renderer: WebGLRenderer, rider: RiderId): Promise<void> {
+  wear(rider: RiderId): Promise<void> {
     if (this.request?.rider === rider) return this.request.ready;
     this.request?.controller.abort();
+    if (this.model?.body.rider === rider) {
+      this.request = undefined;
+      return this.ready;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     const ready = theBody(rider, signal).then((body) => {
       if (signal.aborted) return;
-      const next = new Model(renderer, body);
+      const next = new Model(this.renderer, body);
       this.model?.dispose();
       this.model = next;
     }).catch((error) => {

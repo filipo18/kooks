@@ -68,6 +68,10 @@ test('a late response cannot replace the last surfer, and switching frees the pr
   await first;
   expect(wardrobe.model?.body.rider).toBe('noa');
   const model = wardrobe.model!;
+  // Changing back before the next body arrives should keep the one already on screen.
+  vi.mocked(theBody).mockResolvedValueOnce(readBody(file('maya')));
+  await Promise.all([figure.wear('maya'), figure.wear('noa')]);
+  expect(wardrobe.model).toBe(model);
   const freed = vi.spyOn(model.body.full, 'dispose');
   const hair = vi.spyOn(model.hair.mesh.geometry, 'dispose');
   const bones = vi.spyOn(model.mesh.skeleton, 'dispose');
@@ -100,6 +104,8 @@ test.each(RIDER_IDS)('%s keeps both feet on the deck through turns, in full and 
       pose.riderPos = [-0.2, reach * Math.cos(lean), reach * Math.sin(lean)];
       figure.update(pose, 0, new Vector3(), 1 / 60);
       expect(model.mesh.geometry).toBe(plain ? model.body.simple : model.body.full);
+      const hair = model.hair.mesh.geometry;
+      expect(hair.drawRange.count < hair.index!.count).toBe(plain);
       for (const side of ['L', 'R']) {
         const ball = skeleton.at('foot' + side, 'toes' + side).applyQuaternion(new Quaternion(...pose.boardRot).invert());
         expect(ball.y - skeleton.joints.toesL.y).toBeCloseTo(footingAt(board, tuning.boardLength, ball.x, ball.z), 3);

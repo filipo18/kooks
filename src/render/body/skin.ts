@@ -1,4 +1,4 @@
-import { MeshStandardMaterial, Vector3, type WebGLRenderer } from 'three';
+import { MeshStandardMaterial, Vector3, type Vector2, type WebGLRenderer } from 'three';
 import { drawOnto } from '../drawOnto.ts';
 import { SUIT_FRAGMENT, SUIT_VERTEX } from '../shaders/suit.ts';
 import { BONES } from './bones.ts';
@@ -21,18 +21,21 @@ const draw = (renderer: WebGLRenderer, { joints: J, full, rider }: BodyFile) => 
 export type Bends = { value: Float32Array };
 
 /** Rubber and skin: a plain material that reads the pictures above, and deepens the folds where a joint is bent. */
-export function suitMaterial(renderer: WebGLRenderer, body: BodyFile, bends: Bends): MeshStandardMaterial {
+export function suitMaterial(renderer: WebGLRenderer, body: BodyFile, bends: Bends, gaze: { value: Vector2 }): MeshStandardMaterial {
   const [look, slopes] = draw(renderer, body);
   const material = new MeshStandardMaterial({ map: look, normalMap: slopes, roughness: 1, metalness: 0 });
   material.addEventListener('dispose', () => look.renderTarget?.dispose());
   material.onBeforeCompile = (shader) => {
     shader.uniforms.bends = bends;
+    shader.uniforms.gaze = gaze;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
+        uniform vec2 gaze;
         uniform float bends[${BONES.length}];
         attribute vec2 kind;
         varying float vBent, vSkin;`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+        vMapUv += kind.y * gaze;
         vSkin = (1.0 - smoothstep(-8.0, 0.0, kind.x)) * (1.0 - kind.y) * (1.0 - smoothstep(1.71, 1.76, position.y));
         vBent = skinWeight.x * bends[int(skinIndex.x)] + skinWeight.y * bends[int(skinIndex.y)] + skinWeight.z * bends[int(skinIndex.z)] + skinWeight.w * bends[int(skinIndex.w)];`);
     shader.fragmentShader = shader.fragmentShader
