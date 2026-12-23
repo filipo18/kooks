@@ -1,21 +1,16 @@
-import { Bone, Group, Matrix4, Quaternion, Skeleton as Bones, SkinnedMesh, Vector3, type WebGLRenderer } from 'three';
+import { Group, Matrix4, Quaternion, Vector3, type WebGLRenderer } from 'three';
 import { clamp, smoothstep } from '../sim/math.ts';
 import { ARMS_REACH, DRAWN_LOWER, FOOT_SPREAD, HELD_AT, STANCE_CENTRE } from '../sim/world.ts';
-import { BONES } from './body/bones.ts';
-import { Hair } from './body/hair.ts';
-import { theBody } from './body/bodyFile.ts';
+import { Wardrobe } from './body/model.ts';
 import { settle } from './body/settle.ts';
 import { joint, Skeleton } from './body/skeleton.ts';
-import { suitMaterial } from './body/skin.ts';
 import { copyStance, emptyStance, mixStances, type Stance } from './body/stance.ts';
 import { Sway } from './body/sway.ts';
-import { Leash } from './leash.ts';
 import { lying } from './paddler.ts';
 import type { RiderId } from '../sim/surf/gear.ts';
 import type { Pose } from './pose.ts';
 
 export const UP = new Vector3(0, 1, 0);
-const HEAD = BONES.indexOf('head');
 /** From the middle of the board up to the deck under the feet, m. */
 const DECK = 0.024;
 /** How long one kind of pose takes to become another, s. */
@@ -51,18 +46,20 @@ export class RiderFigure {
   readonly group = new Group();
   /** Where the hands hold the rope, in picture space. */
   readonly handle = new Vector3();
-  protected skeleton: Skeleton | null = null;
+  private readonly wardrobe: Wardrobe;
+  private readonly leashed: boolean;
+  private simple = false;
+  private rider: RiderId = 'maya';
+
+  protected get skeleton() { return this.wardrobe.model?.skeleton; }
+  protected get mesh() { return this.wardrobe.model?.mesh; }
+  protected get hair() { return this.wardrobe.model?.hair; }
   protected time = 0;
   /** Time since the last picture, s. */
   protected took = 0;
   /** True for the first picture after a restart. */
   protected fresh = true;
   protected wasStanding = false;
-  private readonly bones = BONES.map(() => new Bone());
-  private readonly bends = { value: new Float32Array(BONES.length) };
-  private mesh: SkinnedMesh | null = null;
-  private hair: Hair | null = null;
-  private leash: Leash | null = null;
   private readonly now = emptyStance();
   private readonly before = emptyStance();
   private readonly drawn = emptyStance();
@@ -76,32 +73,38 @@ export class RiderFigure {
   private readonly last = new Vector3();
 
   constructor(renderer: WebGLRenderer, leashed = false) {
-    void theBody().then((body) => {
-      this.skeleton = new Skeleton(body.joints);
-      this.mesh = new SkinnedMesh(body.full, suitMaterial(renderer, body, this.bends));
-      this.mesh.bind(new Bones(this.bones, this.bones.map(() => new Matrix4())), new Matrix4());
-      // It is drawn wherever its bones are, which three can't tell from the mesh.
-      this.mesh.frustumCulled = false;
-      this.mesh.castShadow = this.mesh.receiveShadow = true;
-      this.hair = new Hair(body);
-      this.group.add(this.mesh, this.hair.mesh);
-      if (leashed) this.group.add((this.leash = new Leash(body)).group);
-    });
+    this.wardrobe = Wardrobe.for(renderer);
+    this.leashed = leashed;
   }
 
-  /** Becomes this surfer. */
-  wear(_rider: RiderId): void {}
+  wear(rider: RiderId): Promise<void> {
+    this.rider = rider;
+    return this.wardrobe.wear(rider);
+  }
 
-  /** Draws fewer triangles, for computers that can't keep up. */
+  /** Move the one dressed model here only once its clothes and hair are ready. */
+  private take() {
+    void this.wear(this.rider);
+    const model = this.wardrobe.model;
+    if (!model || (model.body.rider !== this.rider && model.group.parent !== this.group)) return;
+    if (model.group.parent !== this.group) {
+      this.restarts = -1;
+      this.group.add(model.group);
+      model.leash.group.visible = this.leashed;
+      model.plain(this.simple);
+      model.gaze.value.set(0, 0);
+    }
+    return model;
+  }
+
   plain(on: boolean): void {
-    void theBody().then((body) => {
-      if (!this.mesh) return;
-      this.mesh.geometry = on ? body.simple : body.full;
-      this.hair?.plain(on);
-    });
+    this.simple = on;
+    const model = this.wardrobe.model;
+    if (model?.group.parent === this.group) model.plain(on);
   }
 
   update(pose: Pose, originX: number, tow: Vector3, dt: number): void {
+    const model = this.take();
     this.time += dt;
     this.took = dt;
     this.fresh = pose.restarts !== this.restarts;
@@ -110,7 +113,7 @@ export class RiderFigure {
     const holding = pose.mode === 'riding' && pose.roped;
     this.holdAt(pose, ground, tow);
     const { skeleton, now, before, drawn } = this;
-    if (!skeleton) return;
+    if (!skeleton || !model) return;
 
     // Poses are kept from the middle of the body, so one can turn into another while everything moves.
     if (this.fresh) this.changed = 1;
@@ -136,9 +139,9 @@ export class RiderFigure {
     this.swing(pose, dt, holding);
     copyStance(drawn, now, ground.middle);
     skeleton.solve(now);
-    skeleton.move(this.bones, this.bends.value);
-    this.hair?.follow(this.bones[HEAD].matrixWorld, ground.middle, pose.riderPos, this.fresh, dt);
-    this.leash?.follow(skeleton, ground, pose, this.fresh, dt);
+    model.move(0);
+    model.hair.follow(model.head, ground.middle, pose.riderPos, this.fresh, dt);
+    if (this.leashed) model.leash.follow(skeleton, ground, pose, this.fresh, dt);
     if (holding) {
       const grip = (s: 'L' | 'R') => skeleton.at(`hand${s}`, `finger31${s}`).addScaledVector(now.palms[s === 'L' ? 0 : 1], skeleton.held[1]);
       this.handle.copy(grip('L')).add(grip('R')).multiplyScalar(0.5);

@@ -1,7 +1,10 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
+import type { RiderId } from '../../sim/surf/gear.ts';
 
 /** The surfer's body as the file keeps it: one set of points with a full and a simple set of triangles between them. */
 export interface BodyFile {
+  rider: RiderId;
+  lashes: number[];
   joints: Record<string, Vector3>;
   full: BufferGeometry;
   simple: BufferGeometry;
@@ -13,7 +16,7 @@ export interface BodyFile {
 export function readBody(file: ArrayBuffer): BodyFile {
   const size = new DataView(file).getUint32(0, true);
   const about = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))) as {
-    points: number; triangles: number; simple: number; locks: number; knots: number; joints: Record<string, [number, number, number]>;
+    rider: RiderId; lashes: number[]; lids: number; points: number; triangles: number; simple: number; locks: number; knots: number; joints: Record<string, [number, number, number]>;
   };
   let at = 4 + size;
   const take = <T extends ArrayBufferView>(kind: { new (buffer: ArrayBuffer, offset: number, length: number): T; BYTES_PER_ELEMENT: number }, length: number): T => {
@@ -38,10 +41,16 @@ export function readBody(file: ArrayBuffer): BodyFile {
   const full = shape(take(Uint16Array, about.triangles * 3));
   const simple = shape(take(Uint16Array, about.simple * 3));
   const hair = { knots: about.knots, places: Float32Array.from(take(Int16Array, about.locks * about.knots * 3), (x) => x / 16000) };
+  full.setAttribute('shade', new BufferAttribute(take(Uint8Array, n), 1, true));
+  const lids = take(Int16Array, about.lids);
+  const closed = new BufferAttribute(new Float32Array(n * 3), 3);
+  for (let k = 0; k < lids.length; k += 4) closed.setXYZ(lids[k], lids[k + 1] / 100000, lids[k + 2] / 100000, lids[k + 3] / 100000);
+  full.morphAttributes.position = [closed];
+  full.morphTargetsRelative = true;
   full.computeVertexNormals();
   joinSeams(full);
   simple.setAttribute('normal', full.getAttribute('normal'));
-  return { joints: Object.fromEntries(Object.entries(about.joints).map(([name, p]) => [name, new Vector3(...p)])), full, simple, hair };
+  return { rider: about.rider, lashes: about.lashes, joints: Object.fromEntries(Object.entries(about.joints).map(([name, p]) => [name, new Vector3(...p)])), full, simple, hair };
 }
 
 /** The body's picture is cut open down the back. Points on both sides of a cut need the same normal, or it shows. */
@@ -65,10 +74,9 @@ function joinSeams(geometry: BufferGeometry): void {
   }
 }
 
-let loading: Promise<BodyFile> | null = null;
-/** The body, fetched once for everyone who draws it. */
-export const theBody = (): Promise<BodyFile> =>
-  (loading ??= fetch(new URL('./surfer.bin', import.meta.url)).then((r) => {
-    if (!r.ok) throw new Error(`The surfer's body did not load: ${r.status}`);
-    return r.arrayBuffer();
-  }).then(readBody));
+/** Every body is a separate local asset. Only the current choice is fetched. */
+export async function theBody(rider: RiderId = 'maya', signal?: AbortSignal): Promise<BodyFile> {
+  const response = await fetch(new URL(`./${rider}.bin`, import.meta.url), { signal });
+  if (!response.ok) throw new Error(`The surfer's body did not load: ${response.status}`);
+  return readBody(await response.arrayBuffer());
+}

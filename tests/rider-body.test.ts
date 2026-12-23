@@ -13,7 +13,7 @@ import { World } from '../src/sim/world.ts';
 
 vi.mock('../src/render/body/bodyFile.ts', async (real) => {
   const module = await real<typeof import('../src/render/body/bodyFile.ts')>();
-  const file = readFileSync(new URL('../src/render/body/surfer.bin', import.meta.url));
+  const file = readFileSync(new URL('../src/render/body/maya.bin', import.meta.url));
   const body = module.readBody(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
   return { ...module, theBody: () => Promise.resolve(body) };
 });
@@ -34,7 +34,7 @@ let rider: InstanceType<typeof RiderFigure>;
 beforeAll(async () => {
   surfer = new SurferFigure({} as WebGLRenderer, board, tuning.boardLength);
   rider = new RiderFigure({} as WebGLRenderer);
-  await new Promise((done) => setTimeout(done, 0));
+  await Promise.all([surfer.wear('maya'), rider.wear('maya')]);
 });
 
 let restart = 100;
