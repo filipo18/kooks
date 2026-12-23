@@ -48,7 +48,7 @@ Fixed. The pull now starts from nothing while there is still slack, builds up ov
 - **S and an edge after letting go didn't turn the board round.** It skidded nearly straight. Now S drives the turn: 154, 206 and 220 degrees in all from 8, 11 and 14 m/s, where it was 94, 122 and 145. From 14 m/s, D first and then S about 4.5 s after letting go spins the nose round a full circle.
 - **S in hard turns threw the rider.** Now 0 falls in 1,200 rides at 5 to 14 m/s.
 - **A rope that catches during a jump should throw the upper body forward and the legs back.** It pulled on the hips and nothing turned. Now it takes hold above the hips, and with no water under the board that tips the body: 10 to 20 degrees at 8 m/s, up to 34 at 11. The legs trail behind a little.
-- **S on its own should brake and keep the rope tight.** Being built.
+- **S on its own should brake and keep the rope tight.** It only tipped the board a little, and from 8 m/s up it even made it drag less. Now the rider sits back over the tail with bent knees, the nose comes up 15 to 22 degrees and the hull digs in. Held at a steady tow, the rope pulls 1.49 times as hard at 5 m/s, 1.34 at 8 and 1.05 at 14. Leaning back once the board points at the rope after a cut back leaves 1.3 m of slack where it was 1.7. Real surfers get less braking than that at 8 m/s, by calculation 1.0 to 1.2 times.
 
 A jump out of a hard edge now goes higher than one off a flat board, if the edge is let go as the legs push: 1.14 times at 8 m/s and 1.34 at 11.
 
