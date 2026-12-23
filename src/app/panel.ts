@@ -1,5 +1,5 @@
 import type { Setting } from '../sim/recording.ts';
-import { defaultTuning, parseTuning, TUNING, type Tuning, type TuningKey } from '../sim/tuning.ts';
+import { defaultTuning, parseTuning, TUNING, type Tuning, type TuningEntry, type TuningKey } from '../sim/tuning.ts';
 import type { Assists } from '../sim/world.ts';
 
 export interface PanelActions {
@@ -9,6 +9,9 @@ export interface PanelActions {
 }
 
 const words = (key: string) => key.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+/** The kinds of ride each group of settings does something on. The rest work on all of them. */
+const WORKS_ON: Partial<Record<TuningEntry['group'], string>> = { Rope: 'rope', Kite: 'kite', Waves: 'rope kite' };
+const KITE_ASSISTS: (keyof Assists)[] = ['kiteParking', 'stallRecovery'];
 const ASSISTS: [keyof Assists, string, string][] = [
   ['steadyCarving', 'Steady carving', 'Eases lean you can’t hold, and moves between edges more smoothly'],
   ['softLanding', 'Soft landings', 'Reaches for the water and bends the legs to soak it up'],
@@ -16,7 +19,7 @@ const ASSISTS: [keyof Assists, string, string][] = [
   ['stallRecovery', 'Stall recovery', 'Lets the bar out when the kite stalls, until it flies again, and a little when it pulls harder than you can hold'],
 ];
 
-/** The tuning panel: every handling number, live, plus the whole set as text. */
+/** The settings: every handling number, live, plus the whole set as text. */
 export class Panel {
   private readonly root: HTMLElement;
   private readonly tuning: Tuning;
@@ -31,14 +34,21 @@ export class Panel {
     this.tuning = tuning;
     this.actions = actions;
 
+    const start = this.section('Start of a ride', 'surf');
+    start.append(this.toggle('Paddle into the wave', 'Lie on the board, paddle with W and stand up with Space. When off, you start on your feet', false, (on) => actions.change('paddle', on ? 1 : 0)));
+
     const switches = this.section('Assists');
-    for (const [key, name, note] of ASSISTS) switches.append(this.toggle(name, note, assists[key], (on) => actions.change(key, on ? 1 : 0)));
+    for (const [key, name, note] of ASSISTS) {
+      const toggle = this.toggle(name, note, assists[key], (on) => actions.change(key, on ? 1 : 0));
+      if (KITE_ASSISTS.includes(key)) toggle.dataset.for = 'kite';
+      switches.append(toggle);
+    }
     switches.append(this.toggle('Sound', '', true, actions.sound));
 
     const groups = new Map<string, HTMLElement>();
     for (const key of Object.keys(TUNING) as TuningKey[]) {
       const { group } = TUNING[key];
-      if (!groups.has(group)) groups.set(group, this.section(group));
+      if (!groups.has(group)) groups.set(group, this.section(group, WORKS_ON[group]));
       groups.get(group)!.append(this.slider(key));
     }
 
@@ -65,8 +75,9 @@ export class Panel {
     });
   }
 
-  private section(title: string): HTMLElement {
+  private section(title: string, worksOn?: string): HTMLElement {
     const box = document.createElement('fieldset');
+    if (worksOn) box.dataset.for = worksOn;
     const legend = document.createElement('legend');
     legend.textContent = title;
     box.append(legend);

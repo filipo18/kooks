@@ -3,11 +3,14 @@ import { Sound } from '../audio/sound.ts';
 import { Keyboard } from '../input/keyboard.ts';
 import { View } from '../render/view.ts';
 import { neutralControls } from '../sim/controls.ts';
+import type { Setting } from '../sim/recording.ts';
 import { defaultTuning } from '../sim/tuning.ts';
-import type { CrashCause, Switches } from '../sim/world.ts';
+import type { Switches } from '../sim/world.ts';
 import { Game } from './game.ts';
+import { KiteReadout } from './kiteReadout.ts';
 import { Meter } from './meter.ts';
 import { Panel } from './panel.ts';
+import { again, direction, ended, paddling } from './words.ts';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = find<HTMLCanvasElement>('view');
@@ -16,17 +19,6 @@ const coverAction = find('cover-action');
 const message = find('message');
 const panelBox = find('panel');
 const panelButton = find<HTMLButtonElement>('panel-button');
-
-/** Faster than this with the bar well in, the kite pulls more than the rider can hold, m/s. */
-const TOO_FAST = 10.5;
-
-const CAUSES: Record<CrashCause, string> = {
-  'fell in': 'You fell in',
-  flipped: 'The board flipped',
-  'hard landing': 'Too hard a landing',
-  overstretched: 'You lost the board',
-  'pulled over': 'The pull tipped you over',
-};
 
 function stopWith(text: string): void {
   document.body.dataset.state = 'broken';
@@ -46,22 +38,35 @@ function start(): void {
   const sound = new Sound();
   const meter = new Meter(find('meter'));
   const speed = find('speed');
-  const towSpeed = find('tow-speed');
-  const wind = find('wind');
-  const windArrow = find('wind-arrow');
-  const kiteMarker = find('kite-marker');
+  const pull = find('pull');
+  const kiteReadout = new KiteReadout(pull, find('wind'), find('wind-arrow'), find('kite-marker'));
   type State = 'waiting' | 'playing' | 'paused' | 'broken';
   let state: State = 'waiting';
   let last = 0;
-  let said = '';
+
+  function change(key: Setting, value: number): boolean {
+    const fresh = game.change(key, value);
+    showWhatWorks();
+    // Nothing is drawn while paused, so show the new ride now.
+    if (fresh && state === 'paused') view.render(game.pose, 0);
+    return fresh;
+  }
 
   new Panel(panelBox, game.tuning, game.assists, {
     change: (key, value) => {
-      if (game.change(key, value)) view.rebuild(game.tuning);
+      if (change(key, value)) view.rebuild(game.tuning);
     },
     sound: (on) => (sound.on = on),
     ride: () => JSON.stringify(game.recording),
   });
+
+  /** Shows only the keys, buttons and settings that do something on this kind of ride. */
+  function showWhatWorks(): void {
+    const ride = game.switches.surf ? 'surf' : game.switches.kite ? 'kite' : 'rope';
+    find('paddle-keys').hidden = !game.switches.paddle;
+    for (const part of document.querySelectorAll<HTMLElement>('[data-for]')) part.hidden = !part.dataset.for!.split(' ').includes(ride);
+  }
+  showWhatWorks();
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const setCalm = () => (view.chase.calm = calm.matches);
@@ -70,6 +75,7 @@ function start(): void {
 
   function go(next: State): void {
     if (state === 'broken') return;
+    // The ride behind the start screen has been going for a while.
     if (state === 'waiting' && next === 'playing') game.newRide();
     state = next;
     document.body.dataset.state = next;
@@ -83,43 +89,46 @@ function start(): void {
     if (next === 'paused') coverAction.textContent = 'Paused. Click or press any key to carry on.';
   }
 
-  function toggleTuning(): void {
+  function toggleSettings(): void {
     panelBox.hidden = !panelBox.hidden;
     panelButton.setAttribute('aria-expanded', String(!panelBox.hidden));
   }
 
-  const SWITCH_KEYS: Record<string, keyof Switches> = { KeyP: 'surf', KeyV: 'waves' };
-  const switchButtons: Partial<Record<keyof Switches, HTMLButtonElement>> = { surf: find<HTMLButtonElement>('surf-button'), waves: find<HTMLButtonElement>('waves-button') };
-  function flip(key: keyof Switches): void {
-    const fresh = game.change(key, game.switches[key] ? 0 : 1);
-    switchButtons[key]?.setAttribute('aria-pressed', String(game.switches[key]));
-    // Nothing is drawn while paused, so show the new ride now.
-    if (fresh && state === 'paused') view.render(game.pose, 0);
+  /** Buttons in the corner that are also keys. The rope is what is left with surfing off, so its button shows the opposite. */
+  const switches: { key: keyof Switches; code: string; button: HTMLButtonElement; lit: () => boolean }[] = [
+    { key: 'surf', code: 'KeyP', button: find('rope-button'), lit: () => !game.switches.surf },
+    { key: 'waves', code: 'KeyV', button: find('waves-button'), lit: () => game.switches.waves },
+  ];
+  function flip({ key, button, lit }: (typeof switches)[number]): void {
+    // It does nothing on this kind of ride.
+    if (button.hidden) return;
+    change(key, game.switches[key] ? 0 : 1);
+    button.setAttribute('aria-pressed', String(lit()));
   }
-  for (const key of Object.values(SWITCH_KEYS)) {
-    switchButtons[key]?.addEventListener('click', (event) => {
-      flip(key);
-      if (event.detail > 0) switchButtons[key]?.blur();
+  for (const one of switches) {
+    one.button.addEventListener('click', (event) => {
+      flip(one);
+      // After a mouse click, hand the keyboard back to the game.
+      if (event.detail > 0) one.button.blur();
     });
   }
 
   cover.addEventListener('click', () => go('playing'));
   panelButton.addEventListener('click', (event) => {
-    toggleTuning();
+    toggleSettings();
     if (event.detail > 0) panelButton.blur();
   });
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(event.key)) return;
     const typing = event.target instanceof Element && event.target.closest('input, textarea, button');
     // Before the rest, so these never start or resume a ride.
-    const key = SWITCH_KEYS[event.code];
-    if (key) {
-      if (!typing && !event.repeat && state !== 'broken') flip(key);
-      return;
-    }
-    if (state === 'playing') {
+    const one = switches.find(({ code }) => code === event.code);
+    if (one) {
+      if (!typing && !event.repeat && state !== 'broken') flip(one);
+    } else if (event.code === 'KeyT') {
+      if (!typing && !event.repeat && state !== 'broken') toggleSettings();
+    } else if (state === 'playing') {
       if (event.code === 'Escape') go('paused');
-      else if (event.code === 'KeyT' && !typing) toggleTuning();
     } else if (!typing && event.code !== 'Escape' && state !== 'broken') {
       event.preventDefault();
       go('playing');
@@ -140,28 +149,10 @@ function start(): void {
   });
 
   const neutral = neutralControls();
+  let said = '';
   const say = (text: string) => {
     if (text !== said) message.textContent = said = text;
   };
-
-  /** The kite's place in the sky as a clock face, the bar, the wind, and a marker when the kite is out of the picture. */
-  function showKite(): void {
-    const { pose, world } = game;
-    const { kite } = world;
-    wind.hidden = !kite;
-    kiteMarker.hidden = true;
-    if (!kite) return;
-    const half = Math.round((12 + (kite.clock() * 180) / Math.PI / 30) * 2);
-    const hour = ((Math.floor(half / 2) + 11) % 12) + 1;
-    towSpeed.textContent = world.roped ? `Kite at ${hour}:${half % 2 ? '30' : '00'}, power ${Math.round(kite.bar * 100)}%` : 'Kite let go';
-    windArrow.style.transform = `rotate(${view.windAngle()}rad)`;
-    const at = view.findKite(pose);
-    if (at.seen || state !== 'playing') return;
-    kiteMarker.hidden = false;
-    kiteMarker.style.left = `${50 + 45 * at.x}%`;
-    kiteMarker.style.top = `${50 - 43 * at.y}%`;
-    kiteMarker.style.setProperty('--turn', `${Math.atan2(at.x, at.y)}rad`);
-  }
 
   function frame(now: number): void {
     requestAnimationFrame(frame);
@@ -173,18 +164,11 @@ function start(): void {
     if (state === 'playing') sound.update(game.pose);
     if (took) meter.add(took, game.physicsTime, game.physicsSteps, game.stepper.dropped);
 
-    speed.textContent = String(Math.round(game.pose.speed * 3.6));
-    showKite();
-    if (!game.pose.kite) towSpeed.textContent = game.pose.wave ? '' : game.pose.roped ? `Tow ${game.world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
-    const { world } = game;
-    if (world.mode === 'crashed') say(`${CAUSES[world.crashCause!]}. Press R, or wait a moment.`);
-    else if (world.mode === 'swimming') say('You stopped. Press R to ride again.');
-    else if (world.kite && !world.roped) say('You let the kite go. Press R to ride again.');
-    else if (world.kite && world.kite.wet > 0) say('Your kite is in the water. It will relaunch by itself.');
-    else if (world.kite?.relaunching) say('Relaunching the kite');
-    else if (world.kite && world.kite.hold < 0.5) say(world.kite.power > 0.05 ? 'The kite stalled. Let the bar out with ↓' : 'The kite stalled');
-    else if (world.kite && world.kite.power > 0.4 && world.telemetry.speed > TOO_FAST) say('Too much pull to hold. Let the bar out with ↓');
-    else say('');
+    const { pose, world, watch } = game;
+    speed.textContent = String(Math.round(pose.speed * 3.6));
+    if (!pose.kite) pull.textContent = pose.wave ? '' : pose.roped ? `Tow ${world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
+    kiteReadout.update(game, view, state === 'playing');
+    say(watch.ending ? `${ended(watch.ending, world)}\n${again(world)}` : paddling(world, watch.caught) || direction(world, watch.length(world)) || kiteReadout.advice(game));
   }
   document.body.dataset.state = 'waiting';
   requestAnimationFrame(frame);

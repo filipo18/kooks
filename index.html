@@ -13,7 +13,7 @@
 
     <div id="readout">
       <p class="speed"><span id="speed">0</span> km/h</p>
-      <p id="tow-speed">Tow 8.0 m/s</p>
+      <p id="pull"></p>
       <p id="wind" hidden><svg id="wind-arrow" viewBox="-10 -10 20 20" width="20" height="20" aria-hidden="true"><path d="M0 8V-7M-5 -2 0 -8 5 -2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg> Wind</p>
     </div>
     <div id="kite-marker" hidden><span></span>Kite</div>
@@ -23,27 +23,40 @@
     <main id="cover">
       <h1>Kooks</h1>
       <p id="cover-action">Click or press any key to ride.</p>
-      <dl>
+      <dl data-for="surf">
+        <div id="paddle-keys" hidden><dt><kbd>W</kbd> <kbd>Space</kbd></dt><dd>To catch the wave, hold W to paddle. Press Space to stand up once it has you</dd></div>
+        <div><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Turn. On a right, D goes up the wave and A comes down it. On a left, the other way round</dd></div>
+        <div><dt><kbd>W</kbd></dt><dd>Weight forward, for speed</dd></div>
+        <div><dt><kbd>S</kbd></dt><dd>Weight back. Tighter turns with A or D, slower on its own</dd></div>
+        <div><dt><kbd>Space</kbd></dt><dd>Hold to bend your legs, let go to push up</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>Same wave again</dd></div>
+        <div><dt><kbd>N</kbd></dt><dd>Next wave</dd></div>
+        <div><dt><kbd>P</kbd></dt><dd>Practise turns on a tow rope</dd></div>
+        <div><dt><kbd>T</kbd></dt><dd>Settings</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
+      </dl>
+      <dl data-for="rope kite" hidden>
         <div><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Lean on an edge to carve</dd></div>
         <div><dt><kbd>W</kbd> <kbd>S</kbd></dt><dd>Weight forward, or back to brake</dd></div>
         <div><dt><kbd>S</kbd> <kbd>D</kbd></dt><dd>Hold both to slide. S and A for the other side</dd></div>
         <div><dt><kbd>Space</kbd></dt><dd>Hold to crouch, let go to pop</dd></div>
-        <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Tow speed, on the rope</dd></div>
-        <div><dt><kbd>P</kbd></dt><dd>Surf, or practise on the rope</dd></div>
+        <div data-for="rope"><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Faster or slower tow</dd></div>
+        <div data-for="rope"><dt><kbd>X</kbd></dt><dd>Let go of the rope</dd></div>
+        <div data-for="kite"><dt><kbd>X</kbd></dt><dd>Let go of the kite</dd></div>
         <div><dt><kbd>V</kbd></dt><dd>Waves on or off</dd></div>
-        <div><dt><kbd>X</kbd></dt><dd>Let go of the rope or the kite</dd></div>
         <div><dt><kbd>R</kbd></dt><dd>Start again</dd></div>
-        <div><dt><kbd>T</kbd></dt><dd>Tuning</dd></div>
+        <div><dt><kbd>P</kbd></dt><dd>Back to surfing</dd></div>
+        <div><dt><kbd>T</kbd></dt><dd>Settings</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
       </dl>
     </main>
 
     <div id="corner">
-      <button id="surf-button" type="button" aria-pressed="true">Surf</button>
-      <button id="waves-button" type="button" aria-pressed="false">Waves</button>
-      <button id="panel-button" type="button" aria-controls="panel" aria-expanded="false">Tuning</button>
+      <button id="waves-button" type="button" aria-pressed="false" data-for="rope kite" hidden>Waves</button>
+      <button id="rope-button" type="button" aria-pressed="false">Rope practice</button>
+      <button id="panel-button" type="button" aria-controls="panel" aria-expanded="false">Settings</button>
     </div>
-    <aside id="panel" aria-label="Tuning" hidden></aside>
+    <aside id="panel" aria-label="Settings" hidden></aside>
     <noscript>Kooks needs JavaScript to run.</noscript>
     <script type="module" src="/src/app/main.ts"></script>
   </body>

@@ -100,13 +100,14 @@ export class Surfer {
   private spring = 0;
   private crouched = false;
 
-  start(vel: Vec3): void {
+  /** Begins to ride with legs this long, m. */
+  start(vel: Vec3, legs: number): void {
     this.n.splice(0, 3, 0, 1, 0);
     for (const v of [this.shove, this.twist, this.water, this.push]) v.fill(0);
     this.lastVel.splice(0, 3, ...vel);
     this.press.fill(0);
     this.effort = 1;
-    this.legTarget = STANDING;
+    this.legTarget = this.legLength = legs;
     this.pushing = this.crouched = false;
     this.further = this.hang = this.lean = this.rise = this.ahead = this.edge = this.trim = this.turn = this.swing = this.swingVel = 0;
     this.leanGoal = this.leanGoalVel = this.leanVel = this.aheadVel = this.bankHabit = this.reach = this.reachVel = this.spring = this.hollow = 0;

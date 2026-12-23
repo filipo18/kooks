@@ -1,5 +1,19 @@
 import type { Pose } from '../render/pose.ts';
 
+/** The roar is at its loudest this near the break, m. */
+const ROAR_NEAR = 5;
+
+/**
+ * How loud the breaking wave is where the rider is, 0 to 1. In the white water it is all around. Away from it, each
+ * doubling of the distance halves it, about as for a long line of white water. A wave that never breaks is silent.
+ */
+export function roar({ wave, time, riderPos: [x, y, z] }: Pose): number {
+  if (!wave || wave.peelSpeed(time) === 0) return 0;
+  const clear = Math.max(0, (z - wave.breakZ(time)) * wave.side);
+  const away = Math.hypot(clear, x - wave.crestX(time));
+  return Math.max(wave.foamAt(x, y, z, time), Math.min(1, ROAR_NEAR / (away + 1e-6)));
+}
+
 /** Wind and water, made from filtered noise. Nothing to download. */
 export class Sound {
   private context: AudioContext | null = null;
@@ -7,6 +21,8 @@ export class Sound {
   private wind!: { gain: GainNode; filter: BiquadFilterNode };
   private hiss!: { gain: GainNode; filter: BiquadFilterNode };
   private rush!: { gain: GainNode; filter: BiquadFilterNode };
+  private roar!: { gain: GainNode; filter: BiquadFilterNode };
+  private rumble!: { gain: GainNode; filter: BiquadFilterNode };
   private loud = 0;
   on = true;
 
@@ -20,7 +36,8 @@ export class Sound {
     this.context = context;
     this.master = context.createGain();
     this.master.gain.value = 0;
-    this.master.connect(context.destination);
+    // Right beside the break everything is loud at once. This keeps it from crackling.
+    this.master.connect(context.createDynamicsCompressor()).connect(context.destination);
 
     const seconds = 4;
     const buffer = context.createBuffer(1, context.sampleRate * seconds, context.sampleRate);
@@ -47,6 +64,8 @@ export class Sound {
     this.wind = voice('bandpass', 420, 0.7, 0);
     this.rush = voice('lowpass', 500, 0.4, 1.3);
     this.hiss = voice('highpass', 2600, 0.3, 2.1);
+    this.roar = voice('lowpass', 500, 0.3, 2.9);
+    this.rumble = voice('lowpass', 90, 0.8, 0.6);
   }
 
   /** Pass null to fade out, for pauses. */
@@ -62,10 +81,15 @@ export class Sound {
     ease(this.wind.gain.gain, 0.04 + 0.4 * speed ** 1.6, 0.15);
     ease(this.wind.filter.frequency, 260 + 650 * speed, 0.15);
     // The board hums along the water, hisses when it's worked hard, and goes quiet in the air.
-    ease(this.rush.gain.gain, wet * (0.1 + 0.5 * speed) * (pose.mode === 'riding' ? 1 : 0.15));
+    ease(this.rush.gain.gain, wet * ((pose.wave ? 0.04 : 0.1) + (pose.wave ? 0.75 : 0.5) * speed) * (pose.mode === 'crashed' || pose.mode === 'swimming' ? 0.15 : 1));
     ease(this.rush.filter.frequency, 260 + 900 * speed + 120 * Math.min(8, kilowatts));
     this.loud += (Math.min(1, Math.max(0, kilowatts - 0.9) / 7) - this.loud) * 0.35;
     ease(this.hiss.gain.gain, 0.42 * this.loud, 0.03);
     ease(this.hiss.filter.frequency, 3200 - 1700 * this.loud, 0.05);
+    // Far off a break is only a low roll. Close by it gets bright as well as loud.
+    const near = roar(pose);
+    ease(this.roar.gain.gain, 0.75 * near, 0.12);
+    ease(this.roar.filter.frequency, 220 + 1900 * near ** 1.5, 0.12);
+    ease(this.rumble.gain.gain, 1.6 * near, 0.12);
   }
 }

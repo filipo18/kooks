@@ -9,6 +9,7 @@ import {
 import { choleskyFactor, choleskySolve } from './solver.ts';
 import { BODY_INERTIA, createTumble, stepTumble, type Tumble } from './tumble.ts';
 import { defaultTuning, type Tuning } from './tuning.ts';
+import { Paddler, startLying, type Footing } from './surf/catch.ts';
 import { startOnFace } from './surf/start.ts';
 import { Surfer, type Body } from './surf/surfer.ts';
 import { makeWave, type SurfWave } from './surf/wave.ts';
@@ -319,8 +320,9 @@ const BODY_RADIUS = 0.14;
 const HEAD_AT = 1.55;
 
 /** Swimming is what happens when a rider stops: the board sinks, they slip off it and tread water. */
-export type Mode = 'riding' | 'crashed' | 'swimming';
-export type CrashCause = 'fell in' | 'flipped' | 'hard landing' | 'overstretched' | 'pulled over';
+/** Paddling is lying on the board in front of a wave, until the rider is on their feet. */
+export type Mode = 'riding' | 'paddling' | 'crashed' | 'swimming';
+export type CrashCause = 'fell in' | 'flipped' | 'hard landing' | 'overstretched' | 'pulled over' | 'nose dive';
 
 export interface Assists {
   steadyCarving: boolean;
@@ -335,6 +337,8 @@ export interface Switches {
   surf: boolean;
   kite: boolean;
   waves: boolean;
+  /** Start a surf ride lying in front of the wave, and paddle into it. */
+  paddle?: boolean;
 }
 
 export interface WorldOptions {
@@ -346,6 +350,8 @@ export interface WorldOptions {
   wave?: SurfWave;
   /** Decides which waves turn up. */
   seed?: number;
+  /** The wave that seed gives, for anyone who already has it. Making one takes a while. */
+  wave?: SurfWave | null;
   /** Hull samples along and across the board. */
   stations?: number;
   across?: number;
@@ -436,6 +442,8 @@ export class World {
   /** How far above the hips the pull takes hold, m. A harness holds it lower than two hands on a handle. */
   pullHeight = HELD_AT;
   tumble: Tumble | null = null;
+  /** The rider while they lie on the board, and their hold on the keys just after. Only on rides that start paddling. */
+  paddler: Paddler | null = null;
 
   /** Held in place of the tow rope while `roped`, on rides that began with the kite switched on. */
   kite: Kite | null = null;
@@ -534,7 +542,7 @@ export class World {
     this.tuning = options.tuning ?? defaultTuning();
     this.assists = { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true, ...options.assists };
     this.switches = { surf: false, kite: false, waves: false, ...options.switches };
-    this.wave = options.wave ?? (this.switches.surf ? makeWave(options.seed ?? 0) : null);
+    this.wave = this.switches.surf ? options.wave ?? makeWave(options.seed ?? 0) : null;
     this.surfer = this.wave && !options.passiveLegs ? new Surfer() : null;
     this.sea = new Sea(options.seed);
     this.water = options.water ?? this.wave ?? this.sea;
@@ -625,8 +633,12 @@ export class World {
     this.stance.start();
     this.pullHeight = this.kite ? HOOKED_AT : HELD_AT;
     if (this.kite) this.leanOut(this.kite);
-    if (this.wave) this.dropIn(this.wave);
-    this.surfer?.start(this.boardVel);
+    this.paddler = null;
+    if (this.wave && this.switches.paddle) this.lieDown(this.wave);
+    else if (this.wave) {
+      this.dropIn(this.wave);
+      this.surfer?.start(this.boardVel, STANDING);
+    }
     this.storedEnergy = this.mechanicalEnergy();
     this.measure();
   }
@@ -643,6 +655,37 @@ export class World {
     const body = start.up;
     const reach = (this.board.deckHeight + STANDING - 0.05) / length(body);
     for (let i = 0; i < 3; i++) this.riderPos[i] = start.boardPos[i] + STANCE_CENTRE * start.forward[i] + reach * body[i];
+  }
+
+  /** Starts lying on the board in front of the wave. */
+  private lieDown(wave: SurfWave): void {
+    wave.begin(this.time);
+    const { boardMass, riderMass } = this.tuning;
+    const start = startLying(wave, this.time, this.board, boardMass + riderMass);
+    this.boardPos.splice(0, 3, ...start.boardPos);
+    this.boardRot.splice(0, 4, ...start.boardRot);
+    this.riderPos.splice(0, 3, ...start.riderPos);
+    this.boardVel.fill(0);
+    this.riderVel.fill(0);
+    this.mode = 'paddling';
+    this.paddler = new Paddler();
+    const { a, b, rot, board, water, boardPos, boardVel, boardSpin, riderPos, riderVel } = this;
+    const resist: Footing['resist'] = (n0, n1, n2, arm, k, flow) => {
+      this.aim(n0, n1, n2, arm);
+      this.addDrag(k, flow);
+    };
+    this.lyingOn = { a, b, rot, board, water, boardPos, boardVel, boardSpin, riderPos, riderVel, resist };
+  }
+
+  /** What a lying rider pushes on. */
+  private lyingOn!: Footing;
+
+  /** The legs take over from the joint that held the rider while getting up, right where they are. */
+  private standUp(): void {
+    this.mode = 'riding';
+    this.legTarget = this.telemetry.legLength;
+    this.surfer?.start(this.boardVel, this.legTarget);
+    this.storedEnergy = this.mechanicalEnergy();
   }
 
   /** Starts a kite ride already leaning against the pull, with the board on its edge. */
@@ -675,6 +718,7 @@ export class World {
 
   private ride(controls: Controls): void {
     const { towAcceleration } = this.tuning;
+    if (this.paddler) controls = this.paddler.read(controls, STEP);
     if (controls.release && this.roped) {
       this.roped = false;
       this.kite?.letGo();
@@ -686,10 +730,10 @@ export class World {
       if (this.roped) this.kite.control(controls, kiteParking || this.settling, stallRecovery, this.stance, this.riderVel, this.tuning, STEP);
     } else this.towSpeed = clamp(this.towSpeed + clamp(controls.power, -1, 1) * towAcceleration * STEP, 0, 14);
 
-    if (this.surfer) this.feelWave(this.surfer, controls);
+    if (this.mode !== 'paddling' && this.surfer) this.feelWave(this.surfer, controls);
     else {
       this.readSwell();
-      this.easeControls(controls);
+      if (this.mode !== 'paddling') this.easeControls(controls);
     }
     this.telemetry.splash = 0;
     for (let i = 0; i < SUBSTEPS; i++) {
@@ -697,6 +741,7 @@ export class World {
       this.towX += this.towSpeed * H;
       this.substep();
       if (this.mode === 'riding' && !this.options.neverCrash) this.checkCrash();
+      else if (this.mode === 'paddling') this.checkPaddler();
     }
     this.telemetry.splash /= SUBSTEPS;
     this.measure();
@@ -782,7 +827,7 @@ export class World {
     this.ankleCount = 0;
 
     // Masses on the diagonal, and the board's inertia turned into world space.
-    const riderMass = this.mode === 'riding' ? t.riderMass : 1e6;
+    const riderMass = this.tumble ? 1e6 : t.riderMass;
     for (let i = 0; i < 3; i++) {
       a[i * N + i] = t.boardMass;
       a[(i + 6) * N + i + 6] = riderMass;
@@ -807,6 +852,9 @@ export class World {
       b[7] -= riderMass * GRAVITY * H;
       this.addBody();
       this.addLegs();
+    } else if (this.mode === 'paddling') {
+      b[7] -= riderMass * GRAVITY * H;
+      this.paddler!.push(this.lyingOn, STANCE_CENTRE, this.time, H);
     }
 
     choleskyFactor(a, N);
@@ -819,7 +867,7 @@ export class World {
       this.boardVel[i] = x[i];
       this.boardSpin[i] = x[i + 3];
       this.boardPos[i] += x[i] * H;
-      if (this.mode === 'riding') {
+      if (!this.tumble) {
         this.riderVel[i] = x[i + 6];
         this.riderPos[i] += x[i + 6] * H;
       }
@@ -1834,6 +1882,16 @@ export class World {
       e += 0.5 * t.legStiffness * (this.legTarget - l) ** 2;
     }
     return e;
+  }
+
+  private checkPaddler(): void {
+    const { paddler, boardPos: p, riderPos, tuning: t, telemetry: tel } = this;
+    const end = paddler!.thrown(this.lyingOn, this.time, H);
+    if (end) return this.crash(end);
+    this.toWorldArm([STANCE_CENTRE, this.board.deckHeight, 0], this.foot);
+    tel.legLength = Math.hypot(riderPos[0] - p[0] - this.foot[0], riderPos[1] - p[1] - this.foot[1], riderPos[2] - p[2] - this.foot[2]);
+    tel.legForce = t.riderMass * GRAVITY;
+    if (paddler!.up) this.standUp();
   }
 
   private checkCrash(): void {
