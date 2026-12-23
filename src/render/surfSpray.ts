@@ -108,17 +108,23 @@ export class SurfSpray {
     const cross = relative.dot(side);
     const speed = Math.min(1, relative.length() / 8);
     const cut = Math.abs(bank) * speed + Math.abs(cross) * 0.12;
-    const hard = Math.min(1, Math.max(0, cut - 0.12) * (0.65 + 0.35 * Math.min(1.5, pose.load)));
+    const load = Math.max(0, Math.min(1.5, pose.load));
+    // A quick change of heading sweeps the loaded tail through the water.
+    const sweep = Math.min(1, Math.abs(pose.turnRate) / 3);
+    const snap = sweep * Math.min(1, Math.abs(bank) * speed * load);
+    const hard = Math.min(1, Math.max(0, cut - 0.12) * (0.45 + 0.3 * load) + 0.5 * snap);
     this.owedByBoard += (320 * speed + 2400 * hard) * dt;
     const centre = new Vector3(...boardPos).addScaledVector(normal, wave ? water.depth + 0.035 : 0.025);
     const at = new Vector3(), velocity = new Vector3();
     for (; this.owedByBoard >= 1; this.owedByBoard--) {
       const out = Math.abs(bank) > 0.15 ? -Math.sign(bank) : Math.random() < 0.5 ? 1 : -1;
-      const back = 0.24 + 0.56 * Math.random();
+      const back = 0.8 - (0.56 - 0.34 * snap) * Math.random();
       at.copy(centre).addScaledVector(nose, -back).addScaledVector(side, out * 0.16);
-      const jet = (0.55 + 0.85 * Math.random()) * (1.3 * speed + 3.8 * hard);
-      const lift = (0.35 + Math.random()) * (0.9 * speed + 2.8 * hard);
-      velocity.copy(current).addScaledVector(relative, 0.15 + 0.36 * Math.random())
+      // The top of the fan rises more steeply, then falls behind under drag.
+      const height = Math.random();
+      const jet = (0.55 + 0.85 * Math.random() - 0.36 * snap * height) * (1.3 * speed + 3.8 * hard);
+      const lift = (0.35 + height) * (0.9 * speed + 2.8 * hard + 2.4 * snap);
+      velocity.copy(current).addScaledVector(relative, 0.15 + (0.36 - 0.2 * snap) * Math.random())
         .addScaledVector(side, out * jet).addScaledVector(normal, lift);
       const mist = Math.random() < 0.28;
       this.throwDrop(at.x, at.y, at.z, velocity.x, velocity.y, velocity.z, mist ? 0.20 + 0.18 * Math.random() : 0.25 + 0.45 * Math.random() + 0.2 * hard,
