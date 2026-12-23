@@ -1,3 +1,5 @@
+import { BUMPS } from './bumps.ts';
+
 /** Draws the body's picture: each point of the body lands where its picture has it, and carries where it is on the standing body. */
 export const SUIT_VERTEX = /* glsl */ `
   in vec2 kind;
@@ -16,16 +18,6 @@ export const SUIT_VERTEX = /* glsl */ `
     gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
   }`;
 
-const NOISE = /* glsl */ `
-  float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-  float noise(vec3 p) {
-    vec3 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-      mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-  }
-  float rough3(vec3 p) { return 0.5 * noise(p) + 0.3 * noise(p * 2.1 + 7.0) + 0.2 * noise(p * 4.3 + 3.0); }`;
-
 /**
  * The suit, the skin and the eyes. The body stands with its arms a little out, facing x, y up. Heights are in metres, and
  * become slopes at the end. Both sides are alike, so z is always taken as positive.
@@ -42,7 +34,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
   uniform vec3 shoulder, elbow, hand, hip, knee, foot, toes, head, neck, eye;
   uniform vec3 tips[5];
   uniform vec3 middleOfEye;
-  ${NOISE}
+  ${BUMPS}
 
   vec3 body(vec3 p) { return vec3(p.xy, abs(p.z)); }
   float along(vec3 p, vec3 a, vec3 b) { vec3 d = b - a; return dot(p - a, d) / dot(d, d); }
@@ -85,19 +77,13 @@ export const SUIT_FRAGMENT = /* glsl */ `
     return vec3(colour, smoothed, low * smoothstep(-0.03, 0.0, q.x - 0.01));
   }
 
-  float drops(vec3 p, float size, float many) {
-    vec3 g = p / size;
-    vec3 i = floor(g);
-    float best = 0.0;
-    for (int n = 0; n < 8; n++) {
-      vec3 c = i + vec3(n & 1, (n >> 1) & 1, (n >> 2) & 1);
-      float r = hash(c + 3.7);
-      if (r > many) continue;
-      vec3 at = c + 0.5 * (vec3(hash(c), hash(c + 11.0), hash(c + 23.0)) - 0.5);
-      float wide = 0.12 + 0.2 * hash(c + 5.0) * hash(c + 9.0);
-      best = max(best, max(0.0, 1.0 - dot(g - at, g - at) / (wide * wide)) * wide);
-    }
-    return best * size;
+  // How far above the edge of the hair, m. scripts/makeSurfer.ts plants the hair along the same line.
+  float aboveLine(vec3 q) {
+    float edge = mix(1.638, 1.655, smoothstep(-0.07, -0.02, q.x));
+    edge = mix(edge, 1.712, clamp((q.x + 0.02) / 0.05, 0.0, 1.0));
+    edge = mix(edge, 1.728, clamp((q.x - 0.03) / 0.04, 0.0, 1.0));
+    edge = mix(edge, 1.752, clamp((q.x - 0.07) / 0.035, 0.0, 1.0));
+    return q.y - edge;
   }
 
   float height(vec3 p, float inside) {
@@ -114,7 +100,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
       h += 0.0009 * smoothstep(0.0, 0.0025, inside) - 0.0006 * line(inside - 0.02, 0.0014);
       vec3 k = panel(q);
       // Knee pads have ribs, the smooth rubber fine lines.
-      h += k.z * 0.0008 * smoothstep(0.35, 0.65, 0.5 + 0.5 * sin((q.y - 1.4 * abs(q.z - knee.z)) * 420.0)) * smoothstep(0.004, 0.01, s.x);
+      h += k.z * 0.0004 * smoothstep(0.35, 0.65, 0.5 + 0.5 * sin((q.y - 1.4 * abs(q.z - knee.z)) * 420.0)) * smoothstep(0.004, 0.01, s.x);
       h += 0.00012 * k.y * sin(q.y * 1900.0);
       h += 0.0022 * (rough3(p * vec3(24.0, 30.0, 24.0)) - 0.5) * (1.0 - 0.5 * k.y);
     } else {
@@ -149,9 +135,9 @@ export const SUIT_FRAGMENT = /* glsl */ `
     float turn = atan(across.x, across.z + 0.001);
     vec3 w = vec3(cos(turn), sin(turn), 0.0) * 1.3;
     float bump = 0.035 * (noise(vec3(w.xy * 1.6, run * 9.0)) - 0.5);
-    float lines = noise(vec3(w.xy * 1.1 + 4.0, (run + bump) * 62.0));
+    float lines = noise(vec3(w.xy * 1.9 + 4.0, (run + bump) * 46.0)) * (0.45 + 0.8 * noise(vec3(w.xy * 1.4, run * 21.0 + 5.0)));
     float fine = noise(vec3(w.xy * 2.0 + 9.0, (run - bump) * 130.0));
-    return bent * (0.0052 * smoothstep(0.25, 0.85, lines) + 0.0016 * fine);
+    return bent * (0.0062 * smoothstep(0.2, 0.85, lines) + 0.0016 * fine);
   }
 
   void main() {
@@ -214,13 +200,16 @@ export const SUIT_FRAGMENT = /* glsl */ `
       float beard = smoothstep(0.075, 0.045, length(chin * vec3(0.7, 0.85, 0.8))) * smoothstep(0.012, -0.012, q.y - eye.y + 0.052 - 0.25 * q.z);
       colour *= 1.0 - 0.38 * beard * (0.6 + 0.4 * noise(p * 900.0));
       vec3 brow = q - vec3(0.14, eye.y + 0.021 - 0.12 * pow(abs(q.z - 0.036), 1.0) * step(0.036, q.z), 0.036);
-      float hair = smoothstep(0.0052, 0.0024, abs(brow.y)) * smoothstep(0.024, 0.016, abs(brow.z)) * step(0.06, q.x);
+      float hair = smoothstep(0.0052, 0.0024, abs(brow.y)) * smoothstep(0.024, 0.008, abs(brow.z)) * step(0.06, q.x);
       colour = mix(colour, vec3(0.05, 0.026, 0.014), hair * (0.65 + 0.35 * noise(vec3(q.z * 900.0, q.y * 300.0, 1.0))));
       vec3 lip = q - vec3(0.15, eye.y - 0.0755, 0.0);
       float lips = smoothstep(1.0, 0.75, length(vec2(lip.y / 0.0085, lip.z / 0.025))) * step(0.11, q.x);
       colour = mix(colour, vec3(0.36, 0.125, 0.085), 0.7 * lips);
       float lash = smoothstep(0.0165, 0.0135, distance(q, eye + vec3(0.004, 0.0, 0.0)));
       colour *= 1.0 - 0.55 * lash;
+      float scalp = smoothstep(-0.004, 0.008, aboveLine(q) - 0.007 * smoothstep(0.07, 0.11, q.x) + 0.008 * (noise(p * 220.0) - 0.5)) * step(head.y - 0.03, q.y);
+      scalp *= 1.0 - smoothstep(0.077, 0.081, q.z) * step(q.y, 1.73);
+      colour = mix(colour, vec3(0.022, 0.012, 0.007), 0.93 * scalp);
       shine = 0.46 - 0.14 * smoothstep(0.4, 0.65, runs) - 0.06 * face + 0.08 * patches;
     }
     // A bead of water is smooth, and darkens what it sits on.
@@ -229,26 +218,4 @@ export const SUIT_FRAGMENT = /* glsl */ `
     colour *= 1.0 - 0.1 * bead;
     outLook = vec4(pow(max(colour, 0.0), vec3(1.0 / 2.2)), clamp(shine, 0.04, 1.0));
     outSlopes = vec4(clamp(slope, -1.0, 1.0), clamp(fold, -1.0, 1.0)) * 0.5 + 0.5;
-  }`;
-
-/** Grows a picture over its edges, so the empty parts next to them don't bleed in. */
-export const GROW_EDGES = /* glsl */ `
-  precision highp float;
-  uniform sampler2D look, slopes;
-  uniform int far;
-  layout(location = 0) out vec4 outLook;
-  layout(location = 1) out vec4 outSlopes;
-  void main() {
-    ivec2 at = ivec2(gl_FragCoord.xy), most = textureSize(look, 0) - 1;
-    outLook = texelFetch(look, at, 0);
-    outSlopes = texelFetch(slopes, at, 0);
-    if (outLook.a > 0.0) return;
-    vec4 a = vec4(0.0), b = vec4(0.0);
-    float n = 0.0;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      ivec2 to = clamp(at + ivec2(x, y) * far, ivec2(0), most);
-      vec4 c = texelFetch(look, to, 0);
-      if (c.a > 0.0) { a += c; b += texelFetch(slopes, to, 0); n++; }
-    }
-    if (n > 0.0) { outLook = a / n; outSlopes = b / n; }
   }`;

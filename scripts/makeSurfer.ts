@@ -296,6 +296,60 @@ function simpler(all: number[], wanted: number): number[] {
 }
 const simple = simpler(index, SIMPLE);
 
+// Wet hair, combed back by the wind and the water: locks that each start on the scalp and follow the head.
+let seed = 11;
+const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const skull = [...inBody].filter((i) => (weights[i].get('head') ?? 0) > 0.6 && v[i][1] > 1.58);
+const skullOut = normalsOf(v);
+const nearest = (p: P) => skull.reduce((best, i) => (Math.hypot(...sub(v[i], p)) < Math.hypot(...sub(v[best], p)) ? i : best), skull[0]);
+/** How far above the edge of the hair a place on the head is, m. The shader that paints the scalp has the same line. */
+const HAIRLINE: [number, number][] = [[-0.07, 1.638], [-0.02, 1.655], [0.03, 1.712], [0.07, 1.728], [0.105, 1.752], [0.2, 1.765]];
+const aboveLine = (p: P) => {
+  let k = 1;
+  while (k < HAIRLINE.length - 1 && p[0] > HAIRLINE[k][0]) k++;
+  const [[x0, y0], [x1, y1]] = [HAIRLINE[k - 1], HAIRLINE[k]];
+  return p[1] - mix(y0, y1, Math.min(1, Math.max(0, (p[0] - x0) / (x1 - x0))));
+};
+const LOCKS = 460;
+const KNOTS = 7;
+const headFaces = faces.filter((f) => f.part === 0 && f.at.every(([i]) => (weights[i].get('head') ?? 0) > 0.6 && v[i][1] > 1.6));
+const areas = headFaces.map((f) => Math.hypot(...cross(sub(v[f.at[1][0]], v[f.at[0][0]]), sub(v[f.at[2][0]], v[f.at[0][0]]))));
+const total = areas.reduce((a, b) => a + b, 0);
+const hair: number[] = [];
+let locks = 0;
+while (locks < LOCKS) {
+  let pick = chance() * total;
+  let f = 0;
+  while ((pick -= areas[f]) > 0 && f < areas.length - 1) f++;
+  const [a, b, c] = [chance(), chance(), chance()];
+  const corners = headFaces[f].at.map(([i]) => v[i]);
+  const root = [0, 1, 2].map((k) => (corners[0][k] * a + corners[1][k] * b + corners[2][k] * c) / (a + b + c)) as P;
+  // Not on the ears.
+  if (aboveLine(root) < 0.002 || (Math.abs(root[2]) > 0.079 && root[1] < 1.725)) continue;
+  const side = Math.sign(root[2]) || 1;
+  const topness = smooth(1.735, 1.785, root[1]);
+  const behind = smooth(0, -0.05, root[0]);
+  const long = mix(mix(0.07, 0.085, behind), 0.125, topness) * mix(0.75, 1.25, chance());
+  // A little to one side, as a parting that has fallen apart.
+  let way = unit([mix(mix(-0.85, -0.2, behind), -1, topness), mix(mix(-0.75, -1, behind), -0.05, topness), side * mix(0.05, 0.12, topness) + 0.25 * topness + 0.3 * (chance() - 0.5)]);
+  const lift = mix(0.004, 0.014, chance()) + 0.006 * topness;
+  let p = root;
+  for (let k = 0; k < KNOTS; k++) {
+    const t = k / (KNOTS - 1);
+    const i = nearest(p);
+    const up = skullOut[i];
+    const off = dot(sub(p, v[i]), up);
+    p = add(p, up, lift * Math.sin(Math.min(1, t * 2.2) * 1.57) * (1 - 0.35 * t) - off + (k ? 0 : -0.001));
+    hair.push(...p);
+    way = unit(add(way, [0, -0.16 - 0.1 * t, 0]));
+    // Along the skin, not through it.
+    way = unit(add(way, up, -dot(way, up)));
+    p = add(p, way, long / (KNOTS - 1));
+  }
+  locks++;
+}
+
 const count = points.length;
 const place = new Int16Array(count * 3);
 const picture = new Uint16Array(count * 2);
@@ -319,8 +373,8 @@ points.forEach(({ p, u, part: which }, i) => {
   kind[i * 2] = which === 1 ? -127 : Math.max(-127, Math.min(127, Math.round(suit[p] * 2000)));
   kind[i * 2 + 1] = which;
 });
-const parts = [place, picture, bones, share, kind, new Uint16Array(index), new Uint16Array(simple)];
-const about = Buffer.from(JSON.stringify({ points: count, triangles: index.length / 3, simple: simple.length / 3, joints: Object.fromEntries(Object.entries(joints).map(([n, p]) => [n, p.map((x) => +x.toFixed(4))])) }));
+const parts = [place, picture, bones, share, kind, new Uint16Array(index), new Uint16Array(simple), Int16Array.from(hair, (x) => Math.round(x * 16000))];
+const about = Buffer.from(JSON.stringify({ points: count, triangles: index.length / 3, simple: simple.length / 3, locks: LOCKS, knots: KNOTS, joints: Object.fromEntries(Object.entries(joints).map(([n, p]) => [n, p.map((x) => +x.toFixed(4))])) }));
 const pad = (b: Buffer) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, 32)]);
 const size = Buffer.alloc(4);
 size.writeUInt32LE(pad(about).length);

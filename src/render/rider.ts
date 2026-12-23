@@ -2,16 +2,19 @@ import { Bone, Group, Matrix4, Quaternion, Skeleton as Bones, SkinnedMesh, Vecto
 import { clamp, smoothstep } from '../sim/math.ts';
 import { ARMS_REACH, DRAWN_LOWER, FOOT_SPREAD, HELD_AT, STANCE_CENTRE } from '../sim/world.ts';
 import { BONES } from './body/bones.ts';
+import { Hair } from './body/hair.ts';
 import { theBody } from './body/bodyFile.ts';
 import { settle } from './body/settle.ts';
 import { joint, Skeleton } from './body/skeleton.ts';
 import { suitMaterial } from './body/skin.ts';
 import { copyStance, emptyStance, mixStances, type Stance } from './body/stance.ts';
 import { Sway } from './body/sway.ts';
+import { Leash } from './leash.ts';
 import { lying } from './paddler.ts';
 import type { Pose } from './pose.ts';
 
 export const UP = new Vector3(0, 1, 0);
+const HEAD = BONES.indexOf('head');
 /** From the middle of the board up to the deck under the feet, m. */
 const DECK = 0.024;
 /** How long one kind of pose takes to become another, s. */
@@ -56,6 +59,8 @@ export class RiderFigure {
   private readonly bones = BONES.map(() => new Bone());
   private readonly bends = { value: new Float32Array(BONES.length) };
   private mesh: SkinnedMesh | null = null;
+  private hair: Hair | null = null;
+  private leash: Leash | null = null;
   private readonly now = emptyStance();
   private readonly before = emptyStance();
   private readonly drawn = emptyStance();
@@ -68,7 +73,7 @@ export class RiderFigure {
   private readonly velocity = new Vector3();
   private readonly last = new Vector3();
 
-  constructor(renderer: WebGLRenderer) {
+  constructor(renderer: WebGLRenderer, leashed = false) {
     void theBody().then((body) => {
       this.skeleton = new Skeleton(body.joints);
       this.mesh = new SkinnedMesh(body.full, suitMaterial(renderer, body, this.bends));
@@ -76,7 +81,18 @@ export class RiderFigure {
       // It is drawn wherever its bones are, which three can't tell from the mesh.
       this.mesh.frustumCulled = false;
       this.mesh.castShadow = this.mesh.receiveShadow = true;
-      this.group.add(this.mesh);
+      this.hair = new Hair(body);
+      this.group.add(this.mesh, this.hair.mesh);
+      if (leashed) this.group.add((this.leash = new Leash(body)).group);
+    });
+  }
+
+  /** Draws fewer triangles, for computers that can't keep up. */
+  plain(on: boolean): void {
+    void theBody().then((body) => {
+      if (!this.mesh) return;
+      this.mesh.geometry = on ? body.simple : body.full;
+      this.hair?.plain(on);
     });
   }
 
@@ -114,6 +130,8 @@ export class RiderFigure {
     copyStance(drawn, now, ground.middle);
     skeleton.solve(now);
     skeleton.move(this.bones, this.bends.value);
+    this.hair?.follow(this.bones[HEAD].matrixWorld, ground.middle, pose.riderPos, this.fresh, dt);
+    this.leash?.follow(skeleton, ground, pose.boardPos, new Vector3(...pose.boardVel), this.fresh, dt);
     if (holding) {
       const grip = (s: 'L' | 'R') => skeleton.at(`hand${s}`, `finger31${s}`).addScaledVector(now.palms[s === 'L' ? 0 : 1], skeleton.held[1]);
       this.handle.copy(grip('L')).add(grip('R')).multiplyScalar(0.5);
@@ -209,7 +227,9 @@ export class RiderFigure {
       out.elbows[i].copy(UP).multiplyScalar(-1).addScaledVector(right, away * 0.75).addScaledVector(out.chestFacing, -0.35).normalize();
       if (holding) {
         const way = tow.clone().sub(middle).normalize().addScaledVector(UP, -0.12).normalize();
-        this.hold(out, i, this.handle.clone().addScaledVector(right, away * 0.1), way, UP.clone().negate().addScaledVector(way, -0.15), skeleton);
+        // The bar is square to the rope.
+        const bar = new Vector3().crossVectors(way, UP).normalize();
+        this.hold(out, i, this.handle.clone().addScaledVector(bar, away * 0.105), way, UP.clone().negate().addScaledVector(way, -0.15), skeleton);
       } else {
         const beat = 0.06 * Math.sin(this.time * 3 + i) + 0.3 * pose.flail;
         out.hands[i].copy(out.hips).addScaledVector(spine, 0.36 + beat).addScaledVector(right, away * 0.52).addScaledVector(out.chestFacing, 0.2);
