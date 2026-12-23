@@ -10,7 +10,7 @@ import { Game } from './game.ts';
 import { KiteReadout } from './kiteReadout.ts';
 import { Meter } from './meter.ts';
 import { Panel } from './panel.ts';
-import { again, ended, paddling } from './words.ts';
+import { again, direction, ended, paddling } from './words.ts';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = find<HTMLCanvasElement>('view');
@@ -168,7 +168,7 @@ function start(): void {
     speed.textContent = String(Math.round(pose.speed * 3.6));
     if (!pose.kite) pull.textContent = pose.wave ? '' : pose.roped ? `Tow ${world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
     kiteReadout.update(game, view, state === 'playing');
-    say(watch.ending ? `${ended(watch.ending, world)}\n${again(world)}` : paddling(world, watch.caught) || kiteReadout.advice(game));
+    say(watch.ending ? `${ended(watch.ending, world)}\n${again(world)}` : paddling(world, watch.caught) || direction(world, watch.length(world)) || kiteReadout.advice(game));
   }
   document.body.dataset.state = 'waiting';
   requestAnimationFrame(frame);

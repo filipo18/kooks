@@ -344,6 +344,8 @@ export interface WorldOptions {
   water?: Water;
   /** Decides which waves turn up. */
   seed?: number;
+  /** The wave that seed gives, for anyone who already has it. Making one takes a while. */
+  wave?: SurfWave | null;
   /** Hull samples along and across the board. */
   stations?: number;
   across?: number;
@@ -530,7 +532,7 @@ export class World {
     this.tuning = options.tuning ?? defaultTuning();
     this.assists = { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true, ...options.assists };
     this.switches = { surf: false, kite: false, waves: false, ...options.switches };
-    this.wave = this.switches.surf ? makeWave(options.seed ?? 0) : null;
+    this.wave = this.switches.surf ? options.wave ?? makeWave(options.seed ?? 0) : null;
     this.sea = new Sea(options.seed);
     this.water = options.water ?? this.wave ?? this.sea;
     this.board = buildBoard(this.tuning, options.stations, options.across);

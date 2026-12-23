@@ -1,6 +1,7 @@
 import { blendPose, emptyPose, readPose } from '../render/pose.ts';
 import type { Controls } from '../sim/controls.ts';
 import { applySetting, record, recordedSteps, startRecording, type Recording, type Setting } from '../sim/recording.ts';
+import { makeWave, type SurfWave } from '../sim/surf/wave.ts';
 import { TUNING, type Tuning } from '../sim/tuning.ts';
 import { STEP, World, type Assists, type Switches } from '../sim/world.ts';
 import { intact, RideWatch } from './rideWatch.ts';
@@ -33,10 +34,18 @@ export class Game {
     [this.world, this.recording] = this.begin();
   }
 
+  /** The wave of this visit's current seed, kept because making one takes about 50 ms. A new one is made while the picture cuts. */
+  private made: { seed: number; wave: SurfWave } | null = null;
+
+  private wave(): SurfWave {
+    if (this.made?.seed !== this.seed) this.made = { seed: this.seed, wave: makeWave(this.seed) };
+    return this.made.wave;
+  }
+
   private begin(restarts = 0): [World, Recording] {
     const { seed } = this;
     // The world keeps its own copies, so a recording can tell what changed and when.
-    const world = new World({ tuning: { ...this.tuning }, assists: this.assists, switches: this.switches, seed });
+    const world = new World({ tuning: { ...this.tuning }, assists: this.assists, switches: this.switches, seed, wave: this.switches.surf ? this.wave() : null });
     // Counts as a restart, so the camera and wake start over too.
     world.restarts = restarts;
     readPose(world, this.now);

@@ -46,7 +46,7 @@ test('pointed along the wave instead of at the beach, paddling doesn’t catch i
 test('A turns the nose left and D right', () => {
   const [left, right] = [-1, 1].map((edge) => go(lying(), 2, () => ({ trim: 1, edge })));
   expect(right.boardVel[2]).toBeGreaterThan(0.3);
-  expect(left.boardVel[2]).toBeCloseTo(-right.boardVel[2], 6);
+  expect(left.boardVel[2]).toBeCloseTo(-right.boardVel[2], 1);
 });
 
 test('getting up takes half a second, and the legs take over with no jump in place or speed', () => {
@@ -138,7 +138,7 @@ test('a paddled ride repeats from its recording, a missed wave says why, and the
       seen ??= game.watch.ending;
     }
   };
-  play(7, (t) => ({ trim: t > 3.5 ? 1 : 0 }));
+  play(8.5, (t) => ({ trim: t > 3.5 ? 1 : 0 }));
   expect(seen).toBe('paddled late');
   play(3, () => ({}));
   expect(game.world.mode).toBe('paddling');

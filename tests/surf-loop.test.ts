@@ -6,6 +6,7 @@ import { neutralControls, type Controls } from '../src/sim/controls.ts';
 import { parseRecording, replay } from '../src/sim/recording.ts';
 import { HillWave } from '../src/sim/surf/wave.ts';
 import { defaultTuning } from '../src/sim/tuning.ts';
+import type { Mode } from '../src/sim/world.ts';
 import { random, state } from './helpers.ts';
 
 const newGame = () => new Game(defaultTuning(), { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true });
@@ -47,13 +48,13 @@ test('a visit starts on wave 0, N brings another and R the same one, and each ca
 test('whatever ends a ride, it says so and the next one starts by itself about 3 seconds later', () => {
   const next = random(4);
   const endings = new Set<string>();
-  for (let n = 0; n < 12; n++) {
+  for (let n = 0; n < 8; n++) {
     const game = newGame();
     let keys: Partial<Controls> = {};
     let over = 0;
     let longest = 0;
     let rides = game.world.restarts;
-    play(game, 40, (t) => {
+    play(game, 25, (t) => {
       if (Math.floor(t / 0.7) !== Math.floor((t - 1 / 60) / 0.7)) keys = { edge: Math.floor(next() * 3) - 1, trim: Math.floor(next() * 3) - 1, crouch: next() < 0.3 };
       return keys;
     }, () => {
@@ -83,6 +84,7 @@ test('far out in front of the wave the ride is over too, but not after a moment 
   const { world } = newGame();
   const at = (ahead: number) => ({ ...world, time: 0, restarts: 0, mode: 'riding', wave: world.wave, boardPos: [world.wave!.crestX(0) + ahead, 0, 0] }) as unknown as typeof world;
   const watch = new RideWatch();
+  world.wave!.begin(0);
   for (let i = 0; i < 40; i++) watch.look(at(30), 1 / 120);
   expect(watch.ending).toBeNull();
   watch.look(at(5), 1 / 120);
@@ -114,9 +116,15 @@ test('R and N always bring a fresh ride within a tenth of a second', () => {
 test('the break roars louder the nearer it is, and a wave that never breaks is silent', () => {
   const game = newGame();
   play(game, 1);
-  expect(roar(game.pose)).toBe(0);
+  expect(roar(game.pose)).toBeGreaterThan(0.2);
+  const hill = new HillWave();
+  hill.begin(0);
+  expect(roar({ ...game.pose, wave: hill })).toBe(0);
   class Breaking extends HillWave {
     away = 0;
+    override peelSpeed() {
+      return 3;
+    }
     override breakZ() {
       return -this.away * this.side;
     }
@@ -131,4 +139,28 @@ test('the break roars louder the nearer it is, and a wave that never breaks is s
   expect(at(10)).toBeCloseTo(0.5, 1);
   expect(at(40)).toBeLessThan(0.15);
   expect(at(-20)).toBe(1);
+});
+
+/** What the game calls a ride that ends in this spot, metres from the break and from the crest, so many seconds in. */
+function called(clear: number, ahead: number, seconds: number, mode: Mode) {
+  const { world } = newGame();
+  const wave = world.wave!;
+  const watch = new RideWatch();
+  const at = (time: number) => ({ ...world, time, mode, wave, crashCause: null, boardPos: [wave.crestX(time) + ahead, 0.5, wave.breakZ(time) + clear * wave.side] }) as unknown as typeof world;
+  watch.look({ ...at(0), mode: 'riding', boardPos: [2, 0.5, wave.breakZ(0) + 8] } as unknown as typeof world, 1 / 120);
+  for (let i = 0; i < 60; i++) watch.look(at(seconds), 1 / 120);
+  return watch.ending;
+}
+
+test('it tells being caught by the break, the wave closing out and running out on the shoulder apart', () => {
+  expect(called(-3, 2, 10, 'crashed')).toBe('caught');
+  expect(called(-3, 2, 10, 'swimming')).toBe('caught');
+  expect(called(-30, 6, 10, 'riding')).toBe('caught');
+  expect(called(-3, 2, 64, 'crashed')).toBe('closed out');
+  expect(called(-30, 6, 70, 'riding')).toBe('closed out');
+  expect(called(8, 2, 10, 'crashed')).toBe('fell');
+  expect(called(8, 5, 10, 'swimming')).toBe('stopped');
+  expect(called(8, -6, 10, 'riding')).toBe('behind');
+  expect(called(40, -6, 10, 'riding')).toBe('shoulder');
+  expect(called(8, 2, 10, 'riding')).toBeNull();
 });

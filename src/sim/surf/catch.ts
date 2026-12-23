@@ -9,6 +9,10 @@ const WATER_DENSITY = 1025;
 
 /** How far in front of the crest a rider waits for the wave, m. */
 const WAIT_AHEAD = 24;
+/** How far ahead of the break they wait, in wave heights, counted from when the wave picks them up. Nearer it is too steep to
+ * get to the feet, further out too flat to be picked up. And how fast they come away from the wave on the way there, m/s. */
+const BREAK_AHEAD = 6;
+const MOVING = 1.4;
 /** Where the weight of a lying rider is, m from the middle of the board and above the deck. */
 const LIE_AT = -0.12;
 const LIE_ABOVE = 0.11;
@@ -262,8 +266,8 @@ export class Paddler {
 /** Lying on the flat in front of the wave, facing the beach, as deep in the water as rider and board float. */
 export function startLying(wave: SurfWave, time: number, board: BoardShape, mass: number): { boardPos: Vec3; boardRot: Quat; riderPos: Vec3 } {
   const x = wave.crestX(time) + WAIT_AHEAD;
-  // As far from the break when the wave gets here as a rider who starts standing is.
-  const z = wave.breakZ(time + WAIT_AHEAD / wave.speed) - wave.breakZ(time);
+  // The break runs along the wave while it comes in.
+  const z = wave.peelSpeed(time) > 0 ? wave.breakZ(time + WAIT_AHEAD / (wave.speed - MOVING)) + wave.side * BREAK_AHEAD * wave.height : 0;
   const sample = emptySample();
   const lifted = (y: number) => {
     let volume = 0;

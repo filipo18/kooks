@@ -4,15 +4,14 @@ import type { Pose } from '../render/pose.ts';
 const ROAR_NEAR = 5;
 
 /**
- * How loud the breaking wave is where the rider is, 0 to 1. Each doubling of the distance halves it, about as for a long
- * line of white water. A wave that never breaks is silent.
+ * How loud the breaking wave is where the rider is, 0 to 1. In the white water it is all around. Away from it, each
+ * doubling of the distance halves it, about as for a long line of white water. A wave that never breaks is silent.
  */
-export function roar({ wave, time, riderPos: [x, , z] }: Pose): number {
-  if (!wave) return 0;
-  const past = (z - wave.breakZ(time)) * wave.side;
-  // Behind the break the white water is right alongside. Ahead of it the sound comes from the break itself.
-  const away = Math.hypot(Math.max(0, past), x - wave.crestX(time));
-  return Math.min(1, ROAR_NEAR / (away + 1e-6)) * (away > 150 ? 0 : 1);
+export function roar({ wave, time, riderPos: [x, y, z] }: Pose): number {
+  if (!wave || wave.peelSpeed(time) === 0) return 0;
+  const clear = Math.max(0, (z - wave.breakZ(time)) * wave.side);
+  const away = Math.hypot(clear, x - wave.crestX(time));
+  return Math.max(wave.foamAt(x, y, z, time), Math.min(1, ROAR_NEAR / (away + 1e-6)));
 }
 
 /** Wind and water, made from filtered noise. Nothing to download. */
