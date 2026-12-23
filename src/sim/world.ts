@@ -1,4 +1,4 @@
-import { buildBoard, RAIL_HEIGHT, type BoardShape } from './boardShape.ts';
+import { buildBoard, RAIL_HEIGHT, surfBoard, type BoardShape } from './boardShape.ts';
 import { neutralControls, type Controls } from './controls.ts';
 import { Kite, windAt } from './kite.ts';
 import { HANGS_LOOSE, KiteStance } from './kiteStance.ts';
@@ -346,11 +346,9 @@ export interface WorldOptions {
   assists?: Partial<Assists>;
   switches?: Partial<Switches>;
   water?: Water;
-  /** The wave to surf, in place of the one the seed would give. */
-  wave?: SurfWave;
   /** Decides which waves turn up. */
   seed?: number;
-  /** The wave that seed gives, for anyone who already has it. Making one takes a while. */
+  /** The wave to surf, in place of making the one the seed gives, which takes a while. */
   wave?: SurfWave | null;
   /** Hull samples along and across the board. */
   stations?: number;
@@ -546,7 +544,7 @@ export class World {
     this.surfer = this.wave && !options.passiveLegs ? new Surfer() : null;
     this.sea = new Sea(options.seed);
     this.water = options.water ?? this.wave ?? this.sea;
-    this.board = buildBoard(this.tuning, options.stations, options.across);
+    this.board = buildBoard(this.wave ? surfBoard(this.tuning) : this.tuning, options.stations, options.across);
     const { boardMass: m, boardLength: l, boardWidth: w } = this.tuning;
     const t = this.board.thickness;
     this.inertia = [(m * (w * w + t * t)) / 14, (m * (l * l + w * w)) / 14, (m * (l * l + t * t)) / 14];

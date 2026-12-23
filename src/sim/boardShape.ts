@@ -34,6 +34,11 @@ export interface BoardShape {
 
 export const RAIL_HEIGHT = 0.05;
 
+/** The board for a wave: the same one, with its nose and tail bent up to fit the hollow at the foot of it. */
+export function surfBoard(tuning: Tuning): Tuning {
+  return { ...tuning, noseRocker: tuning.surfNoseRocker, tailRocker: tuning.surfTailRocker };
+}
+
 export function buildBoard(tuning: Tuning, stations = 10, across = 3): BoardShape {
   const { boardLength: length, boardWidth: width } = tuning;
   const volume = tuning.boardVolume / 1000;

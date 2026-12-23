@@ -46,6 +46,8 @@ export const TUNING = define({
   surfLean: { group: 'Surf', value: 44, min: 20, max: 60, unit: 'deg', note: 'How far a surfer leans in a full turn' },
   surfDrive: { group: 'Surf', value: 14, min: 0, max: 25, unit: 'deg', note: 'How much further with S, off the tail. More turns tighter' },
   surfTilt: { group: 'Surf', value: 48, min: 30, max: 60, unit: 'deg', note: 'How far the feet tilt the board from the water in a turn' },
+  surfNoseRocker: { group: 'Surf', value: 0.2, min: 0, max: 0.3, unit: 'm', note: 'Nose lift on a wave. Less digs in at the foot of a steep one' },
+  surfTailRocker: { group: 'Surf', value: 0.08, min: 0, max: 0.15, unit: 'm', note: 'Tail lift on a wave. More turns tighter and runs slower' },
   surfFinHold: { group: 'Surf', value: 350, min: 50, max: 1000, unit: 'N', note: 'Side push that breaks the tail loose on a wave. Less slides sooner' },
 
   legStiffness: { group: 'Legs', value: 7000, min: 2000, max: 20000, unit: 'N/m', note: 'Springiness of the legs' },

@@ -271,7 +271,7 @@ export class Surfer {
     const working = Math.min(1.5, Math.abs(this.turn) / GRAVITY);
     const quickBack = E('QB', 0.12) * smoothstep(E('Q0', 8), E('Q1', 12), speed);
     const back = -E('HB', 0.08) - 0.06 * working - quickBack;
-    const hang = -E('DH', 0.6) * clamp(this.further - 0.05, 0, 0.4) * smoothstep(3, 7, speed);
+    const hang = -E('DH', 0) * clamp(this.further - 0.05, 0, 0.4) * smoothstep(3, 7, speed);
     const hangVel = clamp(8 * (hang - this.hang), -E('HR', 0.6), 0.3);
     this.hang += hangVel * dt;
     const off = hipsAhead - back - this.reach - this.hang;
