@@ -56,6 +56,7 @@ export class RiderFigure {
   protected took = 0;
   /** True for the first picture after a restart. */
   protected fresh = true;
+  protected wasStanding = false;
   private readonly bones = BONES.map(() => new Bone());
   private readonly bends = { value: new Float32Array(BONES.length) };
   private mesh: SkinnedMesh | null = null;
@@ -116,11 +117,13 @@ export class RiderFigure {
     this.mode = pose.mode;
     this.changed = Math.min(1, this.changed + dt / CHANGE);
 
+    const standing = pose.mode === 'riding' || (pose.mode === 'paddling' && pose.rise > 0.05);
     if (pose.mode === 'crashed' || pose.mode === 'swimming') this.loose(pose, ground, now);
     else {
-      if (pose.mode === 'riding' || pose.rise > 0.05) this.stand(pose, ground, tow, now, skeleton);
+      if (standing) this.stand(pose, ground, tow, now, skeleton);
       if (pose.mode === 'paddling') lying(pose, ground, now);
     }
+    this.wasStanding = standing;
     const back = ground.middle.clone().negate();
     copyStance(now, now, back);
     if (this.changed < 1) mixStances(before, now, smoothstep(0, 1, this.changed), now);

@@ -201,3 +201,20 @@ test('the ponytail swings under acceleration and resets at the next wave', () =>
   surfer.update({ ...pose, restarts: ++restart }, 0, TOW, 1 / 60);
   expect(tip().distanceTo(rest)).toBeLessThan(0.001);
 });
+
+test.each(['paddling', 'crashed', 'swimming'] as const)('a pop-up after %s starts without a previous push', (mode) => {
+  const state = surfer as unknown as { extension: number; trim: number };
+  let id = ++restart;
+  const frame = (reach: number, change: Partial<Pose>) =>
+    surfer.update(leaning(0, reach, 0, { ...change, restarts: id }), 0, TOW, 1 / 60);
+  frame(0.65, { trim: 1 });
+  frame(0.85, { trim: 1 });
+  expect(state.extension).toBeGreaterThan(0.1);
+  if (mode === 'paddling') id = ++restart;
+  frame(0.3, { mode, rise: 0 });
+  frame(0.4, { mode: 'paddling', rise: 0.1 });
+  expect(state.extension).toBe(0);
+  expect(state.trim).toBe(0);
+  frame(0.45, { mode: 'paddling', rise: 0.2 });
+  expect(state.extension).toBeGreaterThan(0.1);
+});

@@ -40,9 +40,10 @@ export class SurferFigure extends RiderFigure {
     const reach = legs.length();
     const body = legs.clone().divideScalar(Math.max(0.1, reach));
     const dt = this.took;
-    const ease = (now: number, wanted: number, quick: number) => (this.fresh ? wanted : now + (wanted - now) * (1 - Math.exp(-quick * dt)));
+    const first = this.fresh || !this.wasStanding;
+    const ease = (now: number, wanted: number, quick: number) => (first ? wanted : now + (wanted - now) * (1 - Math.exp(-quick * dt)));
     // Leg speed leads the arms through the push, and reverses as the knees absorb the landing.
-    const rate = this.fresh || dt <= 0 ? 0 : (reach - this.reach) / dt;
+    const rate = first || dt <= 0 ? 0 : (reach - this.reach) / dt;
     this.reach = reach;
     this.extension = ease(this.extension, clamp(rate / 1.6, -1, 1), 10);
     this.low = ease(this.low, clamp((TALL - reach) / (TALL - FOLDED) + 0.11 * clamp(pose.load - 1, -0.6, 1.4) + 0.1 * Math.abs(pose.edge), 0, 1), 12);
