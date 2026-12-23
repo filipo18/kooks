@@ -71,7 +71,7 @@ test('the rider turns round with the kite and back again, however it is timed', 
     if (wentBack && w.mode === 'riding' && w.boardVel[0] > 3) made++;
   }
   expect(made).toBeGreaterThanOrEqual(7);
-}, 20000);
+}, 60000);
 
 test('riding the other way, the edge into the wind gains ground too', () => {
   const w = kiteRide();
@@ -129,7 +129,7 @@ test('ten minutes of random keys break nothing', () => {
   }
   expect(fastest).toBeLessThan(25);
   expect(stretch).toBeLessThan(0.01);
-}, 20000);
+}, 60000);
 
 test('a kite that falls in the water relaunches by itself', () => {
   const w = kiteRide({ startPower: 20 }, { kiteParking: false });

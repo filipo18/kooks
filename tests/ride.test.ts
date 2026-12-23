@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Controls } from '../src/sim/controls.ts';
-import { cutBack, DEG, freeTurn, noseOf, NO_ASSISTS, random, ride, ropeOf, turned, world } from './helpers.ts';
+import { cutBack, DEG, fallsTurning, freeTurn, noseOf, NO_ASSISTS, random, ride, ropeOf, turned, world } from './helpers.ts';
 
 test('with no assists and no input, the rider planes steadily for 30 seconds', () => {
   const w = world({ assists: NO_ASSISTS });
@@ -332,7 +332,7 @@ test.each([[8, 145], [11, 195], [14, 230]])('with no rope, an edge alone keeps t
 });
 
 test.each([
-  [8, 145, 2.3], [11, 195, 2.3], [14, 210, 3],
+  [8, 145, 2.3], [11, 195, 2.3], [14, 235, 3],
 ])('with speed and no rope, S and an edge turn the board right round, at %i m/s', (towSpeed, least, soon) => {
   const edgeOnly = freeTurn(towSpeed, () => ({ edge: 1 }));
   for (const side of [-1, 1]) {
@@ -341,9 +341,33 @@ test.each([
       const what = `side ${side}, S after ${from} s`;
       expect(turn.fell, what).toBeNull();
       expect(turn.all, what).toBeGreaterThan(least);
+      // S uses up the speed sooner, so the board comes round a little less than with an edge alone. The rider hardly does.
+      expect(turn.all, what).toBeGreaterThan(edgeOnly.all * 0.94);
+      expect(turn.rider, what).toBeGreaterThan(edgeOnly.rider * 0.97);
       expect(turn.quarter, what).toBeLessThan(soon);
       expect(turn.quarter, what).toBeLessThan(edgeOnly.quarter);
     }
+  }
+});
+
+test.each([5, 6, 7])('S and an edge pressed together in a slow turn with no rope turn the rider, not just the board, at %i m/s', (towSpeed) => {
+  const edgeOnly = freeTurn(towSpeed, () => ({ edge: 1 }));
+  for (const side of [-1, 1]) {
+    for (const from of [0, 0.3]) {
+      const turn = freeTurn(towSpeed, (t) => ({ edge: side, trim: t >= from ? -1 : 0 }));
+      const what = `side ${side}, S after ${from} s`;
+      expect(turn.fell, what).toBeNull();
+      expect(turn.rider, what).toBeGreaterThan(edgeOnly.rider);
+    }
+  }
+});
+
+test.each([5, 6.5])('tapping S in a slow turn with no rope does not throw the rider, at %f m/s', (towSpeed) => {
+  const next = random(towSpeed * 100 + 3);
+  for (let i = 0; i < 40; i++) {
+    const [every, tap, from, start] = [0.3 + 0.6 * next(), 0.1 + 0.3 * next(), next(), 1 + next()];
+    const w = world({ tuning: { towSpeed } });
+    expect(fallsTurning(w, start, 3.2, i % 2 ? 1 : -1, (t) => (t + from) % every < tap), `ride ${i}`).toBe(false);
   }
 });
 

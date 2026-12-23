@@ -45,7 +45,7 @@ Fixed. The pull now starts from nothing while there is still slack, builds up ov
 "Turns feel super nice." What didn't:
 
 - **Drifting back behind the rope took too long.** The rider stood upright, so nothing but the sideways part of the pull turned the board. Now they lean towards the rope and straighten up as they arrive. After a 1.5 s turn at 8 m/s that takes 6.6 s instead of 10.2, and they go half a metre past the middle instead of 4. After a 4 s turn it is hardly sooner, because the board is thrown so wide.
-- **S and an edge after letting go didn't turn the board round.** It skidded nearly straight. Now S drives the turn: 154, 206 and 220 degrees in all from 8, 11 and 14 m/s, where it was 94, 122 and 145. From 14 m/s, D first and then S about 4.5 s after letting go spins the nose round a full circle.
+- **S and an edge after letting go didn't turn the board round.** It skidded nearly straight. Now S drives the turn: 149, 197 and 242 degrees in all from 8, 11 and 14 m/s, where it was 94, 122 and 145. At a 5 m/s tow the board turns 62 degrees and stops. From 14 m/s, D first and then S about 4.5 s after letting go spins the nose round a full circle. The extra lean is the Turn drive setting.
 - **S in hard turns threw the rider.** Now 0 falls in 1,200 rides at 5 to 14 m/s.
 - **A rope that catches during a jump should throw the upper body forward and the legs back.** It pulled on the hips and nothing turned. Now it takes hold above the hips, and with no water under the board that tips the body: 10 to 20 degrees at 8 m/s, up to 34 at 11. The legs trail behind a little.
 - **S on its own should brake and keep the rope tight.** It only tipped the board a little, and from 8 m/s up it even made it drag less. Now the rider sits back over the tail with bent knees, the nose comes up 15 to 22 degrees and the hull digs in. Held at a steady tow, the rope pulls 1.49 times as hard at 5 m/s, 1.34 at 8 and 1.05 at 14. Leaning back once the board points at the rope after a cut back leaves 1.3 m of slack where it was 1.7. Real surfers get less braking than that at 8 m/s, by calculation 1.0 to 1.2 times.
@@ -83,7 +83,8 @@ K turns the kite on, V the waves. Each works without the other, and with both of
 - On the kite, jumps throw the rider about 1 time in 4 even when timed well. Turning round fails with assists off, and often from 40% power up. Pulling the bar past 75% throws the rider, and relaunching from the water usually ends the ride.
 - The kite leaves the picture while overhead. A marker shows where it is.
 - On 2 m swell, 1 ride in 3 with jumps out of turns ends in a fall. The same swell straight at the rider at an 11 m/s tow throws them with no keys held.
-- On swell, turns after letting go of the rope come round less.
+- On swell, turns after letting go of the rope come round less. Tapping S in them falls about 1 time in 40 on the 1 m swell, and 1 in 8 at 2 m.
+- Letting go at a 5 m/s tow with assists off, S in a turn always ends in a fall.
 
 ### MacBook Air checklist
 

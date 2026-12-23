@@ -91,22 +91,36 @@ export function noseOf(w: World): [number, number] {
   return [rot[0], rot[2]];
 }
 
-/** Lets go of the rope and turns until the board is slower than `slowest`, m/s. */
+/**
+ * Lets go of the rope and turns. `all` is how far round the board's path goes until it is slower than `slowest`, m/s,
+ * and `rider` how far the rider's goes until 1.5 m/s, both in degrees.
+ */
 export function freeTurn(towSpeed: number, plan: (t: number) => Partial<Controls>, slowest = 2.5) {
   const w = ride(world({ tuning: { towSpeed } }), 1);
   const path = turned();
+  const riderPath = turned();
   let all = 0;
+  let rider = 0;
   let quarter = Infinity;
   let fell: string | null = null;
   let done = false;
   ride(w, 7, (t) => ({ release: true, ...plan(t) }), (t) => {
     fell ??= w.crashCause;
+    if (w.mode === 'riding' && Math.hypot(w.riderVel[0], w.riderVel[2]) > 1.5) rider = Math.abs(riderPath(w.riderVel[0], w.riderVel[2]));
     done ||= fell !== null || w.telemetry.speed < slowest;
     if (done) return;
     all = Math.abs(path(w.boardVel[0], w.boardVel[2]));
     if (all >= 90) quarter = Math.min(quarter, t);
   });
-  return { all, quarter, fell };
+  return { all, rider, quarter, fell };
+}
+
+/** Lets go after `start` seconds, then holds an edge, with S down whenever `pressed` says. Tells if the rider fell. */
+export function fallsTurning(w: World, start: number, seconds: number, edge: number, pressed: (t: number) => boolean) {
+  let fell = false;
+  ride(w, start);
+  ride(w, seconds, (t) => ({ release: true, edge, trim: pressed(t) ? -1 : 0 }), () => (fell ||= w.crashCause !== null));
+  return fell || w.restarts > 0;
 }
 
 /** Every number that makes up the state of a ride. */

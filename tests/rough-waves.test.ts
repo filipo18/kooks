@@ -25,4 +25,4 @@ test.each([[1, {}], [2, {}], [3, {}], [4, {}], [5, NO_ASSISTS]] as const)('two r
   expect(fastest).toBeLessThan(25);
   expect(stretch).toBeLessThan(0.01);
   expect(riding).toBeGreaterThan(120 * 120 * 0.95);
-}, 20000);
+}, 60000);

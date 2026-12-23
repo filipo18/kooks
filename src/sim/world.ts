@@ -59,6 +59,10 @@ const CATCH_MOST = 1.6;
 /** Leg length upright, and at full stretch in a deep carve. */
 const STANDING = 0.87;
 const STRETCHED = 1;
+/** With no rope to hold them up, riders don't straighten their legs in a carve while the water falls away, or they run out of leg to follow it
+ * down. They keep some bend from the first speed, and all of it from the second, m/s. */
+const DROP_FROM = 0.1;
+const DROP = 0.6;
 /** Against a kite the knees stay bent, to soak up a pull that comes and goes. */
 const KITE_STRETCH = 0.2;
 /** Against a kite the fins hold this many times the side push that breaks a tail loose in a kicked turn. */
@@ -135,15 +139,19 @@ const SETTLE_STEPS = 6 / STEP;
 const KICK_FROM = 4.5;
 /** How much of the lean the rider gives up in a full slide, when there is little grip to lean against. */
 const SLIDE_EASE = 0.35;
-/** With no rope to hold, weight back in a turn drives it: the rider leans this much further, and the board tilts with them. */
-const DRIVE = 0.2;
-/** With no rope the rider holds their lean until this much slower, m/s: on the edge alone, and with all their weight back. */
+/** With no rope to hold, weight back in a turn drives it: the rider leans further, by `turnDrive`. On a swell the board has no hold to spare
+ * for that. From the first of these they lean less extra, and from the second none: how fast the water rises or falls, m/s, plus its push, in g. */
+const ROUGH_FROM = 0.1;
+const ROUGH = 0.5;
+/** With no rope the rider holds their lean until this much slower, m/s. */
 const HOLD_ON = 0.55;
-const HOLD_ON_DRIVING = 0.22;
 /** A slowing board drops its nose. In a turn with no rope the rider sits back by this much, m, between these speeds, m/s. */
 const SIT_BACK = 0.2;
 const SIT_BACK_FROM = 7.5;
 const SIT_BACK_FULL = 4.5;
+/** With the nose this far up the tail is already sinking, and more weight there only drags it under. From the second angle they put none there. */
+const NOSE_HIGH = 12 * DEG;
+const NOSE_HIGHEST = 20 * DEG;
 /** And their hips stay at least this far back in it, m. They get there at this speed, m/s. */
 const HIPS_BACK = 0.16;
 const HIPS_BACK_SPEED = 0.8;
@@ -151,12 +159,17 @@ const HIPS_BACK_SPEED = 0.8;
 const DRIFT = 20;
 /** The hips' height above the water, as a share of leg length, where a rider with no rope starts to come up, and where they have
  * given up half the lean. */
-const HIPS_CLEAR = 0.75;
+const HIPS_CLEAR = 0.8;
 const HIPS_LOW = 0.57;
 /** How far ahead a rider feels their hips drop, s. */
 const SINK_AHEAD = 0.3;
 /** Stamping on the back foot in a turn slower than this, with no rope, spins the board round, m/s. */
 const SPIN_BELOW = 5.2;
+/** It finishes a turn, so the board must have come round this far first. */
+const SPIN_AFTER = 70 * DEG;
+/** The hips can't throw the board round while it is banked. They do it fully below the first angle, and not at all from the second. */
+const SPIN_FLAT = 15 * DEG;
+const SPIN_BANKED = 35 * DEG;
 /** How fast the hips spin the board, rad/s, for how long, s, and how firmly, N m for each rad/s short of that. */
 const SPIN_RATE = 4.5;
 const SPIN_TIME = 0.6;
@@ -186,8 +199,6 @@ const LOOKS = Array.from({ length: 12 }, (_, i) => {
   const [far, way] = [LOOK_AROUND * Math.sqrt((i + 0.5) / 12), i * 2.399963];
   return [far * Math.cos(way), far * Math.sin(way)];
 });
-/** How quickly the ankles take over from the feet's pressure as a crest makes the rider light. Fully at 1 over this, in g. */
-const CREST_LIGHT = 4;
 /** Share of the rise and fall of the chop, and of the swell, that the knees soak up. */
 const CHOP_GIVE = 0.8;
 const SWELL_GIVE = 0.2;
@@ -441,6 +452,8 @@ export class World {
   private armsInVel = 0;
   /** Seconds since the weight went onto the back foot. */
   private stamped = 0;
+  /** How far the board has come round in this turn since the rope was let go, radians, right positive. */
+  private comeRound = 0;
   /** Seconds left of throwing the board round, and whether it still has to come out of that. */
   private spinLeft = 0;
   private spun = false;
@@ -537,7 +550,7 @@ export class World {
     this.wasCrouched = false;
     this.trailing = this.trailVel = 0;
     this.braced = 1;
-    this.popping = this.sprung = this.absorbing = this.kicking = this.spinLeft = this.stamped = 0;
+    this.popping = this.sprung = this.absorbing = this.kicking = this.spinLeft = this.stamped = this.comeRound = 0;
     this.braking = this.brakeHips = 0;
     this.spun = false;
     this.kite = this.switches.kite ? new Kite() : null;
@@ -1053,7 +1066,7 @@ export class World {
       // --- Side to side: lean into the turn, and bank the board to stay under the lean.
       const steady = this.assists.steadyCarving;
       // A slow board can't hold a deep lean. Assisted riders ease off before they find out.
-      const holdOn = this.roped ? 0 : HOLD_ON + (HOLD_ON_DRIVING - HOLD_ON) * driving;
+      const holdOn = this.roped ? 0 : HOLD_ON;
       const carving = steady ? clamp((speed + holdOn - LEAN_FROM) / (LEAN_FULL - LEAN_FROM), 0, 1) : smoothstep(1.5, 6, speed);
       // In a trough the rider weighs more, so the same turn takes less lean. The board can only bank so far from the
       // water either, which leaves less lean for turning up into a face.
@@ -1070,18 +1083,21 @@ export class World {
       const hips = (SINK_AHEAD * (riderVel[1] - footing[4]) - this.sample.depth) / this.legTarget;
       // A fresh stamp on the back foot in a slow turn, with no rope, spins the board round for as long as the keys are held.
       this.stamped = this.trim < -0.4 ? this.stamped + H : 0;
-      const turningIn = Math.min(-w[1] * into, lean * into * 4) > 0.5;
+      this.comeRound = this.roped || into === 0 || this.comeRound * into < 0 ? 0 : this.comeRound - w[1] * H;
+      const turningIn = Math.min(-w[1] * into, lean * into * 4) > 0.5 && this.comeRound * into > SPIN_AFTER;
       if (this.stamped > 0 && this.stamped < STAMP_TIME && this.spinLeft === 0 && turningIn && !this.roped
         && speed > 1 && speed < SPIN_BELOW && wetness > 0.5) {
         this.spinLeft = SPIN_TIME;
         this.spun = true;
       }
-      this.spinLeft = driving * Math.abs(this.edge) > 0.4 ? Math.max(0, this.spinLeft - H) : 0;
+      const flat = 1 - smoothstep(SPIN_FLAT, SPIN_BANKED, Math.abs(bank));
+      this.spinLeft = driving * Math.abs(this.edge) > 0.4 ? Math.max(0, this.spinLeft - flat * H) : 0;
       const spinning = this.spinLeft > 0;
       if (!spinning && speed > 1 && Math.abs(slip) < 30 * DEG) this.spun = false;
       /** How much the rider stands for a board going sideways or backwards. */
       const round = spinning ? 1 : this.spun ? smoothstep(30 * DEG, 60 * DEG, Math.abs(slip)) : 0;
-      const drive = (1 + DRIVE * driving * carving) * (this.roped ? 1 : 0.5 + 0.5 * smoothstep(HIPS_LOW, HIPS_CLEAR, hips));
+      const calm = 1 - smoothstep(ROUGH_FROM, ROUGH, Math.abs(footing[4]) + Math.abs(this.heave));
+      const drive = (1 + (t.turnDrive / 100) * driving * carving * calm) * (this.roped ? 1 : 0.5 + 0.5 * smoothstep(HIPS_LOW, HIPS_CLEAR, hips));
       // In the air there is nothing to lean against, so the rider swings the board back underneath to land on.
       const aim = (wantedLean * eased * drive * (1 - round) - (round * SPIN_BRACE * Math.sin(slip)) / STANDING) * (AIR_LEAN + (1 - AIR_LEAN) * wetness);
       // Letting go of the edge for a pop, the rider hurries upright to push up instead of sideways. Off the water it only throws them over.
@@ -1103,7 +1119,7 @@ export class World {
       let steer = clamp(touch * ((kite ? KITE_BALANCE : 1) * t.balanceStrength * leanError + (kite ? KITE_CALM / pace : 1) * t.leanDamping * (steady ? 1.4 : 1) * leanVelError), -0.6, 0.6);
       if (kite) steer = stance.keepEdge(steer, leanVelError);
       // Feet can only tilt the board so far. Lean harder than that and the rails and fins must hold the rest.
-      const tilt = t.boardTilt * (1 + DRIVE * driving) * DEG;
+      const tilt = t.boardTilt * (1 + (t.turnDrive / 100) * driving) * DEG;
       const held = clamp(lean + this.bankHabit * wetness, tipped - tilt, tipped + tilt);
       const wantedBank = clamp(held + steer * wetness, -BANK_LIMIT, BANK_LIMIT) * (0.4 + 0.6 * wetness);
       const rollTorque = ANKLE_STIFFNESS * (wantedBank - bank);
@@ -1118,9 +1134,10 @@ export class World {
       const tooFar = clamp(Math.abs(slip) - slideAngle, -0.5, 0.5) * sliding;
       // Never ask for so much weight on one foot that there is nothing left to catch a stumble with.
       const furthestBack = FOOT_RESERVE - FOOT_SPREAD;
-      const sitBack = this.roped ? 0 : SIT_BACK * Math.abs(this.edge) * (1 - smoothstep(SIT_BACK_FULL, SIT_BACK_FROM, speed));
+      const tailUp = this.roped ? 1 : 1 - smoothstep(NOSE_HIGH, NOSE_HIGHEST, pitch);
+      const sitBack = this.roped ? 0 : SIT_BACK * tailUp * Math.abs(this.edge) * (1 - smoothstep(SIT_BACK_FULL, SIT_BACK_FROM, speed));
       const slackTurn = this.roped && !kite ? Math.abs(this.edge) * (1 - smoothstep(ARMS_HOLD, HOME_PULL, this.telemetry.tension)) : 0;
-      const shift = this.trim > 0 ? this.trim * (1 - TURN_EASE * slackTurn) : this.trim;
+      const shift = this.trim > 0 ? this.trim * (1 - TURN_EASE * slackTurn) : this.trim * tailUp;
       const shifted = Math.max(furthestBack, 0.02 - (kite ? KITE_STANCE : 0) + (shift * t.weightShift * clamp(speed / 7, 0.3, 1) - sitBack) * (1 - round));
       // --- Weight back with no edge: sit back over the tail and hold the nose up, so the tail digs in and brakes.
       const wound = this.bodySpin[1] / (t.bodySwing + 1e-6);
@@ -1164,8 +1181,8 @@ export class World {
       this.pressure[0] = approach(this.pressure[0], pressAhead, slide);
       this.pressure[1] = approach(this.pressure[1], pressAcross, slide);
 
-      // --- Ankles: small twists, mostly to hold the board level in the air, or in line with the lean over a crest.
-      const rollLeft = clamp((rollTorque - roughForce * this.pressure[1]) * Math.max(air, clamp(-CREST_LIGHT * this.heave, 0, 1)), -45, 45);
+      // --- Ankles: small twists, mostly to hold the board level in the air.
+      const rollLeft = clamp((rollTorque - roughForce * this.pressure[1]) * air, -45, 45);
       const wantedPitch = 4 * DEG - this.trim * 10 * DEG;
       const pitchTwist = clamp(60 * air * (wantedPitch - pitch), -45, 45);
       this.addAnkle(f0, f2, bankVel, ANKLE_DAMPING);
@@ -1179,12 +1196,14 @@ export class World {
       const harder = wantedKick * this.kicking >= 0 && Math.abs(wantedKick) > Math.abs(this.kicking);
       this.kicking = approach(this.kicking, wantedKick, (harder ? KICK_IN : KICK_OUT) * H);
       const kick = this.popping > 0 ? 0 : this.kicking;
+      // After a spin that can be tail first, if that is nearer.
+      const off = this.spun && Math.abs(slip) > Math.PI / 2 ? slip - Math.sign(slip) * Math.PI : slip;
       // With the weight ahead of the fins the water keeps the nose straight, and hips twisting against it only wind up.
       // Behind them it no longer does, and the hips have to.
       const [backFin, frontFin] = this.board.fins;
       const behind = brake * smoothstep(-frontFin.position[0], -backFin.position[0], -STANCE_CENTRE - this.pressure[0]);
-      const swung = -slip * (1 - round) - slideAngle * kick - behind * BRAKE_UNWIND * wound;
-      const effort = spinning ? t.hipTwist : Math.max(45 * Math.max(air, this.airDown), t.hipTwist * behind, t.hipTwist * Math.abs(kick));
+      const swung = -off - slideAngle * kick - behind * BRAKE_UNWIND * wound;
+      const effort = spinning ? t.hipTwist * flat : Math.max(45 * Math.max(air, this.airDown), t.hipTwist * behind, t.hipTwist * Math.abs(kick));
       const turnTo = clamp(spinning ? SPIN_GAIN * (-into * SPIN_RATE - w[1]) : effort * (3 * swung - 0.33 * w[1]), -effort, effort);
       // Twisting the board one way winds the body up the other way. It unwinds against the water. At speeds where the
       // hips kick, it waits while the board is giving way, or it would swing the nose out from under the rider.
@@ -1235,7 +1254,8 @@ export class World {
     const carve = clamp((1 - Math.cos(lean)) / 0.36, 0, 1);
     // Legs stretch in a carve, and reach for the water when the board goes light.
     const stretchOut = this.popping > 0 || this.wasCrouched ? 0 : Math.max(carve, 1 - wetness);
-    const standing = this.legTarget + (STRETCHED - STANDING) * stretchOut * (kite ? KITE_STRETCH : 1);
+    const straighten = kite ? KITE_STRETCH : this.roped ? 1 : 1 - smoothstep(DROP_FROM, DROP, -footing[4]);
+    const standing = this.legTarget + (STRETCHED - STANDING) * stretchOut * straighten;
     if (!options.passiveLegs) this.soakUp(standing);
     const settled = options.passiveLegs ? this.legTarget : standing - this.knees;
     let push = t.legStiffness * (settled - legLength);
