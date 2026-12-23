@@ -37,7 +37,7 @@ void main() {
   float open = sat(vLight.y);
 
   // The face is never quite even: slow swellings along it bend its reflections.
-  vec3 r = ripples(vWater.xy, steep, far);
+  vec4 r = ripples(vWater.xy, steep, far);
   vec3 n = normalize(plain - alongZ * r.x - upFlow * r.y);
   // A ripple can't turn its back to the eye and still be seen.
   float facing = dot(n, toEye);
@@ -49,10 +49,13 @@ void main() {
   vec3 sunHere = sunlight * exp(-(absorb + scatter * 0.25) * crossed);
   vec3 skyHere = skylight(plain) * open;
   float bodyMilk = 0.0;
+  float shut = 0.0;
   float whole = 1.0;
   Foam foam = Foam(0.0, 0.0, 0.0, 0.0, 1.0, vec2(0.0));
   #ifdef SURFACE_FOAM
-  foam = foamAt(vWater.xy, vWater.z, steep, ahead, s, far);
+  // Where the tube shuts there is nothing but foam inside.
+  shut = smoothstep(0.95, 0.6, open) * smoothstep(turns.z + 2.5, turns.z + 0.8, s);
+  foam = foamAt(vWater.xy, max(vWater.z, shut), steep, ahead, s, far);
   // The edge of the lip is torn into fingers and holes, thinner towards the tip.
   float edge = 1.0 - smoothstep(2.0, 15.0, abs(vPlace.z - lipAt.x));
   float thrown = smoothstep(turns.x, turns.x - 0.8, s) * smoothstep(turns.z - 1.0, turns.y - 0.5, s);
@@ -69,6 +72,7 @@ void main() {
   #ifdef GLOW
   body += glowLight(into, crossed, deep, bodyMilk);
   #endif
+  body *= clamp(1.0 + 1.1 * r.w, 0.75, 1.4);
   // The lip is thin enough to see through: sky behind it from inside, the dark tube behind it from outside.
   vec3 tube = deepColour * 0.7 + vec3(0.004, 0.012, 0.012);
   float skyBehind = smoothstep(0.35, -0.2, plain.y) * smoothstep(-0.25, 0.05, -toEye.y + 0.1);
@@ -107,7 +111,8 @@ void main() {
   #ifdef SURFACE_FOAM
   vec3 frothOut = normalize(plain - alongZ * (foam.slope.x + r.x * 0.5) - upFlow * (foam.slope.y + r.y * 0.5));
   // Thin foam on glowing water glows with it.
-  vec3 froth = foamLight(frothOut, toEye, sunHere, open, foam.thick) * foam.tone + body * 0.55;
+  vec3 frothSun = mix(sunHere, vec3(dot(sunHere, vec3(0.33))), 0.5);
+  vec3 froth = foamLight(frothOut, toEye, frothSun, open, foam.thick) * foam.tone + body * 0.55 * (1.0 - shut);
   colour = mix(colour, froth, foam.cover * (0.72 + 0.28 * foam.thick));
   #endif
   if (whole < 0.5) discard;

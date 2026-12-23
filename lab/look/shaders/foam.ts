@@ -53,6 +53,6 @@ Foam foamAt(vec2 water, float amount, float steep, float ahead, float s, float f
 vec3 foamLight(vec3 n, vec3 toEye, vec3 sunHere, float open, float thick) {
   float wrap = sat((dot(n, sun) + 0.25) / 1.25);
   float behind = 0.18 * sat(dot(-toEye, sun)) * (1.0 - 0.6 * thick);
-  return 0.82 / PI * (sunHere * (wrap + behind) + skylight(n) * vec3(1.0, 0.97, 0.90) * open + sunlight * vec3(0.05, 0.075, 0.065));
+  return 0.70 / PI * (sunHere * (wrap + behind) + skylight(n) * vec3(1.0, 0.97, 0.90) * open + sunlight * vec3(0.05, 0.075, 0.065));
 }
 `;

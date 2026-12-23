@@ -87,7 +87,8 @@ void main() {
   float longer = shown + 0.5 * length(blur.xy);
   middle.xy += along * position.x * longer + vec2(-along.y, along.x) * position.y * shown;
   vSeen *= mix(1.0, shown / longer, 0.6);
-  if (far < 0.5) vSeen = 0.0;
+  // Right in front of the lens they would be out of focus.
+  vSeen *= smoothstep(0.5, 3.0, far);
   vSpot = position.xy;
   vPlaceSeen = world;
   gl_Position = projectionMatrix * middle;

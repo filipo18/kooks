@@ -20,6 +20,8 @@ uniform sampler2D depthMap;
 uniform mat4 unproject;
 /** Metres from the break where the lip throws, where it lands, and where the tube has shut. */
 uniform vec3 turns;
+/** How wide one pixel of this pass is, as an angle. */
+uniform float pixelAngle;
 in vec2 vUv;
 out vec4 outColour;
 ${COMMON}
@@ -33,7 +35,7 @@ vec4 roofAt(vec3 p) {
 /** The foam moves on slower than the wave does, so it falls back through it, and keeps turning over. */
 vec3 inFoam(vec3 p) { return vec3(p.x + waveAt.x * 0.35, p.y - time * 0.35, p.z * waveAt.z + waveAt.y); }
 /** Foam per metre here, and how far under the lumpy top this is. detail 0 leaves out the small lumps. */
-vec2 foamHere(vec3 p, bool fine) {
+vec2 foamHere(vec3 p, bool fine, float grainy) {
   vec4 roof = roofAt(p);
   // Counted straight out from the surface, not straight up.
   float over = (p.y - roof.x) * roof.z;
@@ -46,7 +48,8 @@ vec2 foamHere(vec3 p, bool fine) {
   vec4 big = textureLod(heapTile, q * vec3(0.42, 0.50, 0.42), 0.0);
   float lump = (big.r - 0.30) * 1.55;
   float small = fine ? textureLod(heapTile, q * 1.55 + big.b * 0.3, 0.0).r : 0.5;
-  float tiny = fine ? textureLod(heapTile, q * 4.7, 0.0).g : 0.5;
+  float tiny = 0.45;
+  if (fine && grainy > 0.0) tiny = mix(0.45, textureLod(heapTile, q * 4.7, 0.0).g, grainy);
   float rise = 0.42 * roof.y * lump + (small - 0.42) * 0.30 * roof.y + (tiny - 0.45) * 0.13;
   float body = (rise - over) * (1.0 - smoothstep(0.4, 0.6, -over));
   float dense = smoothstep(0.0, 0.03, body) * smoothstep(0.45, 0.8, roof.y) * 90.0;
@@ -63,6 +66,8 @@ vec2 foamHere(vec3 p, bool fine) {
   }
   return vec2(dense, body);
 }
+/** 0 in clear air to 1 well inside. Soft, because a hard edge here would speckle every shadow. */
+float deepIn(float body) { return smoothstep(-0.04, 0.22, body); }
 /** Mist blown back off the top of the lip by wind from the land. */
 float mistHere(vec3 p) {
   float along = smoothstep(3.5, 0.0, p.z - turns.x) * smoothstep(-9.0, 0.0, p.z - turns.y);
@@ -104,28 +109,31 @@ void main() {
 
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float mistGlow = phase(toSun, 0.72) + 0.12;
+  // Lit from the front it would burn out, as it does in photographs exposed for the water.
+  float whiteness = mix(0.17, 0.23, smoothstep(-0.6, 0.3, toSun));
   vec3 light = vec3(0.0);
   float left = 1.0;
-  float footprint = 0.0016;
   t += grain * 0.05;
   for (int i = 0; i < 72; i++) {
     if (t > end || left < 0.02) break;
     vec3 p = from + way * t;
-    vec2 foam = foamHere(p, true);
+    // Lumps smaller than a pixel would only sparkle.
+    float grainy = 1.0 - smoothstep(0.006, 0.018, pixelAngle * t);
+    vec2 foam = foamHere(p, true, grainy);
     float mist = mistHere(p);
     // Long steps through clear air, short ones near and inside the foam.
-    float step = clamp(foam.x > 0.0 ? 0.035 : abs(foam.y) * 0.55, 0.035 + footprint * t, 0.30 + 0.01 * t);
+    float step = clamp(foam.x > 0.0 ? 0.035 : abs(foam.y) * 0.55, 0.035 + pixelAngle * t, 0.30 + 0.01 * t);
     if (mist > 0.0) step = min(step, 0.16);
     if (foam.x > 0.01) {
       // How much foam lies between here and the sun.
       float shade = 0.0;
-      shade += foamHere(p + sunWay * 0.04, true).x * 0.05;
-      shade += foamHere(p + sunWay * 0.13, true).x * 0.11;
-      shade += foamHere(p + sunWay * 0.38, false).x * 0.28;
+      shade += deepIn(foamHere(p + sunWay * 0.05, true, grainy).y) * 2.5;
+      shade += deepIn(foamHere(p + sunWay * 0.14, true, 0.0).y) * 6.0;
+      shade += deepIn(foamHere(p + sunWay * 0.38, false, 0.0).y) * 14.0;
       // Light that has bounced around inside comes through long after the straight beam is gone.
-      vec3 direct = sunlight * (0.70 * exp(-shade * 0.5) + 0.26 * exp(-shade * 0.05) + 0.04);
+      vec3 direct = sunlight * (0.74 * exp(-shade * 0.6) + 0.22 * exp(-shade * 0.05) + 0.04);
       float edge = exp(-max(foam.y, 0.0) * 7.0);
-      vec3 colour = direct * (0.23 + 0.24 * edge * phase(toSun, 0.5) * 4.0) + skylight(vec3(0.0, 1.0, 0.0)) * vec3(1.0, 0.94, 0.82) * (0.10 + 0.22 * edge) + sunlight * vec3(0.018, 0.026, 0.022);
+      vec3 colour = direct * (whiteness + 0.24 * edge * phase(toSun, 0.5) * 4.0) + skylight(vec3(0.0, 1.0, 0.0)) * vec3(1.0, 0.94, 0.82) * (0.06 + 0.24 * edge) + sunlight * vec3(0.018, 0.026, 0.022);
       // Deep in the cracks light has gone through water too.
       colour *= mix(vec3(0.84, 0.95, 0.96), vec3(1.0), edge);
       float gone = 1.0 - exp(-foam.x * step);

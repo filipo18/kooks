@@ -56,7 +56,7 @@ const shared = {
   waveTable: { value: data(table.data) }, waveNormal: { value: data(lit.normal) }, waveLight: { value: data(lit.light) }, waveFlow: { value: data(lit.flow) },
   waveAt: { value: new Vector4(0, 0, 1, 0) }, waveSize: { value: new Vector4(table.rows, table.columns, table.from, table.spacing) },
   roofMap: { value: roof }, roofSpan: { value: new Vector2(...ROOF) }, depthMap: { value: null as Texture | null }, unproject: { value: new Matrix4() },
-  speeds: { value: new Vector2(real?.speed ?? SPEED, PEEL) }, turns: { value: new Vector3(...lit.turns) }, lipAt: { value: new Vector2(...lip) }, screen: { value: new Vector2() },
+  pixelAngle: { value: 0.001 }, speeds: { value: new Vector2(real?.speed ?? SPEED, PEEL) }, turns: { value: new Vector3(...lit.turns) }, lipAt: { value: new Vector2(...lip) }, screen: { value: new Vector2() },
   absorb: { value: new Color(0.80, 0.12, 0.135) }, scatter: { value: new Color(0.8, 1.0, 0.85) },
   glowSize: { value: Number(ask.get('glow') ?? 1.25) }, rippleSize: { value: 1 }, oldFoam: { value: 0.4 }, exposure: { value: 0.62 },
 };
@@ -174,6 +174,7 @@ function draw(): void {
   camera.fov = view.fov;
   camera.updateProjectionMatrix();
   shared.eye.value.copy(camera.position);
+  shared.pixelAngle.value = (2 * Math.tan((view.fov * Math.PI) / 360)) / cloud.height;
 
   timer.run('water and sky', () => {
     renderer.setRenderTarget(picture);
