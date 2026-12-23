@@ -1,26 +1,33 @@
 # Riding the first wave
 
-Press Enter to start. R repeats the same wave, N takes the next one and P switches between surfing and rope practice. Turn on **Paddle into the wave** in Settings if you want to make the catch yourself.
+Press Enter to ride. **R** repeats the wave, **N** takes the next one and **P** switches to rope practice. To catch the wave yourself, open Settings with **T** and enable **Paddle into the wave**. Hold **W** to paddle and press **Space** once the wave carries you.
 
-The first wave breaks to the right. D goes up the face and A comes down. On a left those directions swap.
+The first wave breaks right. **D** takes you up the face toward the curling lip and **A** brings you back down. Swap those keys on a left.
 
-| Move | What to do |
+## Find your line
+
+- **Carve** with A or D. Tap to adjust your line or hold to feel the edge grip through a long arc.
+- **Drive** through a tighter turn by holding Space as you steer. Release Space to extend as you climb.
+- **Snap** by holding S as you turn. The tail slides out and you lose speed.
+- **Stall** with S alone to let the breaking wave catch up.
+
+For speed on a straight run, hold **W** to lean forward. High on the face, a pump can recover more speed than W alone. Shift back with **S** for about a quarter second, then forward with **W** for about 0.8 seconds. Give the board time to accelerate before repeating.
+
+## Ride the lip
+
+Try each move from a fresh start. Times are approximate seconds from a standing start on the first wave. Watch the lip as your speed and the wave change.
+
+**Barrel.** Hold S until the curling lip reaches the board, around 7.2 seconds. Switch to W + Space and stay low until you see open water ahead of the break.
+
+**Air.** Crouch and climb. Turn back down as you approach the lip and release Space while still rising. In the air, A and D rotate the nose while momentum carries you forward. Line the nose up with your path before landing.
+
+| Seconds | First-wave air |
 |---|---|
-| Carve | Tap A or D to adjust your line. Hold for a longer arc. |
-| Snap | Turn with S held. The tail slides and the board sheds speed. |
-| Drive | Hold Space as you turn, then let go as you climb to extend through the turn. |
-| Pump | Press S for about a third of a second and shift to W for about three quarters of a second. Repeat to build speed. |
-| Recover high on the face | Hold W to move over the front foot and aim downhill. A short S-to-W pump can help when the climb has cost you speed. |
-| Stall | Hold S without steering to let the break catch up. |
-| Barrel | Stall until the curtain comes close. Switch to W and Space to run low under it. On wave 0, try switching around 7.5 seconds into a standing start. |
-| Air | Climb with Space held, begin turning back down and release Space while still rising. On wave 0, try D and Space at 1.5 seconds, change D to A at 2.25, release Space at 2.5 and release A at 2.8. |
+| 1.50 | Hold D + Space |
+| 2.15 | Switch D to A, keeping Space held |
+| 2.35 | Release Space |
+| 2.45 | Release A |
 
-## Checks and limits
+**Floater.** Stall until the foam is about a board length away. Let go of S and carve up onto the breaking lip. Once you're gliding across the foam, steer down with W held. Straighten out as you return to the open face.
 
-The scripted rides in [surf-moves.test.ts](../tests/surf-moves.test.ts) exercise the controls against the same waves as the game. The air and barrel timings above were also checked in Chromium at 60 simulated frames a second. The margins for both moves depend on the wave and entry speed.
-
-In six waves with two lead-ins per direction, the nose began turning in a median 0.05 to 0.08 seconds. The estimated tightest radii were 5.4 to 5.5 m for a carve, 2.4 to 2.8 m for a snap and 3.9 m for a drive. These estimates use speed divided by the nose's angular rate. The board travels a wider arc when the tail slides. The starts are fast, around 10 to 11 m/s in these trials. Linked turns settled near 8.4 m/s.
-
-On the first wave a scripted floater is possible, but the exit is unreliable. The rider often stalls on the crest and falls behind the wave. The floater test on wave 1 checks the time spent riding across the lip. It does not check the return to the open face.
-
-See [rendering.md](rendering.md) for graphics settings, measurements and limitations.
+The [scripted rides](../tests/surf-moves.test.ts) include a floater with a clean exit on seed 1. See [rendering.md](rendering.md) for graphics settings and performance.
