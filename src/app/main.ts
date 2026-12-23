@@ -86,6 +86,7 @@ function start(): void {
       if (change(key, value)) view.rebuild(game.tuning);
     },
     sound: (on) => (sound.on = on),
+    lighter: (on) => view.lighter(on),
     ride: () => JSON.stringify(game.recording),
   });
 

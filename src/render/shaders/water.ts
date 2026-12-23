@@ -292,7 +292,7 @@ void main() {
   // Thin foam on glowing water glows with it.
   vec3 froth = foamLight(frothOut, toEye, frothSun, open, foam.thick) * tone + body * 0.55 * (1.0 - shut);
   // In the thick of it light comes from every side, as it does in the whitewater around it.
-  froth = mix(froth, (sunlight * vec3(0.075, 0.084, 0.095) + skylight(vec3(0.0, 1.0, 0.0)) * 0.2) * (0.7 + 0.5 * foam.tone), white);
+  froth = mix(froth, (sunlight * vec3(0.075, 0.084, 0.095) + skylight(vec3(0.0, 1.0, 0.0)) * 0.2) * (0.7 + 0.5 * tone), white);
   colour = mix(colour, froth, foam.cover * (0.72 + 0.28 * foam.thick));
   outColour = vec4(clamp(haze(colour, -toEye, far), 0.0, 60.0), 1.0);
 }

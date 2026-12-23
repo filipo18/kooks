@@ -15,6 +15,7 @@ import { Spray } from './spray.ts';
 import { foamTexture, SKY, skyTexture } from './textures.ts';
 import { SurfCamera } from './surfCamera.ts';
 import { SurferFigure } from './surfRider.ts';
+import { SurfQuality } from './surfQuality.ts';
 import { SurfSky } from './surfSky.ts';
 import { SUNLIGHT } from './surfSun.ts';
 import { SurfSpray } from './surfSpray.ts';
@@ -35,6 +36,7 @@ export class View {
   private readonly scene = new Scene();
   private readonly water = new WaterSurface();
   private readonly surfWave: SurfWaveSurface;
+  private readonly quality = new SurfQuality();
   private readonly surfCamera = new SurfCamera();
   private readonly surfSpray: SurfSpray;
   private readonly surfSky: SurfSky;
@@ -107,6 +109,11 @@ export class View {
     this.board = boardMesh(shape, tuning.boardLength);
     this.spray = new Spray(shape, tuning.boardLength);
     this.scene.add(this.board, this.spray.points);
+  }
+
+  /** Draws surf mode as lightly as it can. Otherwise it only leaves things out when the computer can't keep up. */
+  lighter(on: boolean): void {
+    this.quality.choose(on);
   }
 
   resize(): void {
@@ -194,6 +201,11 @@ export class View {
       camera.updateProjectionMatrix();
     }
     if (surfing) {
+      this.quality.look(dt);
+      const { pixels, fine, whitewater } = this.quality.step;
+      this.film.scale = pixels;
+      this.film.spills = whitewater;
+      this.surfWave.detail(fine, whitewater);
       this.surfWave.look(camera, this.board.position);
       this.surfSpray.look(camera.position);
       this.film.shoot(this.scene, camera, this.surfWave.cloud, pose.time);

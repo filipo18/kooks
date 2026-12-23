@@ -5,6 +5,7 @@ import type { Assists } from '../sim/world.ts';
 export interface PanelActions {
   change(key: Setting, value: number): void;
   sound(on: boolean): void;
+  lighter(on: boolean): void;
   ride(): string;
 }
 
@@ -36,6 +37,8 @@ export class Panel {
 
     const start = this.section('Start of a ride', 'surf');
     start.append(this.toggle('Paddle into the wave', 'Lie on the board, paddle with W and stand up with Space. When off, you start on your feet', false, (on) => actions.change('paddle', on ? 1 : 0)));
+
+    this.section('Picture', 'surf').append(this.toggle('Lighter picture', 'Fewer pixels and simpler whitewater, for a slower computer. When off, the game leaves things out only if it can’t keep up', false, actions.lighter));
 
     const switches = this.section('Assists');
     for (const [key, name, note] of ASSISTS) {
