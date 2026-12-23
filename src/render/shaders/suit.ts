@@ -39,6 +39,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
   vec3 body(vec3 p) { return vec3(p.xy, abs(p.z)); }
   float along(vec3 p, vec3 a, vec3 b) { vec3 d = b - a; return dot(p - a, d) / dot(d, d); }
   float sleeve(vec3 q) { return q.z - (0.075 + max(0.0, 1.5 - q.y) * 0.5); }
+  float fade(float start, float stop, float d) { return 1.0 - smoothstep(start, stop, d); }
   float line(float d, float wide) { return 1.0 - smoothstep(0.0, wide, abs(d)); }
 
   // How far the nearest seam is, m, and how far along it, for the stitches.
@@ -93,7 +94,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
     if (inside > 0.0) {
       vec2 s = seam(q);
       // A flat, stitched seam: two rows of thread over a shallow ridge.
-      float ridge = smoothstep(0.0052, 0.0035, s.x);
+      float ridge = fade(0.0035, 0.0052, s.x);
       float thread = line(s.x - 0.0024, 0.0011) * (0.55 + 0.45 * sin(s.y * 2100.0));
       h += 0.0005 * ridge + 0.00045 * thread - 0.0007 * line(s.x, 0.0009);
       // The edge is folded back and stitched.
@@ -125,12 +126,12 @@ export const SUIT_FRAGMENT = /* glsl */ `
       run = t < 1.0 ? t * 0.26 : 0.26 + along(q, elbow, hand) * 0.27;
       vec3 mid = t < 1.0 ? mix(shoulder, elbow, t) : mix(elbow, hand, clamp(along(q, elbow, hand), 0.0, 1.0));
       across = q - mid;
-      bent = mix(1.0, smoothstep(-0.03, 0.03, across.x), smoothstep(0.07, 0.0, abs(run - 0.26)));
+      bent = mix(1.0, smoothstep(-0.03, 0.03, across.x), fade(0.0, 0.07, abs(run - 0.26)));
     } else {
       run = q.y;
       across = q - vec3(0.0, q.y, q.y < 0.95 ? mix(knee.z, hip.z, smoothstep(0.53, 0.95, q.y)) : 0.0);
-      float back = smoothstep(0.02, -0.03, q.x);
-      bent = mix(mix(1.0, back, smoothstep(0.16, 0.05, abs(q.y - knee.y))), 1.0 - 0.6 * back, smoothstep(0.75, 0.95, q.y));
+      float back = fade(-0.03, 0.02, q.x);
+      bent = mix(mix(1.0, back, fade(0.05, 0.16, abs(q.y - knee.y))), 1.0 - 0.6 * back, smoothstep(0.75, 0.95, q.y));
     }
     float turn = atan(across.x, across.z + 0.001);
     vec3 w = vec3(cos(turn), sin(turn), 0.0) * 1.3;
@@ -175,9 +176,9 @@ export const SUIT_FRAGMENT = /* glsl */ `
       float thread = line(s.x - 0.0024, 0.0012) * (0.55 + 0.45 * sin(s.y * 2100.0));
       colour = mix(colour, mix(colour * 1.9 + 0.01, vec3(0.05, 0.055, 0.06), 0.5), thread * 0.8);
       colour *= 1.0 - 0.5 * line(s.x, 0.0014);
-      colour = mix(colour, rubber * 0.8, smoothstep(0.0225, 0.0215, inside));
+      colour = mix(colour, rubber * 0.8, fade(0.0215, 0.0225, inside));
       shine = mix(0.5, 0.28, k.y) + 0.1 * k.z;
-      shine = mix(shine, 0.3, smoothstep(0.022, 0.02, inside));
+      shine = mix(shine, 0.3, fade(0.02, 0.022, inside));
       shine -= 0.16 * smoothstep(0.42, 0.62, runs);
     } else {
       float face = smoothstep(-0.02, 0.05, q.y - head.y + 0.6 * (q.x - 0.06));
@@ -193,23 +194,27 @@ export const SUIT_FRAGMENT = /* glsl */ `
       float toe = exp(-pow(distance(q, toes + vec3(0.02, -0.01, 0.0)) / 0.045, 2.0));
       colour = mix(colour, colour * vec3(1.22, 0.8, 0.74), clamp(0.75 * nose + 0.6 * cheek + 0.6 * ear + 0.7 * tip + 0.5 * toe, 0.0, 1.0));
       // Palms and soles are paler.
-      float sole = smoothstep(-0.4, -0.8, vOut.y) * step(q.y, 0.05);
+      float sole = fade(-0.8, -0.4, vOut.y) * step(q.y, 0.05);
       colour = mix(colour, vec3(0.5, 0.28, 0.19), 0.6 * sole);
       // Stubble, brows and lips.
       vec3 chin = q - vec3(0.12, eye.y - 0.09, 0.0);
-      float beard = smoothstep(0.075, 0.045, length(chin * vec3(0.7, 0.85, 0.8))) * smoothstep(0.012, -0.012, q.y - eye.y + 0.052 - 0.25 * q.z);
+      float beard = fade(0.045, 0.075, length(chin * vec3(0.7, 0.85, 0.8))) * fade(-0.012, 0.012, q.y - eye.y + 0.052 - 0.25 * q.z);
       colour *= 1.0 - 0.38 * beard * (0.6 + 0.4 * noise(p * 900.0));
       vec3 brow = q - vec3(0.14, eye.y + 0.021 - 0.12 * pow(abs(q.z - 0.036), 1.0) * step(0.036, q.z), 0.036);
-      float hair = smoothstep(0.0052, 0.0024, abs(brow.y)) * smoothstep(0.024, 0.008, abs(brow.z)) * step(0.06, q.x);
+      float hair = fade(0.0024, 0.0052, abs(brow.y)) * fade(0.008, 0.024, abs(brow.z)) * step(0.06, q.x);
       colour = mix(colour, vec3(0.05, 0.026, 0.014), hair * (0.65 + 0.35 * noise(vec3(q.z * 900.0, q.y * 300.0, 1.0))));
       vec3 lip = q - vec3(0.15, eye.y - 0.0755, 0.0);
-      float lips = smoothstep(1.0, 0.75, length(vec2(lip.y / 0.0085, lip.z / 0.025))) * step(0.11, q.x);
+      float lips = fade(0.75, 1.0, length(vec2(lip.y / 0.0085, lip.z / 0.025))) * step(0.11, q.x);
       colour = mix(colour, vec3(0.36, 0.125, 0.085), 0.7 * lips);
-      float lash = smoothstep(0.0165, 0.0135, distance(q, eye + vec3(0.004, 0.0, 0.0)));
+      float socket = fade(0.012, 0.032, length((q - eye) * vec3(0.65, 1.4, 1.0)));
+      colour *= 1.0 - 0.24 * socket;
+      float lash = fade(0.0135, 0.0165, distance(q, eye + vec3(0.004, 0.0, 0.0)));
       colour *= 1.0 - 0.55 * lash;
       float scalp = smoothstep(-0.004, 0.008, aboveLine(q) - 0.007 * smoothstep(0.07, 0.11, q.x) + 0.008 * (noise(p * 220.0) - 0.5)) * step(head.y - 0.03, q.y);
       scalp *= 1.0 - smoothstep(0.077, 0.081, q.z) * step(q.y, 1.73);
-      colour = mix(colour, vec3(0.022, 0.012, 0.007), 0.93 * scalp);
+      float temple = fade(0.006, 0.016, abs(q.x - 0.044)) * smoothstep(1.663, 1.717, q.y) * smoothstep(0.058, 0.07, q.z);
+      scalp = max(scalp, temple);
+      colour = mix(colour, vec3(0.027, 0.014, 0.009), 0.98 * scalp);
       shine = 0.46 - 0.14 * smoothstep(0.4, 0.65, runs) - 0.06 * face + 0.08 * patches;
     }
     // A bead of water is smooth, and darkens what it sits on.

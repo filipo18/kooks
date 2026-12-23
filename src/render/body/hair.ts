@@ -6,7 +6,7 @@ import type { BodyFile } from './bodyFile.ts';
 import { Sway } from './sway.ts';
 
 /** Half the width of a lock at its widest, and how far its middle stands up, m. */
-const WIDE = 0.0085;
+const WIDE = 0.0105;
 const ROUND = 0.0028;
 /** The parts of the hair that move by themselves: which way from the middle of the head, how often a second, and how calmly. */
 const PARTS: [Vector3, number, number][] = [
@@ -72,6 +72,10 @@ function locks({ hair: { knots, places }, joints }: BodyFile): BufferGeometry {
       out.addScaledVector(along, -out.dot(along)).normalize();
       const across = new Vector3().crossVectors(along, out);
       const t = k / (knots - 1);
+      // Lift each lock clear of the scalp without moving the root.
+      const crest = Math.min(1, Math.max(0, (p.y - middle.y) / 0.06));
+      const lift = 0.005 + 0.013 * crest * (0.5 + 0.5 * ((l * 0.76) % 1));
+      p.addScaledVector(out, lift * Math.sin(t * 2.45));
       const half = wide * (0.55 + 0.45 * Math.sin(Math.min(1, t * 2) * 1.57)) * (1 - 0.6 * t * t);
       const loose = 0.85 * t * t;
       for (const c of [-1, 0, 1]) {
@@ -83,7 +87,7 @@ function locks({ hair: { knots, places }, joints }: BodyFile): BufferGeometry {
       }
       if (k === 0) continue;
       const b = i * 3;
-      for (const c of [0, 1]) index.push(b - 3 + c, b + c, b - 2 + c, b - 2 + c, b + c, b + 1 + c);
+      for (const c of [0, 1]) index.push(b - 3 + c, b - 2 + c, b + c, b - 2 + c, b + 1 + c, b + c);
     }
   }
   const geometry = new BufferGeometry();
@@ -98,12 +102,13 @@ let shared: { geometry: BufferGeometry; material: MeshPhysicalMaterial } | null 
 
 function make(body: BodyFile) {
   const picture = strands();
-  const material = new MeshPhysicalMaterial({ color: '#4a2c17', roughness: 0.42, specularIntensity: 0.4, normalMap: picture, map: picture, alphaTest: 0.5, side: DoubleSide });
+  const material = new MeshPhysicalMaterial({ color: '#3e2415', roughness: 0.45, specularIntensity: 0.52, normalMap: picture, map: picture, alphaTest: 0.5, side: DoubleSide });
   // The one picture holds slopes, brightness and gaps, so it has to be read as such.
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <map_fragment>', 'vec4 lock = texture2D(map, vMapUv);\ndiffuseColor.rgb *= (0.45 + 0.9 * lock.b) * mix(0.7, 1.5, vMapUv.y);\ndiffuseColor.a = lock.a;')
-      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + tbn[0] * (texture2D(normalMap, vNormalMapUv).r * 2.0 - 1.0) * 0.8);');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mix(0.7, 1.2, lock.b);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + tbn[0] * (lock.r * 2.0 - 1.0) * 0.8);');
   };
   return { geometry: locks(body), material };
 }

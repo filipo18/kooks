@@ -131,7 +131,7 @@ export class RiderFigure {
     skeleton.solve(now);
     skeleton.move(this.bones, this.bends.value);
     this.hair?.follow(this.bones[HEAD].matrixWorld, ground.middle, pose.riderPos, this.fresh, dt);
-    this.leash?.follow(skeleton, ground, pose.boardPos, new Vector3(...pose.boardVel), this.fresh, dt);
+    this.leash?.follow(skeleton, ground, pose, this.fresh, dt);
     if (holding) {
       const grip = (s: 'L' | 'R') => skeleton.at(`hand${s}`, `finger31${s}`).addScaledVector(now.palms[s === 'L' ? 0 : 1], skeleton.held[1]);
       this.handle.copy(grip('L')).add(grip('R')).multiplyScalar(0.5);
@@ -175,15 +175,16 @@ export class RiderFigure {
   protected plant(stance: Stance, i: 0 | 1, { nose, top, board }: Ground, along: number, toes: Vector3, lift: number, skeleton: Skeleton): void {
     const right = new Vector3().crossVectors(toes, top).normalize();
     const flat = new Vector3().crossVectors(top, right).normalize();
-    const ball = skeleton.joints.toesL.x - skeleton.joints.footL.x;
+    const { toesL, footL } = skeleton.joints;
+    const ball = Math.hypot(toesL.x - footL.x, toesL.z - footL.z);
     const deck = board.clone().addScaledVector(nose, along).addScaledVector(top, DECK + 0.03 * along * along);
     // The foot turns about its ball, which stays down.
-    const down = deck.clone().addScaledVector(flat, ball - skeleton.arch);
+    const pivot = deck.clone().addScaledVector(flat, ball - skeleton.arch).addScaledVector(top, toesL.y);
     const point = flat.clone().multiplyScalar(Math.cos(lift)).addScaledVector(top, -Math.sin(lift));
     const instep = new Vector3().crossVectors(right, point).normalize();
     stance.toes[i].copy(point);
     stance.insteps[i].copy(instep);
-    stance.feet[i].copy(down).addScaledVector(point, -ball).addScaledVector(instep, skeleton.ankle);
+    stance.feet[i].copy(pivot).addScaledVector(point, -ball).addScaledVector(instep, skeleton.ankle - toesL.y);
     stance.toeBend[i] = lift;
   }
 

@@ -46,3 +46,14 @@ test('it goes back to the full picture when leaving things out does not help, an
   quality.choose(false);
   expect(quality.step.whitewater).toBe(true);
 });
+
+test('a very slow GPU sheds pixels in seconds, keeping the volumetric foam if that is enough', () => {
+  const quality = new SurfQuality();
+  run(quality, 4, () => 1 / 18);
+  expect(quality.step.pixels).toBe(0.7);
+  run(quality, 10, () => 1 / 60);
+  expect(quality.step.whitewater).toBe(true);
+  expect(quality.step.fine).toBe(true);
+  run(quality, 5, () => 1 / 18);
+  expect(quality.step.whitewater).toBe(false);
+});

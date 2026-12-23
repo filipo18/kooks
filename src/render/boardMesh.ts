@@ -171,10 +171,8 @@ function glass(renderer: WebGLRenderer, hull: BufferGeometry): MeshPhysicalMater
       .replace('#include <clearcoat_normal_fragment_begin>', 'vec3 clearcoatNormal = normal;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1.0 - smoothstep(0.3, 0.45, look.a);');
   };
-  material.addEventListener('dispose', () => {
-    look.dispose();
-    slopes.dispose();
-  });
+  // Both maps belong to one framebuffer. Free it when switching boards.
+  material.addEventListener('dispose', () => look.renderTarget?.dispose());
   return material;
 }
 

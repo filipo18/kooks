@@ -72,7 +72,10 @@ export class Sky {
 
   private draw(detail: Texture | null, brightness: Texture | null): void {
     const { renderer, uniforms } = this;
-    const once = fullscreen(COMMON + SKY_BAKE, { detail: { value: detail }, brightness: { value: brightness }, photo: { value: detail ? 1 : 0 } });
+    const once = fullscreen(COMMON + SKY_BAKE, {
+      detail: { value: detail }, brightness: { value: brightness }, photo: { value: detail ? 1 : 0 },
+      shoreSun: { value: new Vector3(...SUN) }, shoreLight: uniforms.sunlight,
+    });
     paint(renderer, once, this.map);
     once.dispose();
     const pmrem = new PMREMGenerator(renderer);

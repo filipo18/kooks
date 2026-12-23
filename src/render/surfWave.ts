@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, FloatType, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RGBAFormat,
+  BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, FloatType, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, Quaternion, RGBAFormat,
   ShaderMaterial, Vector2, Vector3, Vector4, type PerspectiveCamera, type Texture, type WebGLRenderer, type WebGLRenderTarget,
 } from 'three';
 import type { SurfWave } from '../sim/surf/wave.ts';
@@ -244,7 +244,9 @@ export class SurfWaveSurface implements Cloud {
   mark(renderer: WebGLRenderer, pose: Pose, dt: number): void {
     const { sheet } = this;
     if (!sheet || dt <= 0) return;
-    const [x, y, z] = pose.boardPos;
+    // A sliding tail sweeps out a different arc from the middle of the board.
+    const tail = new Vector3(-0.54, 0, 0).applyQuaternion(new Quaternion(...pose.boardRot));
+    const [x, y, z] = tail.add(new Vector3(...pose.boardPos));
     const { time } = pose;
     const crest = sheet.wave.crestX(time);
     const near = sheet.nearest(x - crest, y, z, time);
@@ -252,11 +254,11 @@ export class SurfWaveSurface implements Cloud {
     const wet = (pose.mode === 'riding' || pose.mode === 'paddling') && pose.clearance < 0.02 ? Math.min(1, pose.speed / 4) : 0;
     const hard = Math.min(1, Math.abs(pose.bank) * 0.9 + Math.abs(pose.slide) * 0.8);
     // A thin line on both sides, and a torn white edge on the outside of a turn.
-    const over = Math.max(-1, Math.min(1, pose.bank * 2.5));
-    const foam = [over, -over].map((side) => wet * (0.6 + 0.4 * hard * Math.max(0, side) - 0.25 * hard * Math.max(0, -side)));
+    const over = Math.max(-1, Math.min(1, 2 * pose.bank - pose.slide));
+    const foam = [over, -over].map((side) => wet * (0.41 + 0.59 * hard * Math.max(0, side) - 0.28 * hard * Math.max(0, -side)));
     this.track.paint(
       renderer, crest + near.ahead - sheet.driftAt(row, near.column, 0), z - sheet.driftAt(row, near.column, 1),
-      0.85 + 0.7 * hard, wet, [foam[0], foam[1]], dt,
+      0.59 + 0.9 * hard, wet, [foam[0], foam[1]], dt,
     );
   }
 }

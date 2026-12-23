@@ -9,9 +9,10 @@ const STEPS = [
 const LOWEST = STEPS.length - 1;
 /** A picture this late has missed its turn on a 60 Hz screen, s. */
 const LATE = 0.023;
-/** Pictures it looks at before deciding, and how many of them may be late. */
+/** Normally watch 180 frames. Below 24 fps that would leave controls sluggish for over 7.5 seconds per step. */
 const MANY = 180;
-const TOO_LATE = MANY / 3;
+const SLOW = 1 / 24;
+const SLOW_WINDOW = 2;
 /** The first pictures after a change don't count. */
 const SETTLE = 30;
 /** Less drawing has to make the pictures come this much sooner, or drawing isn't what holds them up. */
@@ -53,11 +54,12 @@ export class SurfQuality {
     if (this.light || this.settled || took <= 0 || ++this.seen <= 0) return;
     this.total += took;
     if (took > LATE) this.late++;
-    if (this.seen < MANY) return;
     const mean = this.total / this.seen;
-    if (this.late > TOO_LATE) {
+    const slow = mean > SLOW && this.total >= SLOW_WINDOW;
+    if (!slow && this.seen < MANY) return;
+    if (this.late > this.seen / 3) {
       if (this.at === 0) this.before = mean;
-      if (this.at < LOWEST) this.at++;
+      if (this.at < LOWEST) this.at = Math.min(LOWEST, this.at + (slow ? 2 : 1));
       else {
         this.settled = true;
         if (mean > HELPS * this.before) this.at = 0;

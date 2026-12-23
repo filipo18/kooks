@@ -32,13 +32,27 @@ export function suitMaterial(renderer: WebGLRenderer, body: BodyFile, bends: Ben
   material.onBeforeCompile = (shader) => {
     shader.uniforms.bends = bends;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float bends[${BONES.length}];\nvarying float vBent;`)
+      .replace('#include <common>', `#include <common>
+        uniform float bends[${BONES.length}];
+        attribute vec2 kind;
+        varying float vBent, vSkin;`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+        vSkin = (1.0 - smoothstep(-8.0, 0.0, kind.x)) * (1.0 - kind.y) * (1.0 - smoothstep(1.71, 1.76, position.y));
         vBent = skinWeight.x * bends[int(skinIndex.x)] + skinWeight.y * bends[int(skinIndex.y)] + skinWeight.z * bends[int(skinIndex.z)] + skinWeight.w * bends[int(skinIndex.w)];`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vBent;')
+      .replace('#include <common>', '#include <common>\nvarying float vBent, vSkin;')
       .replace('#include <map_fragment>', 'vec4 look = texture2D(map, vMapUv);\ndiffuseColor.rgb *= pow(look.rgb, vec3(2.2));')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = look.a;')
+      .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+        // The sun is the only direct light. Spread some of its diffuse light around the
+        // skin, preserving shadowing and total energy. Red travels furthest through skin.
+        #if NUM_DIR_LIGHTS == 1
+          float facingSun = dot(geometryNormal, directLight.direction);
+          vec3 wrap = vec3(0.42, 0.23, 0.13);
+          vec3 spread = max(vec3(0.0), facingSun + wrap) / ((1.0 + wrap) * (1.0 + wrap));
+          vec3 scattered = directLight.color * BRDF_Lambert(material.diffuseColor) * spread;
+          reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, scattered, 0.5 * vSkin);
+        #endif`)
       .replace('#include <normal_fragment_maps>', `
         vec4 slopes = texture2D(normalMap, vNormalMapUv) * 2.0 - 1.0;
         normal = normalize(tbn * normalize(vec3(slopes.xy + slopes.zw * vBent, 1.0)));`);

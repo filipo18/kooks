@@ -11,13 +11,17 @@ float fresnel(float cosine, float rough) {
   return 0.02 + 0.98 * pow(1.0 - cosine, 5.0 * exp(-2.69 * rough)) / (1.0 + 22.7 * pow(rough, 1.5));
 }
 /** The sun mirrored by ripples too small to see, as a share of its light. rough is the variance of the slopes. */
-float glitter(vec3 n, vec3 toEye, vec3 toSun, float rough, float shine) {
+float glitter(vec3 n, vec3 toEye, vec3 toSun, float rough) {
   vec3 h = normalize(toEye + toSun);
   float up = max(dot(n, h), 1e-3);
   float tan2 = (1.0 - up * up) / (up * up);
   float spread = exp(-tan2 / (2.0 * rough)) / (2.0 * PI * rough * up * up * up * up);
   float over = max(dot(n, toSun), 0.0);
-  return shine * spread * over / (4.0 * max(dot(n, toEye), 0.08) * max(over, 0.15));
+  // Only facets facing halfway between sun and eye send the sun to the eye. Use
+  // their angle for Fresnel, then mask facets hidden by neighbours at grazing angles.
+  float shine = 0.02 + 0.98 * pow(1.0 - sat(dot(toEye, h)), 5.0);
+  float mask = 0.56 * sqrt(rough);
+  return shine * spread * over / (4.0 * mix(max(dot(n, toEye), 0.0), 1.0, mask) * mix(over, 1.0, mask));
 }
 /** Light coming up out of deep water, for the light going in. */
 vec3 deepLight(vec3 lightIn, float milk) {

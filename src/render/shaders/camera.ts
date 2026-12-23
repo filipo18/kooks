@@ -62,6 +62,11 @@ uniform float time;
 /** 1 with light spilling over to put in. */
 uniform float spills;
 uniform float sharp;
+uniform sampler2D movedMap;
+uniform highp sampler2D depthMap;
+uniform vec2 jitter;
+uniform vec2 reach;
+uniform float shutter;
 in vec2 vUv;
 out vec4 outColour;
 ${COMMON}
@@ -75,6 +80,31 @@ vec3 develop(vec3 x) {
   vec3 b = x * (2.23 * x + 0.58) + 0.135;
   return clamp(a / b, 0.0, 1.0);
 }
+float viewZ(vec2 uv) {
+  return reach.x * reach.y / (reach.y - texture(depthMap, uv).r * (reach.y - reach.x));
+}
+// Keep the resolved history sharp. Integrate motion only in the final picture, stopping at a different surface.
+vec3 expose(vec3 centre) {
+  vec2 uv = vUv + jitter * 0.5;
+  vec2 size = vec2(textureSize(picture, 0));
+  vec2 travel = texture(movedMap, uv).xy * shutter;
+  float pixels = length(travel * size);
+  if (pixels < 0.8) return centre;
+  float z = viewZ(uv);
+  // A fast hand should still have fingers. Allow a longer streak out over the water.
+  travel *= min(1.0, mix(3.0, 7.0, smoothstep(5.0, 12.0, z)) / pixels);
+  vec3 sum = centre;
+  float weight = 1.0;
+  for (int i = -2; i <= 2; i++) {
+    if (i == 0) continue;
+    vec2 offset = travel * (float(i) * 0.22);
+    float away = abs(viewZ(uv + offset) - z);
+    float w = 1.0 - smoothstep(0.015 * z, 0.055 * z, away);
+    sum += w * texture(picture, vUv + offset).rgb;
+    weight += w;
+  }
+  return mix(centre, sum / weight, smoothstep(0.8, 2.0, pixels));
+}
 void main() {
   vec3 colour = texture(picture, vUv).rgb;
   // Laying pictures over each other softens them a little. This brings the edge back, but never past what is next to it.
@@ -82,6 +112,7 @@ void main() {
   vec3 c = textureOffset(picture, vUv, ivec2(0, 1)).rgb, d = textureOffset(picture, vUv, ivec2(0, -1)).rgb;
   vec3 low = min(colour, min(min(a, b), min(c, d))), high = max(colour, max(max(a, b), max(c, d)));
   colour = clamp(colour + (colour - 0.25 * (a + b + c + d)) * sharp, low, high);
+  if (shutter > 0.0) colour = expose(colour);
   if (spills > 0.5) colour = mix(colour, texture(spill, vUv).rgb * 0.2, 0.075);
   vec2 off = vUv - 0.5;
   colour *= exposure * (1.0 - 0.45 * dot(off, off));

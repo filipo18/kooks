@@ -37,6 +37,8 @@ uniform sampler2D detail;
 uniform sampler2D brightness;
 /** 0 until the photograph is here. */
 uniform float photo;
+uniform vec3 shoreSun;
+uniform vec3 shoreLight;
 in vec2 vUv;
 out vec4 outColour;
 float noise(vec2 p) {
@@ -57,15 +59,33 @@ void main() {
 
   // Land lies all along the beach side and ends in a point past the far end of the wave, then open sea. So at a glance
   // you know which way the beach is and which way you ride. Two ridges and a strip of sand, the furthest one first.
-  for (int i = 0; i < 3; i++) {
-    float near = float(i);
-    float ends = 1.98 - 0.07 * near;
-    float body = 1.0 - smoothstep(0.72, 1.0, abs(turn) / ends);
-    float ridge = i == 2 ? 0.0036 : (0.012 + 0.22 * pow(cloudy(vec2(turn * (2.3 + 3.0 * near) + near * 31.0, 3.0), 6), 2.2)) * (1.0 - 0.66 * near);
-    float land = smoothstep(0.0, 0.0012, ridge * sqrt(body) - up);
-    vec3 ground = mix(vec3(0.050, 0.062, 0.040), vec3(0.10, 0.085, 0.06), cloudy(vec2(turn * 60.0, up * 300.0), 4)) * (0.6 + 0.8 * cloudy(vec2(turn * 40.0, up * 160.0), 4));
-    if (i == 2) ground = vec3(0.42, 0.36, 0.26);
-    light = mix(light, mix(ground * 1.6, light, 0.66 - 0.17 * near), land);
+  if (up < 0.24 && abs(turn) < 1.98) {
+    vec3 outToSea = vec3(-cos(turn), 0.0, -sin(turn));
+    vec3 across = vec3(outToSea.z, 0.0, -outToSea.x);
+    vec3 sky = light;
+    for (int i = 0; i < 3; i++) {
+      float near = float(i);
+      float ends = 1.98 - 0.07 * near;
+      float body = 1.0 - smoothstep(0.72, 1.0, abs(turn) / ends);
+      float ridge = i == 2 ? 0.005 * smoothstep(0.20, 0.66, cloudy(vec2(turn * 18.0, 3.2), 4))
+        : (0.012 + 0.22 * pow(cloudy(vec2(turn * (2.3 + 3.0 * near) + near * 31.0, 3.0), 6), 2.2)) * (1.0 - 0.66 * near);
+      float land = smoothstep(0.0, 0.0012, ridge * sqrt(body) - up);
+      if (land <= 0.0) continue;
+      // Ridges, scrub and sand have a rough, diffuse surface. Bake their normals and
+      // lighting in the sky panorama once, so the water sees the same lit coastline.
+      vec2 p = vec2(turn * 21.0 + up * 7.0, up * 40.0);
+      float slope = cloudy(p, 4) - cloudy(p + vec2(0.15, 0.0), 4);
+      float rock = cloudy(vec2(turn * 60.0, up * 300.0), 4);
+      vec3 n = normalize(outToSea + across * (slope * 6.0) + vec3(0.0, rock + 0.25, 0.0));
+      vec3 albedo = mix(vec3(0.045, 0.068, 0.036), vec3(0.15, 0.115, 0.077), rock * rock);
+      if (i == 2) {
+        n = normalize(0.18 * outToSea + vec3(0.0, 1.0, 0.0));
+        albedo = mix(vec3(0.24, 0.20, 0.15), vec3(0.50, 0.43, 0.33), noise(vec2(turn * 65.0, 8.0)));
+      }
+      vec3 ground = albedo * (sky + shoreLight * max(0.0, dot(n, shoreSun)) / PI);
+      float fog = (0.67 - 0.17 * near) * exp(-up * 2.5);
+      light = mix(light, mix(ground, sky, fog), land);
+    }
   }
   outColour = vec4(light, 1.0);
 }

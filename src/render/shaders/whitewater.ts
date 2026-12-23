@@ -123,7 +123,7 @@ void main() {
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + turn);
   float mistGlow = phase(toSun, 0.72) + 0.12;
   // Lit from the front it would burn out, as it does in photographs exposed for the water.
-  float whiteness = mix(0.17, 0.23, smoothstep(-0.6, 0.3, toSun));
+  float whiteness = mix(0.15, 0.20, smoothstep(-0.6, 0.3, toSun));
   vec3 light = vec3(0.0);
   float left = 1.0, shade = 0.0, sumFar = 0.0;
   t += grain * 0.05;
@@ -155,7 +155,7 @@ void main() {
       float edge = exp(-max(foam.y, 0.0) * 7.0);
       vec3 colour = direct * (whiteness + 0.24 * edge * phase(toSun, 0.5) * 4.0) + skylight(vec3(0.0, 1.0, 0.0)) * vec3(1.0, 0.94, 0.82) * (0.06 + 0.24 * edge) + sunlight * vec3(0.018, 0.026, 0.022);
       // Less light finds its way into the creases. In the shade that is all there is to see of the lumps.
-      colour *= mix(0.62, 1.16, foam.z);
+      colour *= mix(vec3(0.42, 0.51, 0.58), vec3(1.14), foam.z);
       // Deep in the cracks light has gone through water too.
       colour *= mix(vec3(0.84, 0.95, 0.96), vec3(1.0), edge);
       float gone = 1.0 - exp(-foam.x * step);

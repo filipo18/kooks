@@ -24,6 +24,14 @@ ${MOVED_FROM}
 uniform mat4 modelBefore;
 #include <common>
 #include <skinning_pars_vertex>
+#ifdef USE_SKINNING
+  uniform highp sampler2D bonesBefore;
+  mat4 previousBone(float index) {
+    int i = int(index);
+    return mat4(texelFetch(bonesBefore, ivec2(0, i), 0), texelFetch(bonesBefore, ivec2(1, i), 0),
+                texelFetch(bonesBefore, ivec2(2, i), 0), texelFetch(bonesBefore, ivec2(3, i), 0));
+  }
+#endif
 void main() {
   #include <begin_vertex>
   #include <skinbase_vertex>
@@ -32,7 +40,13 @@ void main() {
   #ifdef USE_INSTANCING
     at = instanceMatrix * at;
   #endif
-  vBefore = before * (modelBefore * at);
+  #ifdef USE_SKINNING
+    vec4 was = previousBone(skinIndex.x) * skinVertex * skinWeight.x + previousBone(skinIndex.y) * skinVertex * skinWeight.y
+             + previousBone(skinIndex.z) * skinVertex * skinWeight.z + previousBone(skinIndex.w) * skinVertex * skinWeight.w;
+    vBefore = before * (modelBefore * was);
+  #else
+    vBefore = before * (modelBefore * at);
+  #endif
   gl_Position = projectionMatrix * modelViewMatrix * at;
 }
 `;

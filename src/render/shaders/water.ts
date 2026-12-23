@@ -121,6 +121,12 @@ vec3 waterAt() {
   vec3 n = past == 0.0 ? normalize(cross(vec3(up.xy - down.xy, 2.0 * reach), across)) : vec3(0.0, 1.0, 0.0);
 
   vec3 spot = vec3(here.x + past, here.y * settle, z);
+  // The unbroken shoulder eventually flattens into the open sea. Otherwise the final
+  // cross-section repeats all the way to the horizon as a straight diagonal stripe.
+  float shoulder = 1.0 - smoothstep(25.0, 100.0, (z - boardAt.z) * side);
+  spot.y *= shoulder;
+  flow *= shoulder;
+  n = normalize(mix(vec3(0.0, 1.0, 0.0), n, shoulder));
   float high = spot.y / unit;
   vec3 world = vec3(waveAt.x + spot.x, spot.y, z);
   vec2 still = vec2(crestAt + spot.x, z);
@@ -129,7 +135,7 @@ vec3 waterAt() {
   float away = smoothstep(2.5, 9.0, distance(world.xz, boardAt.xz));
   vec3 small = chop(still, far, time);
   // The other lines of swell, behind and in front of this one.
-  float open = smoothstep(9.0, 45.0, abs(spot.x + 4.0));
+  float open = max(1.0 - shoulder, smoothstep(9.0, 45.0, abs(spot.x + 4.0)));
   float line = spot.x * 0.115 + 0.35 * sin(z * 0.021) + 0.6;
   float swell = 0.42 * open * (0.7 + 0.3 * sin(z * 0.05 + 1.0));
   // Far off the corners are too far apart to follow it. There only its light and shade is left, and then nothing.
@@ -159,7 +165,7 @@ vec3 waterAt() {
   float front = smoothstep(-0.5, 0.5, spot.x / unit);
   vec4 guess = vec4(1.6 * front * (1.0 - smoothstep(0.4, 1.6, high)) * step(0.05, high), 0.0, PI - 0.9 * front * smoothstep(0.0, 0.5, high), 0.35 + 1.1 * (2.0 - clamp(high, 0.0, 2.0)));
   vLight = mix(guess, waveRead(waveLight, column, row), baked);
-  vLight = mix(vec4(0.0, 0.0, PI, 3.0), vLight, settle);
+  vLight = mix(vec4(0.0, 0.0, PI, 3.0), vLight, settle * shoulder);
   float squeeze = 1.0;
   if (past == 0.0 && wide > 1e-4) squeeze = clamp(abs((ahead.x - driftAhead.x) - (behind.x - driftBehind.x)) / wide, 0.5, 5.0);
   vWater = vec4(z - drift.y, crestAt + spot.x - drift.x, here.z * settle, here.w);
@@ -173,7 +179,7 @@ void main() {
   gl_Position = projectionMatrix * seen;
   // A planing board presses a hollow into the water. The water here has none, so near the board it counts as slightly
   // further away than it is, which keeps it from covering the deck.
-  float back = seen.z - 0.9 * (1.0 - smoothstep(1.2, 3.5, distance(world, boardAt)));
+  float back = seen.z - 0.16 * (1.0 - smoothstep(1.0, 1.7, distance(world, boardAt)));
   gl_Position.z = (projectionMatrix[2][2] * back + projectionMatrix[3][2]) / -back * gl_Position.w;
 }
 `;
@@ -285,7 +291,9 @@ void main() {
   // Old foam lies where whitewater has been through, and round the break. A clean wave only has a few threads on its face.
   float been = smoothstep(6.0, -1.5, s + 0.5 * max(0.0, ahead));
   float old = mix(0.13 * steep, 0.42, been) * (1.0 - 0.6 * (1.0 - been) * smoothstep(-0.2, -3.0, ahead));
-  Foam foam = foamAt(vWater.xy, max(vWater.z, shut), old, steep, far, slick, 0.95 * marks.g);
+  // Bubbles from the fins disperse sooner than the wake from the rails.
+  float trail = max(0.95 * marks.g, 0.24 * slick * slick);
+  Foam foam = foamAt(vWater.xy, max(vWater.z, shut), old, steep, far, slick, trail);
   // Where the lip has fallen into the whitewater it turns white, and further down the whitewater takes over.
   float landed = baked * smoothstep(turns.y + 0.4, turns.y - 2.4, s) * smoothstep(0.02, 0.35, vWater.w);
   float sunk = (1.0 - heaps) * landed * smoothstep(1.15, 0.5, vPlace.w + 0.5 * (sat(foam.net) - 0.5));
@@ -305,8 +313,8 @@ void main() {
   float high = vPlace.w;
   float lifted = smoothstep(0.25, 1.5, high) * smoothstep(-2.6, -0.4, ahead);
   float trough = smoothstep(7.0, 1.5, ahead) * smoothstep(-1.0, 0.6, ahead) * smoothstep(1.1, 0.1, high);
-  body *= mix(vec3(0.50, 0.62, 0.74), vec3(1.0), lifted) * (1.0 - 0.42 * trough);
-  body += glowLight(into, crossed, deep, foam.milk) * mix(1.0, shade, 0.7);
+  body *= mix(vec3(0.42, 0.58, 0.78), vec3(1.0), lifted) * (1.0 - 0.42 * trough);
+  body += glowLight(into, crossed, deep, foam.milk) * mix(1.0, shade, 0.7) * mix(vec3(0.50, 0.64, 0.87), vec3(1.0), lifted);
   // The top third of a face that stands up between you and the sun. The higher, the less water is in the light's way.
   float top = smoothstep(0.9, 2.0, high) * smoothstep(-0.7, 0.3, ahead) * smoothstep(0.08, 0.45, 1.0 - plain.y);
   vec2 level2 = normalize(toEye.xz + 1e-4);
@@ -339,7 +347,7 @@ void main() {
   wall = mix(wall, vec3(0.42, 0.46, 0.48), smoothstep(turns.y + 1.0, turns.z, s + away.z * skySide * 2.0) * smoothstep(0.0, 1.0, ahead));
   image = mix(wall, image, clear) * mix(room, 1.0, 0.5);
   // Just behind the top the sea lies in the wave's lee. That dark band is what the crest stands out against.
-  float lee = smoothstep(-0.2, -1.6, ahead) * smoothstep(-26.0, -5.0, ahead);
+  float lee = smoothstep(-0.2, -1.6, ahead) * smoothstep(-26.0, -5.0, ahead) * (1.0 - smoothstep(15.0, 42.0, far));
   image *= 1.0 - 0.45 * lee;
   body *= 1.0 - 0.35 * lee;
   // Only water that faces the way it does by the board. A roof over the rider would need a picture of its own.
@@ -358,9 +366,9 @@ void main() {
   vec3 colour = mix(body, image, shine);
   // As bright as it really is, the glitter would be as white as foam and hide where the wave is broken. Near the
   // rider only a glint of it is left.
-  float glint = glitter(n, toEye, sun, rough + 0.0009, shine);
-  float known = smoothstep(25.0, 90.0, far);
-  colour += sunHere * step(crossed, 3.0) * mix(0.6 * glint * glint / (glint * glint + 12.0), min(14.0, 0.25 * glint), known);
+  float glint = glitter(n, toEye, sun, rough + 0.0009);
+  float known = smoothstep(15.0, 55.0, far);
+  colour += sunHere * step(crossed, 3.0) * mix(0.6 * glint * glint / (glint * glint + 12.0), min(4.0, glint), known);
 
   vec3 frothOut = normalize(plain - alongZ * (foam.slope.x + r.x * 0.5) - upFlow * (foam.slope.y + r.y * 0.5));
   vec3 frothSun = mix(sunHere, vec3(dot(sunHere, vec3(0.33))), 0.5);

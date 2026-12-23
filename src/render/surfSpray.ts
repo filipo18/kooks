@@ -1,4 +1,5 @@
 import { BufferAttribute, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3 } from 'three';
+import { emptySample } from '../sim/water.ts';
 import { LAID_OVER, type Film } from './film.ts';
 import type { Motion } from './motion.ts';
 import type { Pose } from './pose.ts';
@@ -18,6 +19,7 @@ export class SurfSpray {
   /** When it was thrown, how long it lasts, how big it is and how solid. */
   private readonly kind = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   private readonly uniforms;
+  private readonly water = emptySample();
   private next = 0;
   private time = 0;
   private owedByBoard = 0;
@@ -89,30 +91,38 @@ export class SurfSpray {
     }
   }
 
-  /** Off the outside of the board in a turn, in a fan that grows with the power lost to the water. */
+  /** A fan off the rail. The wave can be doing positive work on the board through a turn, so
+   * measure how fast the rail cuts across the water, even when no energy is lost overall. */
   private offBoard(pose: Pose, dt: number): void {
     if (pose.mode !== 'riding' || pose.clearance > 0.02) return;
-    const kilowatts = pose.splash / 1000;
-    const hard = Math.min(1, Math.max(0, kilowatts - 0.6) / 2.6);
-    this.owedByBoard += (40 + 60 * Math.min(1, kilowatts) + 2200 * hard) * dt;
+    const { boardPos, boardVel, wave } = pose;
+    const { water } = this;
+    if (wave) wave.sample(...boardPos, pose.time, water);
+    const normal = wave ? new Vector3(...water.normal).normalize() : new Vector3(0, 1, 0);
+    const current = wave ? new Vector3(...water.velocity) : new Vector3();
+    const relative = new Vector3(...boardVel).sub(current);
     const turn = new Matrix4().makeRotationFromQuaternion(new Quaternion(...pose.boardRot));
-    const nose = new Vector3().setFromMatrixColumn(turn, 0);
-    const top = new Vector3().setFromMatrixColumn(turn, 1);
-    const side = new Vector3().setFromMatrixColumn(turn, 2);
-    const into = Math.abs(pose.bank) > 0.08 ? Math.sign(pose.bank) : 0;
-    const { boardVel: v, boardPos: p } = pose;
+    const nose = new Vector3().setFromMatrixColumn(turn, 0).projectOnPlane(normal).normalize();
+    const side = new Vector3().crossVectors(nose, normal);
+    const bank = -new Vector3().setFromMatrixColumn(turn, 2).dot(normal);
+    const cross = relative.dot(side);
+    const speed = Math.min(1, relative.length() / 8);
+    const cut = Math.abs(bank) * speed + Math.abs(cross) * 0.12;
+    const hard = Math.min(1, Math.max(0, cut - 0.12) * (0.65 + 0.35 * Math.min(1.5, pose.load)));
+    this.owedByBoard += (320 * speed + 2400 * hard) * dt;
+    const centre = new Vector3(...boardPos).addScaledVector(normal, wave ? water.depth + 0.035 : 0.025);
+    const at = new Vector3(), velocity = new Vector3();
     for (; this.owedByBoard >= 1; this.owedByBoard--) {
-      // The sunken rail pushes water out under the board, away from the middle of the turn.
-      const rail = into || (Math.random() < 0.5 ? 1 : -1);
-      const out = into ? -into : rail;
-      const s = -0.75 + 0.75 * Math.random() ** 1.5;
-      const at = [0, 1, 2].map((k) => p[k] + s * nose.getComponent(k) + (into ? 0.12 * out : 0.2 * rail) * side.getComponent(k) + 0.02 * top.getComponent(k));
-      const quick = (0.4 + Math.random()) * (0.7 + 4.2 * hard);
-      const lift = (0.3 + Math.random()) * (0.7 + 2.4 * hard);
-      const kept = 0.15 + 0.4 * Math.random();
-      const speed = [0, 1, 2].map((k) => kept * v[k] + quick * out * side.getComponent(k) + (Math.random() - 0.5) * 0.9);
-      const fine = Math.random();
-      this.throwDrop(at[0], at[1], at[2], speed[0], speed[1] + lift, speed[2], 0.35 + 0.65 * Math.random(), fine < 0.85 ? 0.018 + 0.028 * Math.random() : 0.10 + 0.24 * hard * Math.random(), fine < 0.85 ? 0.95 : 0.06 + 0.06 * hard);
+      const out = Math.abs(bank) > 0.15 ? -Math.sign(bank) : Math.random() < 0.5 ? 1 : -1;
+      const back = 0.24 + 0.56 * Math.random();
+      at.copy(centre).addScaledVector(nose, -back).addScaledVector(side, out * 0.16);
+      const jet = (0.55 + 0.85 * Math.random()) * (1.3 * speed + 3.8 * hard);
+      const lift = (0.35 + Math.random()) * (0.9 * speed + 2.8 * hard);
+      velocity.copy(current).addScaledVector(relative, 0.15 + 0.36 * Math.random())
+        .addScaledVector(side, out * jet).addScaledVector(normal, lift);
+      const mist = Math.random() < 0.28;
+      this.throwDrop(at.x, at.y, at.z, velocity.x, velocity.y, velocity.z, mist ? 0.20 + 0.18 * Math.random() : 0.25 + 0.45 * Math.random() + 0.2 * hard,
+        mist ? 0.12 + (0.04 + 0.14 * hard) * Math.random() : 0.014 + 0.02 * Math.random(), mist ? 0.15 : 0.86);
     }
   }
 

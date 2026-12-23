@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, Mesh, Vector3, WebGLRenderer } from 'three';
+import { Color, DirectionalLight, type Material, Mesh, Vector3, WebGLRenderer } from 'three';
 import { buildBoard, surfBoard } from '../sim/boardShape.ts';
 import type { Tuning } from '../sim/tuning.ts';
 import { TOW_HEIGHT } from '../sim/world.ts';
@@ -108,7 +108,13 @@ export class View {
     const shape = buildBoard(surfing ? surfBoard(tuning) : tuning);
     this.ropeLength = tuning.ropeLength;
     this.film.things.remove(this.board);
-    this.board.traverse((part) => part instanceof Mesh && part.geometry.dispose());
+    const materials = new Set<Material>();
+    this.board.traverse((part) => {
+      if (!(part instanceof Mesh)) return;
+      part.geometry.dispose();
+      materials.add(part.material);
+    });
+    for (const material of materials) material.dispose();
     this.board = boardMesh(shape, tuning.boardLength, this.renderer);
     this.film.things.add(this.board);
     this.sizeBoard(tuning);
@@ -190,7 +196,7 @@ export class View {
       this.surfCamera.update(camera, pose, sheet, dt, originX, restarted);
       this.paddleCamera.update(camera, pose, dt, originX, restarted);
       this.surfCamera.keepDry(camera, pose, sheet, originX);
-      this.surfWave.seeThrough(hips.clone().setY(hips.y + 0.1), this.surfCamera.covered);
+      this.surfWave.seeThrough(hips.clone().setY(hips.y + 0.1), pose.mode === 'riding' ? this.surfCamera.covered : 0);
     } else {
       this.wake.update(dt, p[0] - (v[0] / size) * 0.8, p[2] - (v[2] / size) * 0.8, v[0], v[2], width, wet, originX, pose.sea);
       this.towWake.update(dt, pose.towX - 0.9, 0, 1, 0, 1.3, 0.8, originX, pose.sea);
@@ -214,7 +220,13 @@ export class View {
     const { pixels, fine, whitewater } = this.quality.step;
     this.film.scale = pixels;
     this.film.spills = whitewater;
-    if (this.plain === whitewater) this.surfer.plain((this.plain = !whitewater));
+    this.film.blur = fine && !this.chase.calm;
+    const plain = !whitewater;
+    if (this.plain !== plain) {
+      this.plain = plain;
+      this.surfer.plain(this.plain);
+      this.rider.plain(this.plain);
+    }
     this.waterLook.uniforms.fine.value = fine ? 1 : 0;
     this.surfWave.heap(whitewater);
     this.waterLook.look(camera, this.board, pose.time);

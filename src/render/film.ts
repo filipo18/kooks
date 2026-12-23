@@ -12,6 +12,8 @@ import { PART, SHADE } from './shaders/shade.ts';
 
 /** How much light the camera lets in. */
 const EXPOSURE = 0.62;
+/** A short exposure keeps the wall legible even when the camera swings round. */
+const SHUTTER = 1 / 200;
 /** How many times the picture is halved for the light that spills over. */
 const HALVINGS = 5;
 
@@ -74,6 +76,7 @@ export class Film {
   /** Share of the screen's width and height that is really drawn. Laying pictures over each other brings the rest back. */
   scale = 1;
   spills = true;
+  blur = true;
   /** How much more light the camera lets in than out in the open. */
   opened = 1;
   /** For measuring. Unset in the game. */
@@ -94,7 +97,10 @@ export class Film {
   private readonly layOver;
   private readonly shade;
   private readonly resolve;
-  private readonly finish = fullscreen(FINISH, { picture: { value: null }, spill: { value: null }, exposure: { value: EXPOSURE }, time: { value: 0 }, spills: { value: 0 }, sharp: { value: 0.9 } });
+  private readonly finish = fullscreen(FINISH, {
+    picture: { value: null }, spill: { value: null }, exposure: { value: EXPOSURE }, time: { value: 0 }, spills: { value: 0 }, sharp: { value: 0.9 },
+    movedMap: { value: null }, depthMap: { value: null }, jitter: { value: new Vector2() }, shutter: { value: 0 }, reach: this.behind.reach,
+  });
   private rolls: Rolls | null = null;
 
   constructor(renderer: WebGLRenderer, motion: Motion, mirror: Mirror) {
@@ -144,8 +150,8 @@ export class Film {
       all, things: part([colour], true), ways: part([moved], true), over: part([colour, moved], false), depth, cloud, kept: [keep(), keep()],
       steps: Array.from({ length: HALVINGS }, (_, i) => new WebGLRenderTarget(Math.max(1, size.x >> (i + 1)), Math.max(1, size.y >> (i + 1)), light)),
     };
-    // They share their pictures, so all of them have to be there before the first one is drawn into.
-    for (const target of [this.rolls.all, this.rolls.things, this.rolls.ways, this.rolls.over]) renderer.initRenderTarget(target);
+    // Initialize single attachments first. Otherwise Three counts the same storage again on every resize.
+    for (const target of [this.rolls.things, this.rolls.ways, this.rolls.all, this.rolls.over]) renderer.initRenderTarget(target);
     return this.rolls;
   }
 
@@ -209,6 +215,11 @@ export class Film {
     const { uniforms } = finish;
     uniforms.picture.value = rolls.kept[0].texture;
     uniforms.spill.value = steps[0].texture;
+    uniforms.movedMap.value = rolls.all.textures[1];
+    uniforms.depthMap.value = depth;
+    uniforms.jitter.value.copy(motion.uniforms.jitter.value);
+    const dt = motion.uniforms.since.value;
+    uniforms.shutter.value = this.blur && dt > 0 ? Math.min(1, SHUTTER / dt) : 0;
     uniforms.spills.value = this.spills ? 1 : 0;
     uniforms.time.value = time % 10;
     uniforms.exposure.value = EXPOSURE * this.opened;

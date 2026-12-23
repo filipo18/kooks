@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { MeshStandardMaterial, Vector3, type WebGLRenderer } from 'three';
+import { MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer } from 'three';
 import { beforeAll, expect, test, vi } from 'vitest';
 import type { Skeleton } from '../src/render/body/skeleton.ts';
-import { emptyPose, type Pose } from '../src/render/pose.ts';
+import { blendPose, emptyPose, readPose, type Pose } from '../src/render/pose.ts';
+import { neutralControls } from '../src/sim/controls.ts';
+import { World } from '../src/sim/world.ts';
 
 vi.mock('../src/render/body/bodyFile.ts', async (real) => {
   const module = await real<typeof import('../src/render/body/bodyFile.ts')>();
@@ -28,6 +30,8 @@ beforeAll(async () => {
   await new Promise((done) => setTimeout(done, 0));
 });
 
+let restart = 100;
+
 /** Someone leaning this far, rad, with the board banked with them and the legs this long, m. */
 function leaning(lean: number, reach: number, back = 0, change: Partial<Pose> = {}): Pose {
   const bank = lean * 0.85;
@@ -35,7 +39,7 @@ function leaning(lean: number, reach: number, back = 0, change: Partial<Pose> = 
   const way = new Vector3(-back, Math.cos(lean), Math.sin(lean)).normalize().multiplyScalar(reach);
   return {
     ...emptyPose(), boardPos: [0, 0.05, 0], boardRot: [Math.sin(bank / 2), 0, 0, Math.cos(bank / 2)], boardVel: [8, 0, 0],
-    riderPos: [foot[0] + way.x, foot[1] + way.y, foot[2] + way.z], roped: false, lean, bank, edge: Math.sign(lean), restarts: Math.random(), ...change,
+    riderPos: [foot[0] + way.x, foot[1] + way.y, foot[2] + way.z], roped: false, lean, bank, edge: Math.sign(lean), restarts: ++restart, ...change,
   };
 }
 
@@ -120,4 +124,46 @@ test('the body is light enough', () => {
   });
   expect(triangles).toBeGreaterThan(20_000);
   expect(triangles).toBeLessThan(50_000);
+});
+
+test('pumping changes the stance even before the hips catch up, with both feet planted', () => {
+  const stance = (trim: number) => {
+    const pose = leaning(0, 0.72, 0, { trim });
+    surfer.update(pose, 0, TOW, 1 / 60);
+    const { skeleton, now } = inside(surfer);
+    expect(middleOf(now, skeleton).distanceTo(new Vector3(...pose.riderPos))).toBeLessThan(0.02);
+    return {
+      head: skeleton.at('head', 'head').x,
+      hand: skeleton.at('handL', 'handL').y,
+      heel: skeleton.at('footR', 'footR').y,
+      feet: ['L', 'R'].map((side) => skeleton.at('foot' + side, 'toes' + side)),
+    };
+  };
+  const back = stance(-1);
+  const front = stance(1);
+  expect(front.head - back.head).toBeGreaterThan(0.11);
+  expect(back.hand - front.hand).toBeGreaterThan(0.2);
+  expect(front.heel - back.heel).toBeGreaterThan(0.02);
+  front.feet.forEach((foot, i) => expect(foot.distanceTo(back.feet[i])).toBeLessThan(0.001));
+});
+
+test('the drawn surfer follows a back-to-front weight transfer on a running wave', () => {
+  const world = new World({ switches: { surf: true }, seed: 0 });
+  const [a, b, pose] = [emptyPose(), emptyPose(), emptyPose()];
+  const press = (trim: number) => {
+    for (let frame = 0; frame < 24; frame++) {
+      for (const p of [a, b]) {
+        world.step({ ...neutralControls(), trim });
+        readPose(world, p);
+      }
+      blendPose(a, b, 0.5, pose);
+      surfer.update(pose, 0, TOW, 1 / 60);
+    }
+    const { skeleton } = inside(surfer);
+    expect(pose.trim).toBeCloseTo(trim);
+    return skeleton.at('head', 'head').sub(new Vector3(...pose.boardPos)).applyQuaternion(new Quaternion(...pose.boardRot).invert()).x;
+  };
+  const load = press(-1);
+  const release = press(1);
+  expect(release - load).toBeGreaterThan(0.2);
 });

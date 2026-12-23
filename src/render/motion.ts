@@ -1,4 +1,4 @@
-import { GLSL3, Matrix4, NoBlending, ShaderMaterial, Vector2, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { DataTexture, FloatType, GLSL3, Matrix4, NoBlending, RGBAFormat, ShaderMaterial, SkinnedMesh, Vector2, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import { THING_FRAGMENT, THING_VERTEX } from './shaders/motion.ts';
 
 /** Pictures in a row that together make a finer one. */
@@ -16,18 +16,40 @@ function scatter(index: number, base: number): number {
   return sum;
 }
 
-/**
- * Knows where everything was in the last picture. Water, sky and spray work it out in their own shaders. Everything
- * else is an ordinary mesh moved by its matrix, and needs nothing done to it.
- */
+/** Bones live in world space. Keep one matrix per texture row before Three updates them for the next frame. */
+class PreviousPose {
+  readonly model = new Matrix4();
+  readonly bones: DataTexture | null;
+  private readonly rows: Float32Array | null;
+  frame = -1;
+
+  constructor(thing: Object3D) {
+    const count = thing instanceof SkinnedMesh ? thing.skeleton.bones.length : 0;
+    this.rows = count ? new Float32Array(count * 16) : null;
+    this.bones = this.rows ? new DataTexture(this.rows, 4, count, RGBAFormat, FloatType) : null;
+  }
+
+  save(thing: Object3D, frame: number): void {
+    this.frame = frame;
+    this.model.copy(thing.matrixWorld);
+    if (thing instanceof SkinnedMesh && this.rows && this.bones) {
+      this.model.multiply(thing.bindMatrixInverse);
+      this.rows.set(thing.skeleton.boneMatrices!.subarray(0, this.rows.length));
+      this.bones.needsUpdate = true;
+    }
+  }
+}
+
+/** Water, sky and spray track their own motion. For meshes we track the model and each joint. */
 export class Motion {
   readonly uniforms = { before: { value: new Matrix4() }, since: { value: 0 }, jitter: { value: new Vector2() }, dot1: { value: new Vector2() }, turn: { value: 0 } };
   /** Whether the last picture is any use for this one. */
   fresh = true;
   private readonly seen = new Matrix4();
-  private readonly matrices = new WeakMap<Object3D, Matrix4>();
+  private readonly poses = new WeakMap<Object3D, PreviousPose>();
   private readonly material = new ShaderMaterial({
-    glslVersion: GLSL3, vertexShader: THING_VERTEX, fragmentShader: THING_FRAGMENT, uniforms: { ...this.uniforms, modelBefore: { value: new Matrix4() } },
+    glslVersion: GLSL3, vertexShader: THING_VERTEX, fragmentShader: THING_FRAGMENT,
+    uniforms: { ...this.uniforms, modelBefore: { value: new Matrix4() }, bonesBefore: { value: null } },
     // The same corners again, so they have to win against themselves.
     side: 2, blending: NoBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
   });
@@ -55,7 +77,7 @@ export class Motion {
     if (this.fresh) uniforms.before.value.copy(now);
     else uniforms.before.value.copy(this.seen).multiply(new Matrix4().makeTranslation(this.shift, 0, 0));
     this.seen.copy(now);
-    this.count = (this.count + 1) % 4096;
+    this.count++;
     const at = 1 + (this.count % Math.round(NUDGES / scale ** 2));
     uniforms.turn.value = (this.count * 0.61803399) % 1;
     uniforms.jitter.value.set(((scatter(at, 2) - 0.5) * 2) / wide, ((scatter(at, 3) - 0.5) * 2) / tall);
@@ -73,20 +95,24 @@ export class Motion {
   /** Draws how the things in a scene have moved, over a picture that already has them in it. */
   draw(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void {
     const { material } = this;
-    const { modelBefore } = material.uniforms;
+    const { modelBefore, bonesBefore } = material.uniforms;
     const drawn: Object3D[] = [];
     scene.traverseVisible((thing) => {
       if (!('geometry' in thing)) return;
       drawn.push(thing);
-      if ('ways' in thing.userData) return;
-      thing.userData.ways = true;
+      if (this.poses.has(thing)) return;
+      const pose = new PreviousPose(thing);
+      this.poses.set(thing, pose);
       // Whatever else it does before it's drawn goes on as it was.
       const already = thing.onBeforeRender;
       thing.onBeforeRender = (...all) => {
         already.apply(thing, all);
         if (all[4] !== material) return;
-        modelBefore.value.copy((!this.fresh && this.matrices.get(thing)) || thing.matrixWorld);
-        if (!this.fresh && this.matrices.has(thing)) modelBefore.value.elements[12] -= this.shift;
+        const continuous = !this.fresh && pose.frame === this.count - 1;
+        if (!continuous) pose.save(thing, this.count);
+        modelBefore.value.copy(pose.model);
+        if (continuous) modelBefore.value.elements[12] -= this.shift;
+        bonesBefore.value = pose.bones;
         material.uniformsNeedUpdate = true;
       };
     });
@@ -96,6 +122,6 @@ export class Motion {
     renderer.render(scene, camera);
     scene.overrideMaterial = null;
     renderer.shadowMap.autoUpdate = shadows;
-    for (const thing of drawn) this.matrices.set(thing, (this.matrices.get(thing) ?? new Matrix4()).copy(thing.matrixWorld));
+    for (const thing of drawn) this.poses.get(thing)!.save(thing, this.count);
   }
 }

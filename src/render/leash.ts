@@ -1,8 +1,10 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector3 } from 'three';
+import { emptySample } from '../sim/water.ts';
 import type { BodyFile } from './body/bodyFile.ts';
 import type { Skeleton } from './body/skeleton.ts';
 import { PLUG } from './boardMesh.ts';
-import { Cord, neverThin } from './cord.ts';
+import { braid, Cord, neverThin } from './cord.ts';
+import type { Pose } from './pose.ts';
 import type { Ground } from './rider.ts';
 
 const POINTS = 26;
@@ -74,19 +76,23 @@ export class Leash {
   private readonly points = Array.from({ length: POINTS }, () => new Vector3());
   /** The same points a step ago. */
   private readonly before = Array.from({ length: POINTS }, () => new Vector3());
+  private readonly water = emptySample();
   private readonly last = new Vector3();
   private spare = 0;
 
   constructor(body: BodyFile) {
     this.cord = new Cord(POINTS, LONG, THICK, neverThin(new MeshPhysicalMaterial({ color: '#f07a45', roughness: 0.22, clearcoat: 0.5, clearcoatRoughness: 0.1 }), THICK));
-    this.cuff = new Mesh(cuffShape(body), new MeshStandardMaterial({ color: '#15181a', roughness: 0.72 }));
+    const weave = braid();
+    weave.repeat.set(18, 3);
+    const strap = new MeshStandardMaterial({ color: '#15181a', roughness: 0.72, normalMap: weave });
+    strap.normalScale.setScalar(0.35);
+    this.cuff = new Mesh(cuffShape(body), strap);
     this.cuff.castShadow = this.cuff.receiveShadow = true;
     this.cuff.matrixAutoUpdate = false;
     this.group.add(this.cord.mesh, this.cuff);
   }
 
-  /** `place` is the board in the world, which tells how far everything moved since the last picture. */
-  follow(skeleton: Skeleton, ground: Ground, place: ArrayLike<number>, flow: Vector3, fresh: boolean, dt: number): void {
+  follow(skeleton: Skeleton, ground: Ground, pose: Pose, fresh: boolean, dt: number): void {
     const { points, before } = this;
     const { nose, top, side, board } = ground;
     const turn = skeleton.turn('shin2R');
@@ -98,7 +104,7 @@ export class Leash {
     const plug = nose.clone().multiplyScalar(PLUG).addScaledVector(top, DECK);
 
     // Points are kept from the board, so the world going by is a stream past them.
-    const now = new Vector3(place[0], place[1], place[2]);
+    const now = new Vector3(...pose.boardPos);
     const moved = now.clone().sub(this.last);
     this.last.copy(now);
     if (fresh || moved.length() > 3) {
@@ -114,7 +120,13 @@ export class Leash {
     const steps = Math.floor(this.spare / STEP);
     this.spare -= steps * STEP;
     // The stream is only felt through drag: a point left alone falls behind at the speed of the water.
-    const stream = flow.clone().multiplyScalar(-1);
+    const air = new Vector3(...pose.boardVel).negate();
+    // Sample at the tail. Banking the board must not lift the water beneath the leash.
+    const { water } = this;
+    pose.wave?.sample(now.x + plug.x, now.y + plug.y, now.z + plug.z, pose.time, water);
+    const normal = pose.wave ? new Vector3(...water.normal) : top;
+    const stream = pose.wave ? new Vector3(...water.velocity).add(air) : air;
+    const surface = pose.wave ? plug.dot(normal) + water.depth : 0;
     const part = LONG / (POINTS - 1);
     // When the board is further off than it is long, it stretches. It is soft rubber.
     const long = Math.max(part, (plug.distanceTo(ankle) / (POINTS - 1)) * 1.001);
@@ -124,9 +136,9 @@ export class Leash {
       for (let i = 1; i < POINTS - 1; i++) {
         const p = points[i];
         v.copy(p).sub(before[i]).divideScalar(STEP);
-        const wet = p.dot(top) < 0.02;
+        const wet = p.dot(normal) < surface + 0.02;
         const drag = 1 - Math.exp(-(wet ? WATER_DRAG : AIR_DRAG) * STEP);
-        v.addScaledVector(stream, drag).multiplyScalar(1 - drag);
+        v.lerp(wet ? stream : air, drag);
         v.y -= (wet ? 0.5 : 9.81) * STEP;
         before[i].copy(p);
         p.addScaledVector(v.clampLength(0, 14), STEP);
@@ -159,10 +171,12 @@ export class Leash {
         const p = points[i];
         local.set(p.dot(nose), p.dot(top), p.dot(side));
         const onBoard = Math.abs(local.z) < TAIL_WIDE && local.x > -0.9 && local.x < 0.8;
-        const floor = onBoard ? DECK + 0.03 * local.x * local.x : -0.03;
-        if (local.y < floor && local.y > floor - 0.25) p.addScaledVector(top, (floor - local.y) * (onBoard ? 1 : 0.3));
+        const depth = onBoard ? DECK + 0.03 * local.x * local.x - local.y : surface - 0.03 - p.dot(normal);
+        if (depth > 0 && depth < 0.25) p.addScaledVector(onBoard ? top : normal, depth * (onBoard ? 1 : 0.3));
       }
     }
+    points[0].copy(plug);
+    points[POINTS - 1].copy(ankle);
     this.cord.lay(points.map((p) => p.clone().add(board)));
   }
 }
