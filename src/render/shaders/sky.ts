@@ -16,6 +16,8 @@ uniform float skyTurn;
 uniform vec3 sun;
 /** Sunlight on a surface facing it, down at the sea. */
 uniform vec3 sunlight;
+uniform float hazeScale;
+uniform float sunDisc;
 vec2 skySpot(vec3 d) {
   float up = asin(clamp(d.y, -1.0, 1.0)) / (0.5 * PI);
   return vec2((atan(d.z * skySide, d.x) + skyTurn) / (2.0 * PI) + 0.5, sqrt(max(up, 0.0)));
@@ -26,7 +28,7 @@ vec3 skylight(vec3 n) { return PI * textureLod(skyMap, skySpot(normalize(vec3(n.
 /** What distance does to anything seen through it. */
 vec3 haze(vec3 colour, vec3 toward, float far) {
   vec3 flatWay = normalize(vec3(toward.x, 0.015, toward.z));
-  return mix(sky(flatWay, 3.0), colour, exp(-far * vec3(0.0009, 0.00115, 0.0015)));
+  return mix(sky(flatWay, 3.0), colour, exp(-far * hazeScale * vec3(0.0009, 0.00115, 0.0015)));
 }
 `;
 
@@ -37,6 +39,8 @@ uniform sampler2D detail;
 uniform sampler2D brightness;
 /** 0 until the photograph is here. */
 uniform float photo;
+uniform bool beach;
+uniform bool jetty;
 uniform vec3 shoreSun;
 uniform vec3 shoreLight;
 in vec2 vUv;
@@ -59,7 +63,7 @@ void main() {
 
   // Land lies all along the beach side and ends in a point past the far end of the wave, then open sea. So at a glance
   // you know which way the beach is and which way you ride. Two ridges and a strip of sand, the furthest one first.
-  if (up < 0.24 && abs(turn) < 1.98) {
+  if (beach && up < 0.24 && abs(turn) < 1.98) {
     vec3 outToSea = vec3(-cos(turn), 0.0, -sin(turn));
     vec3 across = vec3(outToSea.z, 0.0, -outToSea.x);
     vec3 sky = light;
@@ -87,6 +91,25 @@ void main() {
       light = mix(light, mix(ground, sky, fog), land);
     }
   }
+  // The jetty is well beyond the shoulder. Piles, braces and rails recede towards the beach.
+  if (jetty && up < 0.13 && turn > 1.24 && turn < 2.12) {
+    float x = tan(turn - 1.57);
+    float y = tan(up) / cos(turn - 1.57);
+    float bay = fract((x - 0.61) / 0.052);
+    float post = min(bay, 1.0 - bay);
+    float grain = noise(vec2(x * 260.0, y * 82.0));
+    vec3 wood = vec3(0.053, 0.041, 0.033) * (0.65 + grain);
+    if (y < 0.058 && (post < 0.087 || abs(post - 0.50 + abs(y - 0.029) * 20.0) < 0.048))
+      light = wood * (y < 0.016 ? 0.56 : 1.0);
+    if (y < 0.05 && abs(bay - 0.25) < 0.065) light = wood * 0.58;
+    if (y > 0.048 && y < 0.061) light = wood * (y > 0.055 ? 2.4 : 0.8);
+    if (y > 0.061 && y < 0.075 && (post < 0.027 || abs(y - 0.073) < 0.001 || abs(y - 0.067) < 0.00072))
+      light = wood * 1.4;
+    // A red and white beacon on the end.
+    if (abs(x - 0.574) < 0.007 && y > 0.06 && y < 0.117) light = y > 0.09 ? vec3(0.62, 0.037, 0.013) : vec3(0.66);
+    if (abs(x - 0.574) < 0.013 && abs(y - 0.116) < 0.0025) light = wood;
+    if (abs(x - 0.574) < 0.004 && abs(y - 0.123) < 0.005) light = vec3(1.0, 0.068, 0.013);
+  }
   outColour = vec4(light, 1.0);
 }
 `;
@@ -112,7 +135,7 @@ void main() {
   float c = dot(d, sun);
   vec3 colour = sky(d, 0.0);
   // The sun is half a degree wide and far brighter than a camera can hold.
-  colour += sunlight * (smoothstep(0.99997, 0.99999, c) * 400.0 + 0.9 * exp((c - 1.0) * 2600.0));
+  colour += sunlight * sunDisc * (smoothstep(0.99997, 0.99999, c) * 400.0 + 0.9 * exp((c - 1.0) * 2600.0));
   outColour = vec4(colour, 1.0);
   outMoved = vec4(moved(), 0.0, 1.0);
 }
