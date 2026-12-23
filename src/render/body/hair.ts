@@ -112,11 +112,11 @@ let shared: { geometry: BufferGeometry; material: MeshPhysicalMaterial } | null 
 
 function make(body: BodyFile) {
   const picture = strands();
-  const material = new MeshPhysicalMaterial({ color: '#492619', roughness: 0.45, specularIntensity: 0.52, normalMap: picture, map: picture, alphaTest: 0.5, side: DoubleSide });
+  const material = new MeshPhysicalMaterial({ color: '#ffdf99', roughness: 0.45, specularIntensity: 0.52, normalMap: picture, map: picture, alphaTest: 0.5, side: DoubleSide });
   // The one picture holds slopes, brightness and gaps, so it has to be read as such.
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <map_fragment>', 'vec4 lock = texture2D(map, vMapUv);\ndiffuseColor.rgb *= (0.45 + 0.9 * lock.b) * mix(0.7, 1.5, vMapUv.y);\ndiffuseColor.a = lock.a;')
+      .replace('#include <map_fragment>', 'vec4 lock = texture2D(map, vMapUv);\ndiffuseColor.rgb *= (0.35 + 0.95 * lock.b) * mix(vec3(0.36, 0.24, 0.16), vec3(1.0, 1.04, 1.3), smoothstep(0.0, 0.65, vMapUv.y));\ndiffuseColor.a = lock.a;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mix(0.7, 1.2, lock.b);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + tbn[0] * (lock.r * 2.0 - 1.0) * 0.8);');
   };

@@ -52,11 +52,6 @@ export const SUIT_FRAGMENT = /* glsl */ `
       // Down the sides, round the small of the back, and over the hips.
       if (q.z > 0.06 && q.y > 0.98) SEAM((q.x + 0.012 - 0.05 * sin((q.y - 0.95) * 7.0)) * 0.95, q.y)
       if (q.x < 0.06) SEAM(q.y - 1.075 - 0.5 * q.z * q.z - 0.1 * q.x, q.z + q.x)
-      if (q.y < 1.02 && q.y > 0.62) SEAM((q.x - 0.035 - 0.12 * (q.y - 0.8)) * step(hip.z - 0.02, q.z) + step(q.z, hip.z - 0.02), q.y)
-      // Round the thigh above the knee pad and the calf below it.
-      SEAM(q.y - knee.y - 0.115 - 0.25 * q.x, q.z * 1.4 + q.x)
-      SEAM(q.y - knee.y + 0.12 - 0.2 * q.x, q.z * 1.4 + q.x)
-      if (q.y < knee.y - 0.1) SEAM(q.x + 0.018, q.y)
       // The zip lies across the chest.
       if (q.x > 0.02 && q.y > 1.33) SEAM((q.y - 1.415 - 0.18 * q.z) * step(q.z, 0.15) + step(0.15, q.z), q.z)
     } else {
@@ -69,13 +64,8 @@ export const SUIT_FRAGMENT = /* glsl */ `
     return best;
   }
 
-  // Which panel: x is the coloured sleeves, y is smooth rubber, z is the knee pads.
-  vec3 panel(vec3 q) {
-    float arm = sleeve(q);
-    float colour = smoothstep(-0.0008, 0.0008, arm) * smoothstep(-0.001, 0.001, 0.62 - along(q, shoulder, elbow));
-    float low = 1.0 - smoothstep(-0.001, 0.001, abs(q.y - knee.y - 0.0025 - 0.225 * q.x) - 0.1175);
-    float smoothed = step(arm, 0.0) * step(1.075 + 0.5 * q.z * q.z + 0.1 * q.x, q.y) * step(q.y, 1.4);
-    return vec3(colour, smoothed, low * smoothstep(-0.03, 0.0, q.x - 0.01));
+  float smoothPanel(vec3 q) {
+    return step(sleeve(q), 0.0) * step(1.075 + 0.5 * q.z * q.z + 0.1 * q.x, q.y) * step(q.y, 1.4);
   }
 
   // How far above the edge of the hair, m. scripts/makeSurfer.ts plants the hair along the same line.
@@ -98,12 +88,10 @@ export const SUIT_FRAGMENT = /* glsl */ `
       float thread = line(s.x - 0.0024, 0.0011) * (0.55 + 0.45 * sin(s.y * 2100.0));
       h += 0.0005 * ridge + 0.00045 * thread - 0.0007 * line(s.x, 0.0009);
       // The edge is folded back and stitched.
-      h += 0.0009 * smoothstep(0.0, 0.0025, inside) - 0.0006 * line(inside - 0.02, 0.0014);
-      vec3 k = panel(q);
-      // Knee pads have ribs, the smooth rubber fine lines.
-      h += k.z * 0.0004 * smoothstep(0.35, 0.65, 0.5 + 0.5 * sin((q.y - 1.4 * abs(q.z - knee.z)) * 420.0)) * smoothstep(0.004, 0.01, s.x);
-      h += 0.00012 * k.y * sin(q.y * 1900.0);
-      h += 0.0022 * (rough3(p * vec3(24.0, 30.0, 24.0)) - 0.5) * (1.0 - 0.5 * k.y);
+      h += 0.0009 * smoothstep(0.0, 0.0025, inside) - 0.0006 * line(inside - 0.009, 0.0014);
+      float smoothRubber = smoothPanel(q);
+      h += 0.00012 * smoothRubber * sin(q.y * 1900.0);
+      h += 0.0022 * (rough3(p * vec3(24.0, 30.0, 24.0)) - 0.5) * (1.0 - 0.5 * smoothRubber);
     } else {
       h += 0.00032 * (rough3(p * 260.0) - 0.5);
       // Knuckles and the backs of the hands.
@@ -166,26 +154,18 @@ export const SUIT_FRAGMENT = /* glsl */ `
     float wet = drops(p, 0.011, 0.3);
     float runs = rough3(p * vec3(26.0, 7.0, 26.0));
     if (inside > 0.0) {
-      vec3 k = panel(q);
       vec2 s = seam(q);
-      vec3 rubber = vec3(0.014, 0.021, 0.048);
-      vec3 coral = vec3(0.91, 0.057, 0.075);
-      float yoke = q.y - 1.24 - 0.64 * q.z;
-      float cuff = along(q, shoulder, elbow) - 0.64;
+      vec3 wine = vec3(0.275, 0.026, 0.052);
       float arm = smoothstep(-0.002, 0.002, sleeve(q));
-      colour = mix(rubber, coral, max(k.x, smoothstep(-0.002, 0.002, yoke)));
-      float tape = mix(line(yoke + 0.029, 0.018), line(cuff - 0.07, 0.055), arm);
-      colour = mix(colour, vec3(0.98, 0.64, 0.34), tape);
-      float waist = q.y - 1.015 - 0.38 * q.z;
-      colour = mix(colour, coral, line(waist, 0.026) * (1.0 - arm));
+      colour = mix(wine, vec3(0.33, 0.04, 0.062), arm);
       colour *= 0.82 + 0.36 * rough3(p * 60.0);
       // Thread, tape at the edges, and the salt that dries on the shoulders.
       float thread = line(s.x - 0.0024, 0.0012) * (0.55 + 0.45 * sin(s.y * 2100.0));
       colour = mix(colour, mix(colour * 1.9 + 0.01, vec3(0.05, 0.055, 0.06), 0.5), thread * 0.8);
       colour *= 1.0 - 0.5 * line(s.x, 0.0014);
-      colour = mix(colour, rubber * 0.8, fade(0.0215, 0.0225, inside));
-      shine = mix(0.5, 0.28, k.y) + 0.1 * k.z;
-      shine = mix(shine, 0.3, fade(0.02, 0.022, inside));
+      colour = mix(colour, wine * 0.55, fade(0.01, 0.011, inside));
+      shine = mix(0.54, 0.44, smoothPanel(q));
+      shine = mix(shine, 0.3, fade(0.009, 0.011, inside));
       shine -= 0.16 * smoothstep(0.42, 0.62, runs);
     } else {
       float face = smoothstep(-0.02, 0.05, q.y - head.y + 0.6 * (q.x - 0.06));
@@ -206,7 +186,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
       float arch = 0.004 * sin((q.z - 0.023) * 114.0);
       vec3 brow = q - vec3(0.14, eye.y + 0.019 + arch, 0.034);
       float hair = fade(0.001, 0.0044, abs(brow.y) + 0.06 * max(0.0, brow.z)) * fade(0.014, 0.023, abs(brow.z)) * step(0.06, q.x);
-      colour = mix(colour, vec3(0.05, 0.026, 0.014), hair * (0.65 + 0.35 * noise(vec3(q.z * 900.0, q.y * 300.0, 1.0))));
+      colour = mix(colour, vec3(0.15, 0.076, 0.03), hair * (0.65 + 0.35 * noise(vec3(q.z * 900.0, q.y * 300.0, 1.0))));
       vec3 lip = q - vec3(0.15, eye.y - 0.064, 0.0);
       float lips = fade(0.75, 1.0, length(vec2(lip.y / 0.0085, lip.z / 0.025))) * step(0.11, q.x);
       colour = mix(colour, vec3(0.4, 0.061, 0.06), 0.83 * lips);
@@ -218,7 +198,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
       scalp *= 1.0 - smoothstep(0.077, 0.081, q.z) * step(q.y, 1.73);
       float temple = fade(0.006, 0.016, abs(q.x - 0.044)) * smoothstep(1.663, 1.717, q.y) * smoothstep(0.058, 0.07, q.z);
       scalp = max(scalp, temple);
-      colour = mix(colour, vec3(0.027, 0.014, 0.009), 0.98 * scalp);
+      colour = mix(colour, vec3(0.35, 0.18, 0.055), 0.98 * scalp);
       shine = 0.46 - 0.14 * smoothstep(0.4, 0.65, runs) - 0.06 * face + 0.08 * patches;
     }
     // A bead of water is smooth, and darkens what it sits on.

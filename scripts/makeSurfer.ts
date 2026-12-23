@@ -31,9 +31,9 @@ const SHAPE: [string, number][] = [
   ['eye-left-slit.target', 0.25],
   ['eye-right-slit.target', 0.25],
 ];
-/** Where the suit ends: above the wrist, on the thigh, and up the neck, m. */
+/** Where the suit ends: above the wrist, at the hip, and up the neck, m. */
 const WRIST = 0.03;
-const SHORTS = 0.235;
+const HIP_RISE = 0.165;
 const COLLAR = 0.05;
 /** How thick the suit is, m, and how far from its edge it is that thick. */
 const THICK = 0.0035;
@@ -142,10 +142,12 @@ const suit = v.map((p, i) => {
       const way = unit(sub(joints[`hand${s}`], joints[`elbow${s}`]));
       inside = Math.min(inside, dot(sub(joints[`hand${s}`], p), way) - WRIST);
     }
-    if (has(new RegExp(`^(thigh\\d|shin\\d|foot|toes)${s}$`))) {
-      const way = unit(sub(joints[`foot${s}`], joints[`knee${s}`]));
-      inside = Math.min(inside, dot(sub(joints[`knee${s}`], p), way) - SHORTS + 0.2 * (0.1 - Math.abs(p[2])));
-    }
+  }
+  if (has(/^(pelvis|spine1|hipHalf|thigh|kneeHalf|shin|foot|toes)/)) {
+    // The leg opening rises to the side of the hip, with more coverage across the seat.
+    const front = smooth(-0.1, 0.08, p[0]);
+    const rise = HIP_RISE * smooth(0.043 - 0.028 * front, 0.17 - 0.025 * front, Math.abs(p[2]));
+    inside = Math.min(inside, p[1] - 0.79 - rise);
   }
   if (has(/^(neck\d|head|chest|clavicle.)$/)) {
     // The collar slopes down to the throat.
