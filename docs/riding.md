@@ -17,7 +17,7 @@ For speed on a straight run, hold **W** to lean forward. High on the face, a pum
 
 Try each move from a fresh start. Times are approximate seconds from a standing start on the first wave. Watch the lip as your speed and the wave change.
 
-**Barrel.** Hold S until the curling lip reaches the board, around 7.2 seconds. Switch to W + Space and stay low until you see open water ahead of the break.
+**Barrel.** Hold S until the curling lip reaches the board, around 6.63 seconds. Switch to W + Space and stay low until you see open water ahead of the break.
 
 **Air.** Crouch and climb. Turn back down as you approach the lip and release Space while still rising. In the air, A and D rotate the nose while momentum carries you forward. Line the nose up with your path before landing.
 
@@ -28,6 +28,8 @@ Try each move from a fresh start. Times are approximate seconds from a standing 
 | 2.35 | Release Space |
 | 2.45 | Release A |
 
-**Floater.** Stall until the foam is about a board length away. Let go of S and carve up onto the breaking lip. Once you're gliding across the foam, steer down with W held. Straighten out as you return to the open face.
+**Floater.** Stall until the foam is about a board length away, then carve up onto the breaking lip. The exit takes precise timing. As the board starts gliding across the foam, turn down and lean forward. Straighten out as you reach the open face.
 
-The [scripted rides](../tests/surf-moves.test.ts) include a floater with a clean exit on seed 1. See [rendering.md](rendering.md) for graphics settings and performance.
+On the first wave, hold S for about 6.13 seconds. Switch to D for 1.55 seconds, then to A + W for 0.55–0.60 seconds. Release A and keep holding W.
+
+See the [scripted rides](../tests/surf-moves.test.ts) for more examples and [rendering.md](rendering.md) for graphics settings and performance.
