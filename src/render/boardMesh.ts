@@ -1,6 +1,6 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, TubeGeometry, Vector2, Vector3, type WebGLRenderer } from 'three';
 import type { BoardShape } from '../sim/boardShape.ts';
-import type { BoardId } from '../sim/surf/gear.ts';
+import { BOARD_IDS, type BoardId } from '../sim/surf/gear.ts';
 import { STANCE_CENTRE } from '../sim/world.ts';
 import { drawOnto } from './drawOnto.ts';
 import { BOARD_FRAGMENT, BOARD_VERTEX } from './shaders/board.ts';
@@ -19,6 +19,26 @@ const KICK = 0.024;
 export const PLUG = -0.8;
 const FIN_DEEP = 0.115;
 
+// The figure and mesh share the shape built for this ride. Keep the drawn outline with that shape so the feet
+// can use it without changing the hull the simulation rides.
+const designs = new WeakMap<BoardShape, BoardId>();
+
+function widthAt(shape: BoardShape, s: number): number {
+  const full = shape.halfWidth(0);
+  const a = Math.min(1, Math.abs(s));
+  switch (designs.get(shape)) {
+    case 'door': return full * (s < 0 ? 1 - 0.18 * a ** 3 - 0.17 * a ** 28 : Math.sqrt(1 - a ** 3.8));
+    case 'fish': return full * (s < 0 ? 1 - 0.44 * a ** 2.8 : (1 - a ** 2.9) ** 0.62);
+    case 'needle': return full * (s < 0 ? (1 - a ** 2.5) ** 0.76 : (1 - a ** 2.25) ** 0.94);
+    default: return shape.halfWidth(s);
+  }
+}
+
+function hasPad(shape: BoardShape): boolean {
+  const design = designs.get(shape);
+  return design !== 'fish' && design !== 'door';
+}
+
 /** Across (share of half width) and up (share of thickness) round a slice, from the middle of the bottom. Rails are full, with a tucked edge. */
 function slice(turn: number): [number, number] {
   const a = turn * 2 * Math.PI;
@@ -32,23 +52,29 @@ function slice(turn: number): [number, number] {
 const thickAt = (shape: BoardShape, s: number) => shape.thickness * (1 - 0.55 * s ** 4);
 export function deckAt(shape: BoardShape, length: number, x: number, z: number): number {
   const s = (2 * x) / length;
-  const across = Math.min(1, Math.abs(z) / Math.max(0.01, shape.halfWidth(s)));
+  const width = Math.max(0.0015, widthAt(shape, s));
+  const across = Math.min(1, Math.abs(z) / width);
   // The same curve as the slice, solved for how high it is that far across.
   const turn = Math.asin(across ** (1 / 0.62));
-  return shape.bottomHeight(s) + thickAt(shape, s) * (0.42 + 0.58 * Math.cos(turn) ** 0.72);
+  return shape.bottomHeight(s) + thickAt(shape, s) * Math.min(1, width / 0.03) * (0.42 + 0.58 * Math.cos(turn) ** 0.72);
 }
 
 function hullOf(shape: BoardShape, length: number): BufferGeometry {
   const [position, uv, half, top, index]: number[][] = [[], [], [], [], []];
+  const board = designs.get(shape);
   for (let i = 0; i <= STATIONS; i++) {
     // Closer together at the ends, where the outline bends most.
-    const s = -Math.cos((i / STATIONS) * Math.PI) * 0.35 + (2 * (i / STATIONS) - 1) * 0.65;
-    const wide = Math.max(0.0015, shape.halfWidth(s));
-    const thick = thickAt(shape, s) * Math.min(1, wide / 0.03);
+    const t = i / STATIONS;
+    const station = board === 'shortboard' ? -Math.cos(t * Math.PI) * 0.35 + (2 * t - 1) * 0.65 : -Math.cos(t * Math.PI);
     for (let j = 0; j <= ROUND; j++) {
       const [across, up] = slice(j / ROUND);
+      // Pull the centre of the tail forward into a V. Re-sample the rocker and foil at the new station.
+      const notch = board === 'fish' ? 0.145 * (1 - Math.abs(across)) * Math.max(0, 1 - (station + 1) / 0.42) ** 2 : 0;
+      const s = station + notch;
+      const wide = Math.max(0.0015, widthAt(shape, s));
+      const thick = thickAt(shape, s) * Math.min(1, wide / 0.03);
       position.push((s * length) / 2, shape.bottomHeight(s) + up * thick, across * wide);
-      uv.push(j / ROUND, 0.004 + 0.992 * ((s + 1) / 2));
+      uv.push(j / ROUND, 0.004 + 0.992 * ((station + 1) / 2));
       half.push(wide);
       top.push(up);
     }
@@ -60,7 +86,7 @@ function hullOf(shape: BoardShape, length: number): BufferGeometry {
       index.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
     }
   }
-  // The tail is cut off square, so it has a face of its own.
+  // Join the bottom to the deck in strips so the cut face follows both sides of the swallow tail.
   const first = position.length / 3;
   for (let j = 0; j <= ROUND; j++) {
     position.push(...position.slice(j * 3, j * 3 + 3));
@@ -68,7 +94,13 @@ function hullOf(shape: BoardShape, length: number): BufferGeometry {
     half.push(half[j]);
     top.push(top[j]);
   }
-  for (let j = 1; j < ROUND - 1; j++) index.push(first, first + j, first + j + 1);
+  for (const start of [0, ROUND / 2]) {
+    for (let j = 0; j < ROUND / 4; j++) {
+      const a = first + start + j, b = first + start + ROUND / 2 - j;
+      index.push(a, a + 1, b);
+      if (j + 1 < ROUND / 4) index.push(a + 1, b - 1, b);
+    }
+  }
   const geometry = new BufferGeometry();
   for (const [name, list, size] of [['position', position, 3], ['uv', uv, 2], ['half_', half, 1], ['top', top, 1]] as const) {
     geometry.setAttribute(name, new BufferAttribute(new Float32Array(list), size));
@@ -87,14 +119,14 @@ function hullOf(shape: BoardShape, length: number): BufferGeometry {
 }
 
 /** One fin, from its base down, thickest near the front and thin at the edges. */
-function finShape(flat: boolean): BufferGeometry {
+function finShape(flat: boolean, keel: boolean): BufferGeometry {
   const [rows, columns] = [9, 10];
   const position: number[] = [];
   const index: number[] = [];
   for (let i = 0; i <= rows; i++) {
     const t = i / rows;
-    const chord = 0.112 * Math.sqrt(Math.max(0, 1 - t ** 2.1)) * (1 - 0.28 * t) + 0.002;
-    const front = 0.06 - 0.075 * t - 0.035 * t * t;
+    const chord = keel ? 0.205 * (1 - t ** 1.65) ** 0.65 + 0.002 : 0.112 * Math.sqrt(Math.max(0, 1 - t ** 2.1)) * (1 - 0.28 * t) + 0.002;
+    const front = keel ? 0.10 - 0.19 * t ** 1.15 : 0.06 - 0.075 * t - 0.035 * t * t;
     for (const face of [1, -1]) {
       for (let j = 0; j <= columns; j++) {
         const c = j / columns;
@@ -128,10 +160,11 @@ function padThickness(u: number, z: number, centre: boolean): number {
 }
 
 const slantAt = (z: number) => 0.35 * Math.max(0, Math.abs(z) - 0.03);
-const padWidth = (shape: BoardShape, s: number) => Math.min(0.158, shape.halfWidth(s) * 0.8);
+const padWidth = (shape: BoardShape, s: number) => Math.min(0.158, widthAt(shape, s) * 0.8);
 
 export function footingAt(shape: BoardShape, length: number, x: number, z: number): number {
   const deck = deckAt(shape, length, x, z);
+  if (!hasPad(shape)) return deck;
   const across = Math.abs(z);
   const slant = slantAt(z);
   const u = (x - PAD[0]) / (PAD[1] - PAD[0] - slant);
@@ -177,8 +210,11 @@ function padShape(shape: BoardShape, length: number): BufferGeometry {
 }
 
 /** Foam and glass: reads the board's pictures, with a clear coat only where there is no wax. */
-function glass(renderer: WebGLRenderer, hull: BufferGeometry): MeshPhysicalMaterial {
-  const [look, slopes] = drawOnto(renderer, hull, BOARD_VERTEX, BOARD_FRAGMENT, { feet: { value: new Vector2(STANCE_CENTRE + 0.31, STANCE_CENTRE - 0.37) } }, WIDE, LONG);
+function glass(renderer: WebGLRenderer, hull: BufferGeometry, board: BoardId, length: number): MeshPhysicalMaterial {
+  const [look, slopes] = drawOnto(renderer, hull, BOARD_VERTEX, BOARD_FRAGMENT, {
+    feet: { value: new Vector2(STANCE_CENTRE + 0.31, STANCE_CENTRE - 0.37) },
+    design: { value: BOARD_IDS.indexOf(board) }, lengthM: { value: length },
+  }, WIDE, LONG);
   const material = new MeshPhysicalMaterial({ map: look, normalMap: slopes, clearcoat: 1, clearcoatRoughness: 0.06 });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
@@ -214,7 +250,7 @@ function foam(): MeshStandardMaterial {
 }
 
 /** A surfboard drawn from the same shape the physics uses. */
-export function boardMesh(shape: BoardShape, length: number, renderer: WebGLRenderer, _board: BoardId = 'shortboard'): Group {
+export function boardMesh(shape: BoardShape, length: number, renderer: WebGLRenderer, board: BoardId = 'shortboard'): Group {
   const group = new Group();
   const add = (geometry: BufferGeometry, material: MeshStandardMaterial) => {
     const mesh = new Mesh(geometry, material);
@@ -222,17 +258,37 @@ export function boardMesh(shape: BoardShape, length: number, renderer: WebGLRend
     group.add(mesh);
     return mesh;
   };
+  designs.set(shape, board);
   const hull = hullOf(shape, length);
-  add(hull, glass(renderer, hull));
-  add(padShape(shape, length), foam());
-  const resin = new MeshPhysicalMaterial({ color: '#0f4c5a', roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.1 });
+  add(hull, glass(renderer, hull, board, length));
+  if (hasPad(shape)) add(padShape(shape, length), foam());
+  if (board === 'fish') {
+    // The leash starts inside the swallow cut. Tie it to the deck with a loop over the edge.
+    const x = -0.406 * length;
+    const y = deckAt(shape, length, x, 0);
+    const loop = new CatmullRomCurve3([
+      new Vector3(x, y - 0.003, -0.004), new Vector3(x - 0.012, y + 0.008, -0.005),
+      new Vector3(x - 0.052, y + 0.006, -0.005), new Vector3(PLUG + 0.006, 0.032, -0.005),
+      new Vector3(PLUG, 0.03, 0), new Vector3(PLUG + 0.006, 0.032, 0.005),
+      new Vector3(x - 0.052, y + 0.006, 0.005), new Vector3(x - 0.012, y + 0.008, 0.005),
+      new Vector3(x, y - 0.003, 0.004),
+    ]);
+    add(new TubeGeometry(loop, 36, 0.002, 6), new MeshStandardMaterial({ color: '#222027', roughness: 0.85 }));
+  }
+  const colour = { door: '#324355', shortboard: '#0f4c5a', fish: '#882e14', needle: '#162233' }[board];
+  const resin = new MeshPhysicalMaterial({ color: colour, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.1 });
   shape.fins.forEach(({ position: [x, , z] }) => {
     const out = Math.sign(z);
-    const fin = add(finShape(out !== 0), resin);
+    if (board === 'fish' && !out) return;
+    if (board === 'needle' && out) z = out * widthAt(shape, 2 * x / length) * 0.66;
+    const fin = add(finShape(out !== 0, board === 'fish'), resin);
     fin.position.set(x, shape.bottomHeight((2 * x) / length) + 0.004, z);
     // The outer two lean out and point a little towards the nose's middle. Their flat faces look in.
     if (out < 0) fin.scale.z = -1;
-    fin.rotation.set(-out * 0.11, out * 0.05, 0);
+    const slope = (shape.bottomHeight((2 * x + 0.01) / length) - shape.bottomHeight((2 * x - 0.01) / length)) / 0.01;
+    fin.rotation.set(-out * 0.11, out * 0.05, board === 'shortboard' ? 0 : Math.atan(slope));
+    if (board === 'door') fin.scale.y = 0.75;
+    if (board === 'needle') fin.scale.y = 1.15;
   });
   return group;
 }

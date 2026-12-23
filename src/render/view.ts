@@ -231,9 +231,9 @@ export class View {
     const soon = restarted ? 1 : 1 - Math.exp(-9 * dt);
     this.sunHere.lerp(lit.sun, soon);
     this.open += (lit.open - this.open) * soon;
-    this.sun.color.setRGB(...SUNLIGHT).multiply(this.sunHere);
+    this.sun.color.copy(this.sky.uniforms.sunlight.value).multiply(this.sunHere);
     // An eye gets used to the dark of the tube, but slowly.
-    this.film.opened += (1 + 0.45 * (1 - lit.open) - this.film.opened) * (restarted ? 1 : 1 - Math.exp(-1.2 * dt));
+    this.film.opened += (this.sky.exposure * (1 + 0.45 * (1 - lit.open)) - this.film.opened) * (restarted ? 1 : 1 - Math.exp(-1.2 * dt));
     this.film.things.environmentIntensity = 0.25 + 0.75 * this.open;
     this.quality.look(dt);
     const { pixels, fine, whitewater } = this.quality.step;
