@@ -323,7 +323,7 @@ export class Menu {
           this.goals(plan);
         }), { 'aria-label': 'Change surfer or board' }),
         this.button('Back', () => this.coast(place))),
-      session === SESSIONS[0] && this.keys(true));
+      session === SESSIONS[0] && this.keys(innerWidth > 860));
   }
 
   /** How a session went. */
