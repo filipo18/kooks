@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Group, Mesh, MeshPhysicalMaterial, Mes
 import type { BodyFile } from './body/bodyFile.ts';
 import type { Skeleton } from './body/skeleton.ts';
 import { PLUG } from './boardMesh.ts';
-import { Cord } from './cord.ts';
+import { Cord, neverThin } from './cord.ts';
 import type { Ground } from './rider.ts';
 
 const POINTS = 26;
@@ -78,7 +78,7 @@ export class Leash {
   private spare = 0;
 
   constructor(body: BodyFile) {
-    this.cord = new Cord(POINTS, LONG, THICK, new MeshPhysicalMaterial({ color: '#c8431f', roughness: 0.22, clearcoat: 0.5, clearcoatRoughness: 0.1 }));
+    this.cord = new Cord(POINTS, LONG, THICK, neverThin(new MeshPhysicalMaterial({ color: '#f07a45', roughness: 0.22, clearcoat: 0.5, clearcoatRoughness: 0.1 }), THICK));
     this.cuff = new Mesh(cuffShape(body), new MeshStandardMaterial({ color: '#15181a', roughness: 0.72 }));
     this.cuff.castShadow = this.cuff.receiveShadow = true;
     this.cuff.matrixAutoUpdate = false;

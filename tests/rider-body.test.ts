@@ -1,0 +1,123 @@
+import { readFileSync } from 'node:fs';
+import { MeshStandardMaterial, Vector3, type WebGLRenderer } from 'three';
+import { beforeAll, expect, test, vi } from 'vitest';
+import type { Skeleton } from '../src/render/body/skeleton.ts';
+import { emptyPose, type Pose } from '../src/render/pose.ts';
+
+vi.mock('../src/render/body/bodyFile.ts', async (real) => {
+  const module = await real<typeof import('../src/render/body/bodyFile.ts')>();
+  const file = readFileSync(new URL('../src/render/body/surfer.bin', import.meta.url));
+  const body = module.readBody(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+  return { ...module, theBody: () => Promise.resolve(body) };
+});
+vi.mock('../src/render/body/skin.ts', () => ({ suitMaterial: () => new MeshStandardMaterial() }));
+
+const { SurferFigure } = await import('../src/render/surfRider.ts');
+const { RiderFigure } = await import('../src/render/rider.ts');
+const { middleOf } = await import('../src/render/body/settle.ts');
+const TOW = new Vector3(14, 1.9, 0);
+const RAD = Math.PI / 180;
+type Insides = { skeleton: Skeleton; now: Parameters<typeof middleOf>[0] };
+const inside = (figure: object) => figure as unknown as Insides;
+let surfer: InstanceType<typeof SurferFigure>;
+let rider: InstanceType<typeof RiderFigure>;
+
+beforeAll(async () => {
+  surfer = new SurferFigure({} as WebGLRenderer, true);
+  rider = new RiderFigure({} as WebGLRenderer);
+  await new Promise((done) => setTimeout(done, 0));
+});
+
+/** Someone leaning this far, rad, with the board banked with them and the legs this long, m. */
+function leaning(lean: number, reach: number, back = 0, change: Partial<Pose> = {}): Pose {
+  const bank = lean * 0.85;
+  const foot = [-0.2, 0.05 + 0.02 * Math.cos(bank), 0.02 * Math.sin(bank)];
+  const way = new Vector3(-back, Math.cos(lean), Math.sin(lean)).normalize().multiplyScalar(reach);
+  return {
+    ...emptyPose(), boardPos: [0, 0.05, 0], boardRot: [Math.sin(bank / 2), 0, 0, Math.cos(bank / 2)], boardVel: [8, 0, 0],
+    riderPos: [foot[0] + way.x, foot[1] + way.y, foot[2] + way.z], roped: false, lean, bank, edge: Math.sign(lean), restarts: Math.random(), ...change,
+  };
+}
+
+const LIMBS: [string, string, string, string][] = [
+  ['thigh2', 'hip', 'knee', 'kneeHalf'], ['shin1', 'knee', 'foot', 'foot'], ['upper2', 'shoulder', 'elbow', 'elbowHalf'], ['fore1', 'elbow', 'hand', 'hand'],
+];
+
+test('limbs meet at every joint, and nothing is lost, from 65 degrees one way to 65 the other', () => {
+  for (const figure of [surfer, rider]) {
+    for (let lean = -65; lean <= 65; lean += 13) {
+      for (const reach of [0.38, 0.55, 0.75, 0.95, 1.06]) {
+        for (const back of [-0.3, 0, 0.45]) {
+          figure.update(leaning(lean * RAD, reach, back), 0, TOW, 1 / 60);
+          const { skeleton } = inside(figure);
+          for (const s of ['L', 'R']) {
+            for (const [bone, , end, next] of LIMBS) {
+              const gap = skeleton.at(bone + s, end + s).distanceTo(skeleton.at(next + s, end + s));
+              expect(gap, `${bone}${s} at ${lean} degrees, legs ${reach} m, ${back} back`).toBeLessThan(0.012);
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+test('the feet stay on the deck and the weight is where the physics has it', () => {
+  let [worst, lift] = [0, 0];
+  for (let lean = -65; lean <= 65; lean += 13) {
+    for (const reach of [0.5, 0.65, 0.8, 0.9]) {
+      const pose = leaning(lean * RAD, reach);
+      surfer.update(pose, 0, TOW, 1 / 60);
+      const { skeleton, now } = inside(surfer);
+      worst = Math.max(worst, middleOf(now, skeleton).distanceTo(new Vector3(...pose.riderPos)));
+      for (const s of ['L', 'R']) {
+        const ball = skeleton.at(`foot${s}`, `toes${s}`).sub(new Vector3(...pose.boardPos)).applyAxisAngle(new Vector3(1, 0, 0), -pose.bank);
+        lift = Math.max(lift, Math.abs(ball.y - 0.024 - skeleton.joints.toesL.y));
+      }
+    }
+  }
+  console.log(`weight at most ${(worst * 100).toFixed(1)} cm off, feet ${(lift * 1000).toFixed(1)} mm`);
+  expect(worst).toBeLessThan(0.08);
+  expect(lift).toBeLessThan(0.015);
+});
+
+test('with the weight on the tail the chest stays ahead of the hips', () => {
+  surfer.update(leaning(0, 0.72, 0.42, { pressure: [-0.35, 0] }), 0, TOW, 1 / 60);
+  const { skeleton } = inside(surfer);
+  const hips = skeleton.at('pelvis', 'pelvis');
+  const chest = skeleton.at('chest', 'neck1');
+  expect(chest.x).toBeGreaterThan(hips.x + 0.05);
+  // Standing on bent knees, not sitting on the board.
+  expect(hips.y).toBeGreaterThan(0.45);
+});
+
+test('nothing jumps between one picture and the next, through a whole turn, a fall and getting up', () => {
+  const places = () => ['L', 'R'].flatMap((s) => [inside(surfer).skeleton.at(`hand${s}`, `hand${s}`), inside(surfer).skeleton.at(`thigh2${s}`, `knee${s}`)]).concat(inside(surfer).skeleton.at('head', 'crown'));
+  const run = (name: string, at: (t: number) => Pose, most: number) => {
+    let before: Vector3[] | null = null;
+    let worst = 0;
+    for (let t = 0; t < 3; t += 1 / 60) {
+      surfer.update({ ...at(t), restarts: name.length }, 0, TOW, 1 / 60);
+      const now = places();
+      if (before) now.forEach((p, i) => (worst = Math.max(worst, p.distanceTo(before![i]))));
+      before = now;
+    }
+    expect(worst * 60, `${name}, m/s`).toBeLessThan(most);
+  };
+  run('turning', (t) => {
+    const lean = 1.1 * Math.sin(t * 3);
+    return leaning(lean, 0.72 + 0.2 * Math.cos(t * 6), 0.2 * Math.sin(t * 5), { edge: Math.sin(t * 3 + 0.5), turnRate: 2.5 * Math.sin(t * 3) });
+  }, 9);
+  run('getting up slowly', (t) => leaning(0, 0.35 + 0.18 * t, 0, { mode: 'paddling', rise: Math.min(1, t / 2) }), 5);
+  run('falling off', (t) => leaning(0, 0.8, 0, t < 1 ? {} : { mode: 'crashed', bodyRot: [Math.sin(t - 1), 0, 0, Math.cos(t - 1)] }), 9);
+});
+
+test('the body is light enough', () => {
+  let triangles = 0;
+  surfer.group.traverse((part) => {
+    const shape = (part as { geometry?: { index: { count: number } | null } }).geometry;
+    triangles += (shape?.index?.count ?? 0) / 3;
+  });
+  expect(triangles).toBeGreaterThan(20_000);
+  expect(triangles).toBeLessThan(50_000);
+});

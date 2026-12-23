@@ -61,6 +61,7 @@ uniform float exposure;
 uniform float time;
 /** 1 with light spilling over to put in. */
 uniform float spills;
+uniform float sharp;
 in vec2 vUv;
 out vec4 outColour;
 ${COMMON}
@@ -76,7 +77,12 @@ vec3 develop(vec3 x) {
 }
 void main() {
   vec3 colour = texture(picture, vUv).rgb;
-  if (spills > 0.5) colour += texture(spill, vUv).rgb * 0.018;
+  // Laying pictures over each other softens them a little. This brings the edge back, but never past what is next to it.
+  vec3 a = textureOffset(picture, vUv, ivec2(1, 0)).rgb, b = textureOffset(picture, vUv, ivec2(-1, 0)).rgb;
+  vec3 c = textureOffset(picture, vUv, ivec2(0, 1)).rgb, d = textureOffset(picture, vUv, ivec2(0, -1)).rgb;
+  vec3 low = min(colour, min(min(a, b), min(c, d))), high = max(colour, max(max(a, b), max(c, d)));
+  colour = clamp(colour + (colour - 0.25 * (a + b + c + d)) * sharp, low, high);
+  if (spills > 0.5) colour = mix(colour, texture(spill, vUv).rgb * 0.2, 0.075);
   vec2 off = vUv - 0.5;
   colour *= exposure * (1.0 - 0.45 * dot(off, off));
   colour = develop(colour);

@@ -74,6 +74,8 @@ export class Film {
   /** Share of the screen's width and height that is really drawn. Laying pictures over each other brings the rest back. */
   scale = 1;
   spills = true;
+  /** How much more light the camera lets in than out in the open. */
+  opened = 1;
   /** For measuring. Unset in the game. */
   timer: CardTimer | null = null;
   private readonly renderer: WebGLRenderer;
@@ -92,7 +94,7 @@ export class Film {
   private readonly layOver;
   private readonly shade;
   private readonly resolve;
-  private readonly finish = fullscreen(FINISH, { picture: { value: null }, spill: { value: null }, exposure: { value: EXPOSURE }, time: { value: 0 }, spills: { value: 0 } });
+  private readonly finish = fullscreen(FINISH, { picture: { value: null }, spill: { value: null }, exposure: { value: EXPOSURE }, time: { value: 0 }, spills: { value: 0 }, sharp: { value: 0.9 } });
   private rolls: Rolls | null = null;
 
   constructor(renderer: WebGLRenderer, motion: Motion, mirror: Mirror) {
@@ -209,6 +211,7 @@ export class Film {
     uniforms.spill.value = steps[0].texture;
     uniforms.spills.value = this.spills ? 1 : 0;
     uniforms.time.value = time % 10;
+    uniforms.exposure.value = EXPOSURE * this.opened;
     this.timed('film', () => paint(renderer, finish, null));
     renderer.autoClear = true;
     this.timer?.collect();

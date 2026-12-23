@@ -23,7 +23,7 @@ const CHANGE = 0.35;
 const ARMS = [2.6, 0.55] as const;
 const BACK = [2.2, 0.6] as const;
 /** The share of a jolt that the arms feel, and the most of it, m/s2. */
-const JOLT = 0.35;
+const JOLT = 0.2;
 const MOST_JOLT = 25;
 
 /** The board's own directions, where the rider stands on it, and the rider's middle, in picture space. */

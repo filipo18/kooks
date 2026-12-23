@@ -83,14 +83,14 @@ export class SurferFigure extends RiderFigure {
     const inside = side.clone().multiplyScalar(Math.sign(over) || 1).setY(0).normalize();
     const breath = 0.012 * Math.sin(this.time * 2.3);
     const shoulders = out.hips.clone().addScaledVector(spine, 0.44);
-    out.hands[0].copy(shoulders).addScaledVector(right, -0.5 + 0.06 * low).addScaledVector(level, 0.3 - 0.04 * low + 0.05 * toes)
-      .addScaledVector(UP, -0.1 + 0.05 * low + breath + 0.2 * toes - 0.12 * heels).addScaledVector(inside, 0.18 * heels);
-    out.hands[1].copy(shoulders).addScaledVector(right, 0.54).addScaledVector(level, 0.08 + 0.12 * low)
-      .addScaledVector(UP, 0.02 + 0.1 * low - breath - 0.5 * toes + 0.14 * heels).addScaledVector(inside, 0.22 * toes - 0.08 * heels);
+    out.hands[0].copy(shoulders).addScaledVector(right, -0.53 + 0.05 * low).addScaledVector(level, 0.28 - 0.04 * low + 0.05 * toes)
+      .addScaledVector(UP, -0.2 + 0.08 * low + breath + 0.2 * toes - 0.08 * heels).addScaledVector(inside, 0.18 * heels);
+    out.hands[1].copy(shoulders).addScaledVector(right, 0.56).addScaledVector(level, 0.1 + 0.1 * low)
+      .addScaledVector(UP, -0.16 + 0.12 * low - breath - 0.36 * toes + 0.16 * heels).addScaledVector(inside, 0.22 * toes - 0.08 * heels);
     ([0, 1] as const).forEach((i) => {
       const away = i === 0 ? -1 : 1;
       out.hands[i].addScaledVector(UP, 0.3 * pose.flail + 0.1 * pose.flail * Math.sin(this.time * 11 + 2 * i));
-      out.elbows[i].copy(UP).multiplyScalar(-0.8).addScaledVector(right, 0.35 * away).addScaledVector(level, -0.55).normalize();
+      out.elbows[i].copy(UP).multiplyScalar(-0.45).addScaledVector(right, 0.45 * away).addScaledVector(level, -0.75).normalize();
       this.easyHand(out, i, shoulders.clone().addScaledVector(right, 0.2 * away), UP.clone().negate().addScaledVector(right, 0.3 * away).normalize(), i === 0 ? 0.18 : 0.3, skeleton);
       out.grip[i] = i === 0 ? 0.08 : 0.16;
     });

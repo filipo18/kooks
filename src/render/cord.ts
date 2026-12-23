@@ -2,6 +2,20 @@ import {
   Bone, BufferAttribute, BufferGeometry, DataTexture, LinearMipmapLinearFilter, Matrix4, RepeatWrapping, RGBAFormat, Skeleton, SkinnedMesh, Vector3, type Material,
 } from 'three';
 
+/** A cord is drawn at least this wide as seen from the camera, as a share of how far away it is. That is about a pixel. */
+const THINNEST = 0.00085;
+
+/** Makes a material that never gets thinner than a pixel, or a far cord would break up into dots. */
+export function neverThin<T extends Material>(material: T, radius: number): T {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      mvPosition.xyz += normalize(transformedNormal) * max(0.0, ${THINNEST.toFixed(6)} * -mvPosition.z / projectionMatrix[1][1] * 1.9 - ${radius.toFixed(5)});
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
+  material.customProgramCacheKey = () => `cord ${radius}`;
+  return material;
+}
+
 /** A round cord through a row of points, each with a matrix of its own, so it bends like a rope and not like a wire. */
 export class Cord {
   readonly mesh: SkinnedMesh;

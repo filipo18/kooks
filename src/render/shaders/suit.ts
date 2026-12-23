@@ -167,9 +167,9 @@ export const SUIT_FRAGMENT = /* glsl */ `
     if (inside > 0.0) {
       vec3 k = panel(q);
       vec2 s = seam(q);
-      vec3 rubber = vec3(0.016, 0.019, 0.023);
-      colour = mix(rubber, vec3(0.42, 0.085, 0.028), k.x);
-      colour = mix(colour, vec3(0.011, 0.012, 0.014), max(k.y, k.z));
+      vec3 rubber = vec3(0.027, 0.032, 0.039);
+      colour = mix(rubber, vec3(0.55, 0.115, 0.036), k.x);
+      colour = mix(colour, vec3(0.017, 0.019, 0.022), max(k.y, k.z));
       colour *= 0.82 + 0.36 * rough3(p * 60.0);
       // Thread, tape at the edges, and the salt that dries on the shoulders.
       float thread = line(s.x - 0.0024, 0.0012) * (0.55 + 0.45 * sin(s.y * 2100.0));

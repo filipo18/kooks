@@ -214,6 +214,8 @@ uniform vec4 mirrored;
 ${RIPPLES}
 ${FOAM}
 ${OPTICS}
+/** Light let through the top of the face, as a share of the sun's. */
+const float TOP_GLOW = 0.075;
 ${BETWEEN('in')}
 ${MOVED}
 layout(location = 0) out vec4 outColour;
@@ -299,9 +301,19 @@ void main() {
   vec3 into = refract(-toEye, n, 0.75);
   float deep = min(vLight.w, 3.0) * unit / max(0.22, -dot(into, plain));
   vec3 body = deepColour * (1.0 - exp(-2.0 * deep * (absorb + 0.4)));
+  // Level water shows its depth, dark and blue. Only a wave lifts light up into view.
+  float high = vPlace.w;
+  float lifted = smoothstep(0.25, 1.5, high) * smoothstep(-2.6, -0.4, ahead);
+  float trough = smoothstep(7.0, 1.5, ahead) * smoothstep(-1.0, 0.6, ahead) * smoothstep(1.1, 0.1, high);
+  body *= mix(vec3(0.50, 0.62, 0.74), vec3(1.0), lifted) * (1.0 - 0.42 * trough);
   body += glowLight(into, crossed, deep, foam.milk) * mix(1.0, shade, 0.7);
+  // The top third of a face that stands up between you and the sun. The higher, the less water is in the light's way.
+  float top = smoothstep(0.9, 2.0, high) * smoothstep(-0.7, 0.3, ahead) * smoothstep(0.08, 0.45, 1.0 - plain.y);
+  vec2 level2 = normalize(toEye.xz + 1e-4);
+  float against = 0.45 + 0.55 * smoothstep(-0.6, 0.7, -dot(level2, normalize(sun.xz)));
+  body += TOP_GLOW * sunlight * exp(-absorb * (0.9 + 2.6 * max(0.0, 2.05 - high)) * unit) * top * against * mix(1.0, shade, 0.7) * vec3(0.8, 1.0, 0.72);
   // Every ripple catches more or less of the sun as it leans, and gathers it under its top.
-  body *= clamp(1.0 + 0.8 * r.w + 1.5 * (dot(n, sun) - dot(plain, sun)), 0.6, 1.6) * (1.0 - 0.12 * slick);
+  body *= clamp(1.0 + 0.45 * r.w + 1.3 * (dot(n, sun) - dot(plain, sun)), 0.65, 1.5) * (1.0 - 0.12 * slick);
   // The lip is thin enough to see through: sky behind it from inside, the dark tube behind it from outside.
   vec3 tube = deepColour * 0.7 + vec3(0.004, 0.012, 0.012);
   float skyBehind = smoothstep(0.35, -0.2, plain.y) * smoothstep(-0.25, 0.05, -toEye.y + 0.1);
@@ -326,6 +338,10 @@ void main() {
   vec3 wall = mix(deepColour * 0.9, glowSize * sunlight * vec3(0.004, 0.030, 0.026), sat(away.y * 1.4 + 0.1));
   wall = mix(wall, vec3(0.42, 0.46, 0.48), smoothstep(turns.y + 1.0, turns.z, s + away.z * skySide * 2.0) * smoothstep(0.0, 1.0, ahead));
   image = mix(wall, image, clear) * mix(room, 1.0, 0.5);
+  // Just behind the top the sea lies in the wave's lee. That dark band is what the crest stands out against.
+  float lee = smoothstep(-0.2, -1.6, ahead) * smoothstep(-26.0, -5.0, ahead);
+  image *= 1.0 - 0.45 * lee;
+  body *= 1.0 - 0.35 * lee;
   // Only water that faces the way it does by the board. A roof over the rider would need a picture of its own.
   if (mirrored.w > 0.5 && plain.y > 0.2) {
     vec3 gap = mirrored.xyz - vWorld;
@@ -344,7 +360,7 @@ void main() {
   // rider only a glint of it is left.
   float glint = glitter(n, toEye, sun, rough + 0.0009, shine);
   float known = smoothstep(25.0, 90.0, far);
-  colour += sunHere * step(crossed, 3.0) * mix(0.6 * glint * glint / (glint * glint + 12.0), min(60.0, 0.6 * glint), known);
+  colour += sunHere * step(crossed, 3.0) * mix(0.6 * glint * glint / (glint * glint + 12.0), min(14.0, 0.25 * glint), known);
 
   vec3 frothOut = normalize(plain - alongZ * (foam.slope.x + r.x * 0.5) - upFlow * (foam.slope.y + r.y * 0.5));
   vec3 frothSun = mix(sunHere, vec3(dot(sunHere, vec3(0.33))), 0.5);

@@ -3,7 +3,7 @@ import {
   Vector3, type Material,
 } from 'three';
 import { smoothstep } from '../sim/math.ts';
-import { braid, Cord } from './cord.ts';
+import { braid, Cord, neverThin } from './cord.ts';
 
 const SEGMENTS = 48;
 /** A rope pulling this hard is drawn all but straight, N. */
@@ -105,9 +105,9 @@ export class Tow {
     put(ring, new LatheGeometry([[0, 0.05], [0.03, 0.045], [0.04, 0.02], [0.036, -0.03], [0.03, -0.05]].map(([x, y]) => new Vector2(x, y)), 18), steel, 0, 0.07, 0);
 
     const weave = braid();
-    const cord = new MeshStandardMaterial({ color: '#d9c98e', roughness: 0.68, normalMap: weave });
+    const cord = neverThin(new MeshStandardMaterial({ color: '#e6d9a6', roughness: 0.68, normalMap: weave }), ROPE);
     this.rope = new Cord(SEGMENTS + 1, MADE, ROPE, cord, 8);
-    this.lines = [0, 1].map(() => new Cord(5, MEET, LINES, new MeshStandardMaterial({ color: '#2a3134', roughness: 0.6, normalMap: weave })));
+    this.lines = [0, 1].map(() => new Cord(5, MEET, LINES, neverThin(new MeshStandardMaterial({ color: '#2a3134', roughness: 0.6, normalMap: weave }), LINES)));
     this.group.add(sled, ring, bar, this.rope.mesh, ...this.lines.map((line) => line.mesh));
 
     // The handle: soft foam in two halves, ridged where the hands go, with caps where the lines come out.

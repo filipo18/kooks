@@ -14,7 +14,7 @@ export const BOARD_VERTEX = /* glsl */ `
     gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
   }`;
 
-/** Foam under glass: a tinted bottom that laps over the rails, a band near the nose, a wooden stringer, and wax where people stand. */
+/** Foam under glass: a bottom with a dark panel, a line round the rails, a band near the nose, a wooden stringer, and wax where people stand. */
 export const BOARD_FRAGMENT = /* glsl */ `
   precision highp float;
   in vec3 vPlace;
@@ -22,7 +22,6 @@ export const BOARD_FRAGMENT = /* glsl */ `
   in float vTop;
   layout(location = 0) out vec4 outLook;
   layout(location = 1) out vec4 outSlopes;
-  uniform float reach;
   uniform vec2 feet;
   ${BUMPS}
 
@@ -80,10 +79,12 @@ export const BOARD_FRAGMENT = /* glsl */ `
     colour = mix(colour, hot, band(x, 0.45, 0.545));
     colour = mix(colour, hot, band(x, 0.557, 0.565));
     colour = mix(colour, tint, band(x, 0.425, 0.439));
-    // The bottom's cloth laps over the rail, cut a little unevenly.
+    // The bottom's cloth laps over the rail, cut a little unevenly, under a line of paint.
     float lap = smoothstep(-0.02, 0.02, 0.6 + 0.03 * (noise(p * vec3(11.0, 0.0, 0.0)) - 0.5) - vTop);
-    colour = mix(colour, tint, lap);
-    colour *= 1.0 - 0.45 * smoothstep(0.035, 0.0, abs(0.6 - vTop)) * (1.0 - lap);
+    // A dark panel between the fins and the front foot, so the bottom still shows against the water.
+    float panel = band(p.x + 0.9 * abs(p.z), -0.34, 0.24) * step(vTop, 0.3);
+    colour = mix(colour, mix(foam * 0.93, tint, panel), lap);
+    colour = mix(colour, tint, smoothstep(0.05, 0.03, abs(0.63 - vTop)));
     // The stringer, with its grain.
     float wood = smoothstep(0.0024, 0.0017, abs(p.z));
     colour = mix(colour, mix(vec3(0.33, 0.18, 0.08), vec3(0.16, 0.075, 0.03), noise(vec3(p.x * 40.0, p.z * 2500.0, 0.0))), wood * (1.0 - 0.75 * lap));
@@ -91,7 +92,7 @@ export const BOARD_FRAGMENT = /* glsl */ `
     vec2 m = vec2(p.z, p.x - 0.32) / 0.055;
     float ring = smoothstep(0.07, 0.04, abs(length(m) - 1.0));
     float sea = smoothstep(0.09, 0.05, abs(m.y + 0.12 - 0.28 * sin(m.x * 3.6))) + smoothstep(0.08, 0.04, abs(m.y + 0.42 - 0.18 * sin(m.x * 3.6 + 0.6)));
-    colour = mix(colour, mix(tint, foam * 0.9, lap), clamp(ring + sea * step(length(m), 0.95), 0.0, 1.0) * step(vTop, 0.05));
+    colour = mix(colour, tint, clamp(ring + sea * step(length(m), 0.95), 0.0, 1.0) * step(vTop, 0.05));
 
     float w = waxed(p, vTop), t = trodden(p) * w, lump = wax(p);
     float grime = rough3(p * 21.0);

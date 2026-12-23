@@ -38,9 +38,9 @@ export class View {
   private readonly surfCamera = new SurfCamera();
   private readonly spray: SurfSpray;
   readonly film: Film;
-  private readonly surfer = new SurferFigure();
+  private readonly surfer: SurferFigure;
   private readonly paddleCamera = new PaddleCamera();
-  private readonly rider = new RiderFigure();
+  private readonly rider: RiderFigure;
   private readonly tow = new Tow(TOW_HEIGHT);
   private readonly kite = new KiteFigure();
   private readonly streaks: WindStreaks;
@@ -63,9 +63,11 @@ export class View {
   private restarts = -1;
   private plain = false;
 
-  constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
+  constructor(canvas: HTMLCanvasElement, tuning: Tuning, surfing: boolean) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
+    this.surfer = new SurferFigure(this.renderer, true);
+    this.rider = new RiderFigure(this.renderer);
 
     const { motion, sun } = this;
     this.sky = new Sky(this.renderer, motion);
@@ -102,7 +104,7 @@ export class View {
   }
 
   /** A new board shape or rope length needs new drawings. */
-  rebuild(tuning: Tuning): void {
+  rebuild(tuning: Tuning, surfing: boolean): void {
     const shape = buildBoard(surfing ? surfBoard(tuning) : tuning);
     this.ropeLength = tuning.ropeLength;
     this.film.things.remove(this.board);
@@ -205,6 +207,8 @@ export class View {
     this.sunHere.lerp(lit.sun, soon);
     this.open += (lit.open - this.open) * soon;
     this.sun.color.setRGB(...SUNLIGHT).multiply(this.sunHere);
+    // An eye gets used to the dark of the tube, but slowly.
+    this.film.opened += (1 + 0.45 * (1 - lit.open) - this.film.opened) * (restarted ? 1 : 1 - Math.exp(-1.2 * dt));
     this.film.things.environmentIntensity = 0.25 + 0.75 * this.open;
     this.quality.look(dt);
     const { pixels, fine, whitewater } = this.quality.step;

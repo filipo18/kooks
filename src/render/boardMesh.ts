@@ -161,7 +161,7 @@ function padShape(shape: BoardShape, length: number): BufferGeometry {
 
 /** Foam and glass: reads the board's pictures, with a clear coat only where there is no wax. */
 function glass(renderer: WebGLRenderer, hull: BufferGeometry): MeshPhysicalMaterial {
-  const [look, slopes] = drawOnto(renderer, hull, BOARD_VERTEX, BOARD_FRAGMENT, { reach: { value: 1 }, feet: { value: new Vector2(STANCE_CENTRE + 0.31, STANCE_CENTRE - 0.37) } }, WIDE, LONG);
+  const [look, slopes] = drawOnto(renderer, hull, BOARD_VERTEX, BOARD_FRAGMENT, { feet: { value: new Vector2(STANCE_CENTRE + 0.31, STANCE_CENTRE - 0.37) } }, WIDE, LONG);
   const material = new MeshPhysicalMaterial({ map: look, normalMap: slopes, clearcoat: 1, clearcoatRoughness: 0.06 });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
