@@ -62,7 +62,7 @@ K turns the kite on, V the waves. Each works without the other, and with both of
 
 - A slide starts from S and an edge on the water, with no pop first. Once the fins break loose, air stays down them until the board runs nearly straight, so the slide lasts as long as the keys are held.
 - A rider who stops slips off the board and treads water, with no crash.
-- A slack rope pulls the rider back up to speed over a second or two, starting before the last of the slack is gone, so it doesn't snatch. That stands in for the rope dragging through the water and the arms giving with it.
+- The rider's arms draw the handle in by up to 0.55 m as the rope loosens, and give it back as it pulls. Overtake the rope by more than that and it goes slack. It then pulls the rider back up to speed over a second or two, starting before the last of the slack is gone, so it doesn't snatch. That early start stands in for the rope dragging through the water. The arms have taken over about half of its work.
 - A restart rides 6 seconds out of sight, so play begins settled.
 - T opens tuning and Esc pauses.
 

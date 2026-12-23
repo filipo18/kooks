@@ -1,5 +1,5 @@
 import { CapsuleGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
-import { FOOT_SPREAD, STANCE_CENTRE } from '../sim/world.ts';
+import { ARMS_REACH, FOOT_SPREAD, STANCE_CENTRE } from '../sim/world.ts';
 import type { Pose } from './pose.ts';
 
 const UP = new Vector3(0, 1, 0);
@@ -92,6 +92,8 @@ export class RiderFigure {
       // Upright shoulders over leaning legs, folding forward in a crouch.
       facing.copy(side).multiplyScalar(0.55).add(pull.clone().multiplyScalar(pose.roped ? 0.9 : 0.45)).setY(0).normalize();
       spine.copy(legs).normalize().multiplyScalar(0.55).addScaledVector(UP, 0.55).addScaledVector(facing, 0.1 + 0.55 * crouch).normalize();
+      const tilt = new Vector3(...pose.bodyTilt);
+      spine.applyAxisAngle(tilt.clone().normalize(), tilt.length());
       bend[0].copy(side).addScaledVector(nose, 0.55);
       bend[1].copy(side).addScaledVector(nose, 0.05);
     } else {
@@ -114,6 +116,8 @@ export class RiderFigure {
 
     const holding = pose.mode === 'riding' && pose.roped;
     this.handle.copy(hips).addScaledVector(spine, 0.22).add(tow.clone().sub(hips).normalize().multiplyScalar(0.5));
+    // Drawn all the way in, it is held just in front of the hip.
+    this.handle.lerp(hips.clone().addScaledVector(spine, 0.05).addScaledVector(facing, 0.19), pose.armsIn / ARMS_REACH);
     hands.forEach((hand, i) => {
       const out = i === 0 ? -1 : 1;
       if (holding) hand.copy(this.handle).addScaledVector(shoulderLine, out * 0.13);

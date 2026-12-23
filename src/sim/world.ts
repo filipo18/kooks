@@ -7,7 +7,7 @@ import {
   type Mat3, type Quat, type Vec3,
 } from './math.ts';
 import { choleskyFactor, choleskySolve } from './solver.ts';
-import { createTumble, stepTumble, type Tumble } from './tumble.ts';
+import { BODY_INERTIA, createTumble, stepTumble, type Tumble } from './tumble.ts';
 import { defaultTuning, type Tuning } from './tuning.ts';
 import { emptySample, type Water } from './water.ts';
 import { Sea } from './waves.ts';
@@ -37,7 +37,7 @@ const LEAN_LEARNING = 1.5;
 /** Riders whose hips are less than this far back, m, get them back this many times quicker than they let them forward. */
 const HIPS_FORWARD = 0.1;
 const CATCH_UP = 4;
-/** Turning on a slack rope, nothing pulls the rider along as the board slows and its nose drops, so W puts this share less weight forward. */
+/** Turning on a slack rope, or one the arms are only just holding, little pulls the rider along as the board slows and its nose drops, so W puts this share less weight forward. */
 const TURN_EASE = 0.85;
 /** Rolled further than this the board stops holding the rider up, so the feet don't go there. */
 const BANK_LIMIT = 1.1;
@@ -80,6 +80,11 @@ const KITE_DRIFT = 13;
 const FULL_FOOTING = 450;
 const LEG_MIN = 0.38;
 const LEG_MAX = 1.06;
+/** Legs that have held a turn go on pushing for about this long as the lean comes off, s. A pop out of the turn uses that. */
+const LEGS_RELAX = 0.25;
+/** While the legs push off, riders letting go of the edge stand up this many times quicker than they lean in, and at most this fast, rad/s. */
+const STAND_QUICKER = 1.6;
+const STAND_SWING = 5;
 /** Straps can hold the board up against a rider flying off, up to this pull. */
 const STRAP_PULL = 900;
 /** How firmly the feet roll the board to the bank they want, N m per radian, and how they calm it. */
@@ -90,11 +95,36 @@ const ANKLE_LIMIT = 150;
 const REACTION = 0.015;
 const LANDING_LIMIT = 6500;
 /**
- * A slack rope starts to pull once the rider has to slow down by the first of these to meet its end gently, and
- * pulls in full at the second, m/s2. It has to drag through the water, and the arms give with it.
+ * The pull starts once the rider has to slow down by the first of these to end up gently at the full length of rope and arms,
+ * and is there in full at the second, m/s2. The arms give that way over their reach. While the rope is still slack it stands
+ * in for the rope dragging through the water: a rider can come back faster than half a metre of arm can take up.
  */
-const SLACK_PULL_FROM = 1;
-const SLACK_PULL = 4;
+const SLACK_PULL_FROM = 0.8;
+const SLACK_PULL = 3.8;
+/** How far the rider can draw the handle in to the hip from where a steady pull holds it, m. */
+export const ARMS_REACH = 0.55;
+/** The fastest they can draw it in, m/s, and how long after the pull falls away they start, s. */
+const ARMS_SPEED = 1.2;
+const ARMS_REACTION = 0.12;
+/** The pull their arms hold still against, N. With less than this they start to draw in. */
+const ARMS_HOLD = 60;
+/** How much weaker a muscle gets as it shortens faster. 4 is the usual measured shape. */
+const ARMS_CURVE = 4;
+/** How far above the hips a pull on the rope takes hold, m. With no water under the feet it tips the body over. */
+const HELD_AT = 0.22;
+/** The same for a kite, which pulls on a harness. */
+const HOOKED_AT = 0.1;
+/** Back on the water the hips straighten the body: N m per radian, N m s to calm it, and the most they manage, N m. */
+const STRAIGHTEN = 140;
+const STRAIGHTEN_CALM = 50;
+const HIP_STRENGTH = 200;
+/** In the air the arms fight a pull that tips the body by hauling the handle down: N m per radian, N m s, and the most they manage, N m. */
+const HAUL = 150;
+const HAUL_CALM = 25;
+const ARM_STRENGTH = 45;
+/** The legs trail behind a tipped body, swung no harder than this, m/s2, and come back under the hips this long before landing, s. */
+const TRAIL_SWING = 20;
+const FEET_UNDER = 0.26;
 const RESTART_AFTER = 3;
 /** Slower than this, a fall is just getting wet, m/s. */
 const STOPPING_SPEED = 2.2;
@@ -185,7 +215,7 @@ const HOME_TURN = 2;
 /** They start this long after letting go of the edge, and do it fully from the second time, s. A pause between turns is shorter. */
 const HOME_FROM = 0.15;
 const HOME_BY = 0.6;
-/** With less pull than this they lean less, down to not at all on a slack rope, N. Much lower and they rock, as leaning in eases the pull. */
+/** With less pull than this they lean less, down to not at all on a slack rope, N. Much lower and they rock, as leaning in eases the pull. W in a turn eases off below it too. */
 const HOME_PULL = 150;
 
 /** Lumps of the rider's body, as a fraction of the way from the feet (0) to the hips (1) and beyond. */
@@ -235,6 +265,8 @@ export interface WorldOptions {
 /** Joules added to the board and rider since the last restart. Losses are negative. */
 export interface EnergyAccount {
   rope: number;
+  /** Drawing the handle in, less what the arms soak up as they give. */
+  arms: number;
   legs: number;
   water: number;
   air: number;
@@ -297,6 +329,11 @@ export class World {
   readonly riderVel: Vec3 = [0, 0, 0];
   /** Spin held in the arms and hips, N m s. Whatever the legs twist, the body takes the other way. */
   readonly bodySpin: Vec3 = [0, 0, 0];
+  /** How far a pull in the air has tipped the body, about the level axes, radians, and how fast. */
+  readonly bodyTilt: Vec3 = [0, 0, 0];
+  readonly tipping: Vec3 = [0, 0, 0];
+  /** How far above the hips the pull takes hold, m. A harness holds it lower than two hands on a handle. */
+  pullHeight = HELD_AT;
   tumble: Tumble | null = null;
 
   /** Held in place of the tow rope while `roped`, on rides that began with the kite switched on. */
@@ -307,6 +344,8 @@ export class World {
   roped = true;
   towSpeed = 8;
   towX = 0;
+  /** How far the rider has drawn the handle in, m. 0 is where a steady pull holds it. */
+  armsIn = 0;
 
   /** Smoothed controls. */
   edge = 0;
@@ -315,7 +354,7 @@ export class World {
   /** Where the feet press on the deck, along and across, m from the middle of the stance. */
   readonly pressure: [number, number] = [0, 0];
 
-  readonly energy: EnergyAccount = { rope: 0, legs: 0, water: 0, air: 0, wind: 0, slack: 0, error: 0 };
+  readonly energy: EnergyAccount = { rope: 0, arms: 0, legs: 0, water: 0, air: 0, wind: 0, slack: 0, error: 0 };
   readonly telemetry: Telemetry = {
     speed: 0, slide: 0, tailSlide: 0, lean: 0, bank: 0, pitch: 0, turnRate: 0, tension: 0, legForce: 0, legLength: STANDING,
     grip: 0, lift: 0, floating: 0, splash: 0, clearance: 0, airborne: false, flail: 0,
@@ -354,8 +393,16 @@ export class World {
   private grounded = 1;
   /** How hard the hips are throwing the tail out, -1 to 1. Right is a right turn. */
   private kicking = 0;
+  /** Turning force of the pull on the body, N m. */
+  private readonly pullTwist: Vec3 = [0, 0, 0];
+  /** How far the legs trail behind the hips in the air, m. */
+  private trailing = 0;
+  private trailVel = 0;
   /** Seconds since the player let go of the edge. */
   private letGo = 0;
+  /** Seconds since the pull fell away, and how fast the handle is coming in, m/s. */
+  private looseFor = 0;
+  private armsInVel = 0;
   /** Seconds since the weight went onto the back foot. */
   private stamped = 0;
   /** Seconds left of throwing the board round, and whether it still has to come out of that. */
@@ -363,6 +410,8 @@ export class World {
   private spun = false;
   private wasCrouched = false;
   private popping = 0;
+  /** What the legs are braced to hold up, as a share of the rider's weight. */
+  private braced = 1;
   /** Time left after a pop to pull the board up, s. */
   private sprung = 0;
   private absorbing = 0;
@@ -414,7 +463,7 @@ export class World {
       if (this.mode !== 'riding') this.place(start);
     }
     this.restarts++;
-    this.energy.rope = this.energy.legs = this.energy.water = this.energy.air = this.energy.wind = this.energy.slack = this.energy.error = 0;
+    this.energy.rope = this.energy.arms = this.energy.legs = this.energy.water = this.energy.air = this.energy.wind = this.energy.slack = this.energy.error = 0;
     this.storedEnergy = this.mechanicalEnergy();
     this.measure();
   }
@@ -438,21 +487,25 @@ export class World {
     this.boardSpin.fill(0);
     this.riderPos.splice(0, 3, this.boardPos[0] + STANCE_CENTRE - 0.1, this.boardPos[1] + this.board.deckHeight + STANDING - 0.08, 0);
     this.riderVel.splice(0, 3, towSpeed, 0, 0);
-    this.bodySpin.fill(0);
+    for (const v of [this.bodySpin, this.bodyTilt, this.tipping, this.pullTwist]) v.fill(0);
     this.towX = this.riderPos[0] + Math.sqrt(ropeLength ** 2 - (TOW_HEIGHT - this.riderPos[1]) ** 2);
     this.edge = this.trim = 0;
     this.legTarget = STANDING;
     this.reach = 0.1;
     this.leanGoal = this.leanGoalVel = this.bankHabit = 0;
     this.feltLeanVel = this.feltAheadVel = 0;
+    this.dropHandle();
     this.grounded = 1;
     this.airDown = this.airSide = this.letGo = 0;
     this.pressure.fill(0);
     this.wasCrouched = false;
+    this.trailing = this.trailVel = 0;
+    this.braced = 1;
     this.popping = this.sprung = this.absorbing = this.kicking = this.spinLeft = this.stamped = 0;
     this.spun = false;
     this.kite = this.switches.kite ? new Kite() : null;
     this.stance.start();
+    this.pullHeight = this.kite ? HOOKED_AT : HELD_AT;
     if (this.kite) this.leanOut(this.kite);
     this.storedEnergy = this.mechanicalEnergy();
     this.measure();
@@ -491,6 +544,7 @@ export class World {
     if (controls.release && this.roped) {
       this.roped = false;
       this.kite?.letGo();
+      this.dropHandle();
       this.storedEnergy = this.mechanicalEnergy();
     }
     if (this.kite) {
@@ -598,6 +652,7 @@ export class World {
     choleskyFactor(a, N);
     choleskySolve(a, N, b, x);
     const tension = this.kite ? this.flyKite(this.kite) : this.mode === 'riding' && this.roped ? this.pullRope() : 0;
+    this.twistBody(tension);
 
     this.accountForWork(tension);
     for (let i = 0; i < 3; i++) {
@@ -956,6 +1011,7 @@ export class World {
     const twist: Vec3 = [0, 0, 0];
     let shoveAhead = 0;
     let shoveAcross = 0;
+    let upright: Vec3 = [0, 0, 0];
     if (!options.passiveLegs) {
       // --- Side to side: lean into the turn, and bank the board to stay under the lean.
       const steady = this.assists.steadyCarving;
@@ -991,10 +1047,13 @@ export class World {
       const drive = (1 + DRIVE * driving * carving) * (this.roped ? 1 : 0.5 + 0.5 * smoothstep(HIPS_LOW, HIPS_CLEAR, hips));
       // In the air there is nothing to lean against, so the rider swings the board back underneath to land on.
       const aim = (wantedLean * eased * drive * (1 - round) - (round * SPIN_BRACE * Math.sin(slip)) / STANDING) * (AIR_LEAN + (1 - AIR_LEAN) * wetness);
+      // Letting go of the edge for a pop, the rider hurries upright to push up instead of sideways. Off the water it only throws them over.
+      const pushing = this.popping > 0 && this.legTarget < LEG_MAX;
+      const standing = pushing && this.letGo > 0 && (aim - this.leanGoal) * this.leanGoal < 0;
       const outwards = kite ? (aim - this.leanGoal) * Math.sign(lean) > 0 : false;
-      const quick = t.leanQuickness * pace * (outwards ? KITE_LEAN_OUT : 1);
+      const quick = t.leanQuickness * pace * (standing ? STAND_QUICKER : outwards ? KITE_LEAN_OUT : 1);
       this.leanGoalVel += (quick * quick * (aim - this.leanGoal) - 2 * quick * this.leanGoalVel) * H;
-      const fastest = steady ? 2.3 : FREE_SWING;
+      const fastest = standing ? STAND_SWING : steady ? 2.3 : FREE_SWING;
       this.leanGoalVel = clamp(this.leanGoalVel, -fastest, fastest);
       this.leanGoal += this.leanGoalVel * H;
       // Against a kite, some of the lean only holds the pull and turns nothing.
@@ -1023,7 +1082,7 @@ export class World {
       // Never ask for so much weight on one foot that there is nothing left to catch a stumble with.
       const furthestBack = FOOT_RESERVE - FOOT_SPREAD;
       const sitBack = this.roped ? 0 : SIT_BACK * Math.abs(this.edge) * (1 - smoothstep(SIT_BACK_FULL, SIT_BACK_FROM, speed));
-      const slackTurn = this.roped && !kite && this.telemetry.tension === 0 ? Math.abs(this.edge) : 0;
+      const slackTurn = this.roped && !kite ? Math.abs(this.edge) * (1 - smoothstep(ARMS_HOLD, HOME_PULL, this.telemetry.tension)) : 0;
       const shift = this.trim > 0 ? this.trim * (1 - TURN_EASE * slackTurn) : this.trim;
       const shifted = Math.max(furthestBack, 0.02 - (kite ? KITE_STANCE : 0) + (shift * t.weightShift * clamp(speed / 7, 0.3, 1) - sitBack) * (1 - round));
       const wantedPress = clamp(shifted + SLIDE_FEET * tooFar, furthestBack, noseRoom - FOOT_RESERVE);
@@ -1076,7 +1135,8 @@ export class World {
       const pitchSpin = this.bodySpin[0] * r0 + this.bodySpin[2] * r2;
       shoveAcross = -t.riderMass * hipDistance * (60 * leanError + 14 * leanVelError);
       shoveAcross = clamp(shoveAcross, -260, 260);
-      shoveAhead = clamp(900 * (e - this.reach) - 160 * aheadVel, -220, 220);
+      this.trailLegs((this.bodyTilt[0] * f2 - this.bodyTilt[2] * f0) * air, hipDistance);
+      shoveAhead = clamp(900 * (e - this.reach + this.trailing) - 160 * (aheadVel - this.trailVel), -220, 220);
       // Pushing sideways spins the body the other way, and a body can only take so much of that.
       const rollRoom = limit > 0 ? clamp(1 + (rollSpin * Math.sign(shoveAcross)) / limit, 0, 1) : 0;
       const pitchRoom = limit > 0 ? clamp(1 - (pitchSpin * Math.sign(shoveAhead)) / limit, 0, 1) : 0;
@@ -1088,6 +1148,7 @@ export class World {
         shoveAcross *= planted;
         shoveAhead *= planted;
       }
+      upright = this.straighten(wetness, hipDistance);
     }
 
     // --- The push itself, from the pressure point to the hips.
@@ -1115,7 +1176,7 @@ export class World {
     let damp = t.legDamping;
     if (!options.passiveLegs) {
       // Standing takes effort before the knees bend at all, and more when leaning into a turn.
-      let effort = (wetness * 0.9 * t.riderMass * GRAVITY) / Math.max(0.45, Math.cos(lean));
+      let effort = wetness * 0.9 * t.riderMass * GRAVITY * this.brace(lean);
       if (kite) effort *= stance.weight;
       // Knees go soft when the body is rising by itself, as it does swinging from edge to edge.
       // They go firm when it drops, to catch it.
@@ -1157,8 +1218,10 @@ export class World {
     shove[0] = shoveAhead * f0 + shoveAcross * r0;
     shove[1] = 0;
     shove[2] = shoveAhead * f2 + shoveAcross * r2;
-    const onBoard = cross(arm, shove);
     const onBody = cross([d[0] * legLength, d[1] * legLength, d[2] * legLength], shove);
+    // The body has already felt this one.
+    for (let i = 0; i < 3; i++) shove[i] += upright[i];
+    const onBoard = cross(arm, shove);
     for (let i = 0; i < 3; i++) {
       b[i] -= shove[i] * H;
       b[i + 3] += (twist[i] - onBoard[i]) * H;
@@ -1194,9 +1257,27 @@ export class World {
     ankle.k = k;
   }
 
+  /** How hard the arms pull on the handle, N: less the faster they draw it in, more the faster it is drawn out. */
+  private armPull(): number {
+    const quick = this.armsInVel / ARMS_SPEED;
+    return ARMS_HOLD * (quick > 0 ? (1 - quick) / (1 + ARMS_CURVE * quick) : 1 - quick);
+  }
+
+  /** Puts the hands `armsIn` metres in, and notes whether the pull has fallen away. */
+  private moveHands(armsIn: number, tension: number): void {
+    this.armsInVel = (armsIn - this.armsIn) / H;
+    this.armsIn = armsIn;
+    this.looseFor = tension < ARMS_HOLD + 1 ? this.looseFor + H : 0;
+  }
+
+  /** Arms out, as on a steady pull. */
+  private dropHandle(): void {
+    this.armsIn = this.armsInVel = this.looseFor = 0;
+  }
+
   /**
-   * The rope sets a limit on how far the rider can be from the tow point. The pull is whatever
-   * meets that limit, solved together with everything the pull will move.
+   * The rope sets a limit on how far the hands can be from the tow point, and the arms on how far the hips can be from the hands.
+   * The pull is whatever meets those limits, solved together with everything the pull will move.
    */
   private pullRope(): number {
     const { riderPos, riderVel, tuning: t, x, g, gx, a } = this;
@@ -1204,23 +1285,34 @@ export class World {
     const distance = length(d);
     g.fill(0);
     for (let i = 0; i < 3; i++) g[i + 6] = d[i] / distance;
-    const slack = t.ropeLength - distance;
-    // Closing any faster than this, a full pull could no longer stop it in the slack left after this substep.
+    /** How much nearer the tow the hips are than a tight rope and straight arms would hold them. */
+    const nearer = t.ropeLength - distance;
+    // Closing any faster than this, a full pull could no longer stop it in the room left after this substep.
     const perStep = SLACK_PULL * H;
-    const limit = slack > 0 ? Math.sqrt(perStep ** 2 + 2 * SLACK_PULL * slack) - perStep : (slack / H) * 0.2;
+    const limit = nearer > 0 ? Math.sqrt(perStep ** 2 + 2 * SLACK_PULL * nearer) - perStep : (nearer / H) * 0.2;
     const closing = g[6] * (x[6] - this.towSpeed) + g[7] * x[7] + g[8] * x[8];
     let tooFast = closing - limit;
-    if (closing > 0 && slack > closing * H) {
-      // Before that the pull is a share of it, growing with the steady slowing down that would just use up the slack.
-      const slowing = Math.min(SLACK_PULL, closing ** 2 / (2 * (slack - closing * H)));
+    if (closing > 0 && nearer > closing * H) {
+      // Before that the pull is a share of it, growing with the steady slowing down that would just use up the room.
+      const slowing = Math.min(SLACK_PULL, closing ** 2 / (2 * (nearer - closing * H)));
       const share = clamp((slowing - SLACK_PULL_FROM) / (SLACK_PULL - SLACK_PULL_FROM), 0, 1);
       const before = g[6] * (riderVel[0] - this.towSpeed) + g[7] * riderVel[1] + g[8] * riderVel[2];
       tooFast = Math.max(tooFast, Math.min(closing, share * (closing - before + slowing * H)));
     }
-    if (tooFast <= 0) return 0;
+    /** As far in as the hands can be after this substep. If the hips end up further from the tow than that, the rope is tight. */
+    const furthest = Math.min(ARMS_REACH, this.armsIn + (this.looseFor > ARMS_REACTION ? ARMS_SPEED * H : 0));
+    const tight = nearer - closing * H < furthest;
+    if (tooFast <= 0 && !tight) {
+      this.moveHands(furthest, 0);
+      return 0;
+    }
     choleskySolve(a, N, g, gx);
-    const impulse = tooFast / (g[6] * gx[6] + g[7] * gx[7] + g[8] * gx[8]);
+    const ease = g[6] * gx[6] + g[7] * gx[7] + g[8] * gx[8];
+    // On a tight rope the arms always pull a little, unless that would take the hands in faster than they can go.
+    if (tight) tooFast = Math.max(tooFast, Math.min(this.armPull() * H * ease, closing - (nearer - furthest) / H));
+    const impulse = Math.max(0, tooFast) / ease;
     for (let i = 0; i < N; i++) x[i] -= gx[i] * impulse;
+    this.moveHands(clamp(nearer - (closing - impulse * ease) * H, 0, furthest), impulse / H);
     return impulse / H;
   }
 
@@ -1254,6 +1346,69 @@ export class World {
       else this.energy.error += onKite + onRider;
     } else kite.move(0, H);
     return impulse / H;
+  }
+
+  /** How hard the legs stand, as a share of the rider's weight. In a pop they don't go slack the moment the lean does. */
+  private brace(lean: number): number {
+    const load = 1 / Math.max(0.45, Math.cos(lean));
+    this.braced = Math.max(load, this.braced + (load - this.braced) * (H / LEGS_RELAX));
+    return this.popping > 0 ? this.braced : load;
+  }
+
+  /** A pull above the hips tips the body towards it, less whatever the arms can haul back. */
+  private twistBody(tension: number): void {
+    const { bodyTilt, tipping, pullTwist, g } = this;
+    const twist = cross(this.tipped([0, 1, 0]), [-g[6], -g[7], -g[8]]);
+    const size = length(twist) || 1;
+    const force = tension * this.pullHeight * size;
+    // Hauling can bring the handle as far below the hips as it was above, and no further.
+    const haul = clamp((HAUL * dot(bodyTilt, twist) + HAUL_CALM * dot(tipping, twist)) / size, 0, Math.min(ARM_STRENGTH, 2 * force));
+    for (let i = 0; i < 3; i++) pullTwist[i] = ((force - haul) * twist[i]) / size;
+  }
+
+  /**
+   * Tips the body with the pull while it is in the air. On the water the hips straighten it, pushing off the board.
+   * Returns that push on the hips. The board gets the opposite.
+   */
+  private straighten(wetness: number, hipDistance: number): Vec3 {
+    const { bodyTilt, tipping, pullTwist, energy } = this;
+    const push: Vec3 = [0, 0, 0];
+    for (const i of [0, 2]) {
+      const effort = wetness * clamp(STRAIGHTEN * bodyTilt[i] + STRAIGHTEN_CALM * tipping[i], -HIP_STRENGTH, HIP_STRENGTH);
+      const pull = pullTwist[i] * (1 - wetness);
+      const before = tipping[i];
+      tipping[i] += ((pull - effort) / BODY_INERTIA) * H;
+      bodyTilt[i] += tipping[i] * H;
+      push[2 - i] = ((i === 0 ? 1 : -1) * effort) / hipDistance;
+      const turned = 0.5 * (before + tipping[i]) * H;
+      energy.rope += pull * turned;
+      energy.legs -= effort * turned;
+      energy.error -= (pull - effort) * turned;
+    }
+    return push;
+  }
+
+  /** Swings the legs back in line with a body tipped forward, while there is time and strength to bring them home. */
+  private trailLegs(tilt: number, hipDistance: number): void {
+    const rise = this.boardVel[1] - this.footing[4];
+    const left = (rise + Math.sqrt(rise * rise + 2 * GRAVITY * Math.max(0, this.telemetry.clearance))) / GRAVITY;
+    const spare = clamp(1 - length(this.bodySpin) / (this.tuning.bodySwing + 1e-6), 0, 1);
+    const wanted = hipDistance * Math.sin(clamp(tilt, 0, 1)) * spare * smoothstep(0.5 * FEET_UNDER, FEET_UNDER, left);
+    const gap = wanted - this.trailing;
+    const speed = Math.min(Math.sqrt(2 * TRAIL_SWING * Math.abs(gap)), Math.abs(gap) / H);
+    this.trailVel = approach(this.trailVel, Math.sign(gap) * speed, TRAIL_SWING * H);
+    this.trailing += this.trailVel * H;
+  }
+
+  /** The same direction on the body once it is tipped. */
+  tipped(v: Vec3): Vec3 {
+    const { bodyTilt } = this;
+    const angle = length(bodyTilt);
+    if (angle < 1e-9) return v;
+    const axis = bodyTilt.map((n) => n / angle) as Vec3;
+    const across = cross(axis, v);
+    const along = dot(axis, v) * (1 - Math.cos(angle));
+    return v.map((n, i) => n * Math.cos(angle) + across[i] * Math.sin(angle) + axis[i] * along) as Vec3;
   }
 
   /** Work done on the board and rider, using the average speed over the substep. */
@@ -1296,14 +1451,18 @@ export class World {
     }
     let rope = 0;
     if (tension > 0) for (let i = 6; i < N; i++) rope -= tension * g[i] * 0.5 * (x[i] + x0[i]) * H;
+    // The rope pulls on the hands. What the hips don't get of that, the arms took or gave.
+    const arms = tension * this.armsInVel * H;
+    rope -= arms;
 
     // Passive legs are a plain spring, and mechanicalEnergy() already counts what a spring holds.
     if (this.options.passiveLegs) legs = -this.legDamp * after * middle * H;
     energy.water += water;
     energy.air += air;
     energy.legs += legs;
+    energy.arms += arms;
     energy.rope += rope;
-    energy.error -= water + air + legs + rope;
+    energy.error -= water + air + legs + arms + rope;
   }
 
   /** Movement, height, and what the water stores when the board and body push it aside. Joules. */
@@ -1315,6 +1474,7 @@ export class World {
       const spin = rot[k * 3] * w[0] + rot[k * 3 + 1] * w[1] + rot[k * 3 + 2] * w[2];
       e += 0.5 * this.inertia[k] * spin * spin;
     }
+    e += 0.5 * BODY_INERTIA * dot(this.tipping, this.tipping);
     e += GRAVITY * (t.boardMass * p[1] + t.riderMass * riderPos[1]);
     if (this.kite && this.roped) e += this.kite.energy();
     for (const point of this.board.hull) {
@@ -1347,7 +1507,8 @@ export class World {
     rotationMatrix(this.boardRot, rot);
     this.toWorldArm([STANCE_CENTRE, this.board.deckHeight, 0], foot);
     const body: Vec3 = [riderPos[0] - p[0] - foot[0], riderPos[1] - p[1] - foot[1], riderPos[2] - p[2] - foot[2]];
-    const head = (i: number) => p[i] + foot[i] + body[i] * HEAD_AT;
+    const neck = this.tipped(body);
+    const head = (i: number) => riderPos[i] + neck[i] * (HEAD_AT - 1);
     this.water.sample(head(0), head(1), head(2), this.time, sample);
     const headDepth = sample.depth;
     const upright = (body[0] * rot[3] + body[1] * rot[4] + body[2] * rot[5]) / length(body);
@@ -1379,6 +1540,7 @@ export class World {
     this.crashedFor = 0;
     this.roped = false;
     this.kite?.letGo();
+    this.dropHandle();
     this.telemetry.tension = 0;
     this.telemetry.legForce = 0;
     this.tumble = createTumble(this);

@@ -54,15 +54,20 @@ export function ride(w: World, seconds: number, plan: (t: number) => Partial<Con
   return w;
 }
 
-/** Rope to spare, m, and how far the nose points off the way the rope pulls, in degrees. */
+/**
+ * Rope to spare at the hands, m, how much nearer the tow the hips are than a straight arm and rope would hold them,
+ * and how far the nose points off the way the rope pulls, in degrees.
+ */
 export function ropeOf(w: World) {
   const rot = new Float64Array(9);
   rotationMatrix(w.boardRot, rot);
   const x = w.towX - w.riderPos[0];
   const z = -w.riderPos[2];
   const turn = (Math.atan2(rot[2], rot[0]) - Math.atan2(z, x)) * DEG;
+  const nearer = w.tuning.ropeLength - Math.hypot(x, TOW_HEIGHT - w.riderPos[1], z);
   return {
-    slack: w.tuning.ropeLength - Math.hypot(x, TOW_HEIGHT - w.riderPos[1], z),
+    slack: nearer - w.armsIn,
+    nearer,
     off: Math.abs(((turn + 540) % 360) - 180),
   };
 }
@@ -107,7 +112,7 @@ export function freeTurn(towSpeed: number, plan: (t: number) => Partial<Controls
 /** Every number that makes up the state of a ride. */
 export const state = (w: World) => [
   w.tick, w.restarts, w.mode, ...w.boardPos, ...w.boardRot, ...w.boardVel, ...w.boardSpin, ...w.riderPos, ...w.riderVel,
-  ...w.bodySpin, w.towX, w.towSpeed, w.edge, w.trim, w.legTarget, ...w.pressure, ...Object.values(w.telemetry),
+  ...w.bodySpin, ...w.bodyTilt, ...w.tipping, w.towX, w.towSpeed, w.edge, w.trim, w.legTarget, w.armsIn, ...w.pressure, ...Object.values(w.telemetry),
   ...(w.kite ? [...w.kite.position, ...w.kite.velocity, ...w.kite.nose, w.kite.power, w.kite.bar, w.kite.steering, w.kite.place, w.kite.wet] : []),
   ...(w.tumble ? [...w.tumble.position, ...w.tumble.velocity, ...w.tumble.rotation, ...w.tumble.spin] : []),
 ];

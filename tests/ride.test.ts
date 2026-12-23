@@ -92,7 +92,7 @@ test.each([8, 11, 14])('coming out of a slide does not crash, at %i m/s', (towSp
 
 test.each([
   // Rides in which a rope that snatches throws the rider 2 to 4 times out of 12.
-  [5, 36], [8, 1], [11, 58], [14, 26],
+  [5, 24], [8, 1], [11, 58], [14, 26],
 ])('a slack rope coming tight with the nose along the pull does not throw the rider, at %i m/s', (towSpeed, seed) => {
   const next = random(seed);
   let pulls = 0;

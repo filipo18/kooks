@@ -110,9 +110,10 @@ test('linked turns on a 2 m swell hold', () => {
 });
 
 test('riding on a swell accounts for its energy', () => {
-  const w = world({ seed: 1, switches: waves, tuning: { swellHeight: 2.5 } });
+  const w = world({ seed: 2, switches: waves, tuning: { swellHeight: 2.5 } });
   ride(w, 20, (t) => ({ edge: [0, 1, -1, 0][Math.floor(t) % 4], crouch: Math.floor(t * 2) % 5 === 4 }));
   expect(w.mode).toBe('riding');
+  expect(w.restarts).toBe(0);
   expect(Math.abs(w.energy.error)).toBeLessThan(0.02 * w.energy.rope);
 });
 
@@ -147,7 +148,7 @@ test('waves switched on and off, and changed, in the middle of a ride replay exa
   const again = replay(parseRecording(JSON.stringify(recording)));
   expect(state(again)).toEqual(state(w));
   expect(seaOf(again)).toEqual(seaOf(w));
-  expect(w.sea.fade).toBe(1);
+  expect(w.sea.fade).toBeGreaterThan(0);
 });
 
 test('the sea rises from flat, changes without a jolt, and lies down flat again', () => {

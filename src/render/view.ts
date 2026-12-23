@@ -118,7 +118,7 @@ export class View {
     this.rider.update(pose, originX, top, dt);
     const hips = new Vector3(pose.riderPos[0] - originX, pose.riderPos[1], pose.riderPos[2]);
     const line = top.clone().sub(hips);
-    const slack = this.ropeLength - line.length();
+    const slack = this.ropeLength - line.length() - pose.armsIn;
     const held = pose.roped && pose.mode === 'riding';
     this.kite.group.visible = this.streaks.lines.visible = pose.kite;
     this.tow.group.visible = this.towWake.mesh.visible = !pose.kite;

@@ -11,9 +11,13 @@ export interface Pose {
   riderPos: Vec3;
   /** Only meaningful once the rider has come off. */
   bodyRot: Quat;
+  /** How far a pull has tipped the rider's upper body, about the level axes, radians. */
+  bodyTilt: Vec3;
   towX: number;
   pressure: [number, number];
   roped: boolean;
+  /** How far the tow handle is drawn in, m. */
+  armsIn: number;
   kite: boolean;
   waves: boolean;
   sea: WaveList;
@@ -38,7 +42,7 @@ export interface Pose {
 
 export const emptyPose = (): Pose => ({
   mode: 'riding', boardPos: [0, 0, 0], boardRot: [0, 0, 0, 1], boardVel: [0, 0, 0], riderPos: [0, 0, 0],
-  bodyRot: [0, 0, 0, 1], towX: 0, pressure: [0, 0], roped: true, kite: false, waves: false, sea: emptyWaves(),
+  bodyRot: [0, 0, 0, 1], bodyTilt: [0, 0, 0], towX: 0, pressure: [0, 0], roped: true, armsIn: 0, kite: false, waves: false, sea: emptyWaves(),
   kitePos: [0, 0, 0], kiteNose: [1, 0, 0], bar: 0, steering: 0, slack: 0, speed: 0, slide: 0, lean: 0, bank: 0,
   tension: 0, splash: 0, grip: 0, clearance: 0, flail: 0, restarts: 0,
 });
@@ -50,6 +54,7 @@ export function readPose(world: World, out: Pose): void {
     out.boardPos[i] = world.boardPos[i];
     out.boardVel[i] = world.boardVel[i];
     out.riderPos[i] = world.riderPos[i];
+    out.bodyTilt[i] = world.bodyTilt[i];
   }
   for (let i = 0; i < 4; i++) {
     out.boardRot[i] = world.boardRot[i];
@@ -59,6 +64,7 @@ export function readPose(world: World, out: Pose): void {
   out.pressure[0] = world.pressure[0];
   out.pressure[1] = world.pressure[1];
   out.roped = world.roped;
+  out.armsIn = world.armsIn;
   const { kite } = world;
   out.kite = kite !== null;
   if (kite) {
@@ -113,12 +119,13 @@ export function blendPose(a: Pose, b: Pose, t: number, out: Pose): void {
   mixAll(from.boardPos, b.boardPos, t, out.boardPos);
   mixAll(from.boardVel, b.boardVel, t, out.boardVel);
   mixAll(from.riderPos, b.riderPos, t, out.riderPos);
+  mixAll(from.bodyTilt, b.bodyTilt, t, out.bodyTilt);
   mixAll(from.pressure, b.pressure, t, out.pressure);
   mixAll(from.kitePos, b.kitePos, t, out.kitePos);
   mixAll(from.kiteNose, b.kiteNose, t, out.kiteNose);
   turn(from.boardRot, b.boardRot, t, out.boardRot);
   turn(from.bodyRot, b.bodyRot, t, out.bodyRot);
-  for (const key of ['towX', 'speed', 'slide', 'lean', 'bank', 'tension', 'splash', 'grip', 'clearance', 'flail', 'bar', 'steering', 'slack'] as const) {
+  for (const key of ['towX', 'armsIn', 'speed', 'slide', 'lean', 'bank', 'tension', 'splash', 'grip', 'clearance', 'flail', 'bar', 'steering', 'slack'] as const) {
     out[key] = mix(from[key], b[key], t);
   }
 }

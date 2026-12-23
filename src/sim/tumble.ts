@@ -21,12 +21,14 @@ const LUMPS: { at: Vec3; volume: number; area: number }[] = [
   { at: [0, -0.5, -0.22], volume: 0.011, area: 0.07 },
 ];
 const RADIUS = 0.13;
-const INERTIA: Vec3 = [11, 3, 11];
+/** How hard the body is to tip over, kg m2. */
+export const BODY_INERTIA = 11;
+const INERTIA: Vec3 = [BODY_INERTIA, 3, BODY_INERTIA];
 const DENSITY = 1025;
 
 export function createTumble(world: World): Tumble {
-  const { riderPos, riderVel, boardPos, bodySpin } = world;
-  const up: Vec3 = [riderPos[0] - boardPos[0], riderPos[1] - boardPos[1], riderPos[2] - boardPos[2]];
+  const { riderPos, riderVel, boardPos, bodySpin, tipping } = world;
+  const up = world.tipped([riderPos[0] - boardPos[0], riderPos[1] - boardPos[1], riderPos[2] - boardPos[2]]);
   const size = length(up);
   for (let i = 0; i < 3; i++) up[i] /= size;
   // The shortest turn from upright to the way the rider is leaning.
@@ -40,7 +42,7 @@ export function createTumble(world: World): Tumble {
     riderVel[0] - world.boardVel[0], riderVel[1] - world.boardVel[1], riderVel[2] - world.boardVel[2],
   ];
   const spin = cross(up, relative);
-  for (let i = 0; i < 3; i++) spin[i] = clamp(spin[i] / size + bodySpin[i] / 11, -9, 9);
+  for (let i = 0; i < 3; i++) spin[i] = clamp(spin[i] / size + bodySpin[i] / BODY_INERTIA + tipping[i], -9, 9);
   return { position: [...riderPos], velocity: [...riderVel], rotation, spin, mass: world.tuning.riderMass };
 }
 
