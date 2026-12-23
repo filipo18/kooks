@@ -91,8 +91,12 @@ function cut(s: number): Point[] {
   return points;
 }
 
+const COLUMNS = 176;
+/** The columns at the edge of the lip and on top of the wave. */
+export const LIP = [Math.round((14 / 22) * (COLUMNS - 1)), Math.round((18 / 22) * (COLUMNS - 1))];
+
 /** The whole wave as a folding sheet, in the game's own format. */
-export function drawWave(columns = 176, from = -30, to = 40, spacing = 0.25): WaveTable {
+export function drawWave(columns = COLUMNS, from = -30, to = 40, spacing = 0.25): WaveTable {
   const rows = Math.round((to - from) / spacing) + 1;
   const data = new Float32Array(rows * columns * 4);
   for (let row = 0; row < rows; row++) {

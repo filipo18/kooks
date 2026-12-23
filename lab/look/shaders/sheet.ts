@@ -11,13 +11,15 @@ uniform vec4 waveAt;
 uniform vec4 waveSize;
 uniform float time;
 uniform vec3 eye;
+uniform vec3 turns;
+uniform vec2 lipAt;
 centroid out vec3 vWorld;
 centroid out vec3 vOut;
 centroid out vec3 vUpFlow;
 centroid out vec4 vLight;
 /** Where the water came from (along z, along x), foam, thickness */
 centroid out vec4 vWater;
-/** ahead of the crest, distance from the break, stretch, still-water height */
+/** ahead of the crest, distance from the break, column of the table, height */
 centroid out vec4 vPlace;
 
 vec4 cellOf(sampler2D map, float row, float column) { return texelFetch(map, ivec2(int(column), int(row)), 0); }
@@ -75,12 +77,17 @@ void main() {
   vec2 lump = lumps(z + 0.25 * sin(world.x * 1.7)) * smoothstep(0.5, 1.7, here.y);
   world.y += lump.x;
   world.x += 0.5 * lump.x;
+  // The edge of the lip hangs in uneven fingers.
+  float tip = 1.0 - smoothstep(0.0, 16.0, abs(column - lipAt.x));
+  tip *= smoothstep(turns.x, turns.x - 1.5, position.y) * smoothstep(turns.y - 1.0, turns.y + 0.5, position.y);
+  float finger = 0.45 * sin(z * 5.3 + 1.7 * sin(z * 2.1)) + 0.35 * sin(z * 11.9 + 2.0) + 0.2 * sin(z * 23.7);
+  world += tip * finger * vec3(0.05, 0.10, 0.0);
   n = normalize(n - vec3(0.0, 0.0, lump.y) * (max(n.y, 0.0) + 0.5 * n.x));
   vOut = n;
   vUpFlow = normalize(cross(n, vec3(0.0, 0.0, 1.0)));
   vWorld = world;
   vWater = vec4(z, waveAt.x + flow.x + run, here.z * exp(-max(0.0, abs(run)) / 25.0), facing.w);
-  vPlace = vec4(ahead, position.y, flow.y, here.y);
+  vPlace = vec4(ahead, position.y, column, here.y);
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }
 `;

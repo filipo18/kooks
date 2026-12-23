@@ -21,7 +21,7 @@ float glitter(vec3 n, vec3 toEye, vec3 toSun, float rough, float shine) {
 }
 /** Light coming up out of deep water, for the light going in. */
 vec3 deepLight(vec3 lightIn, float milk) {
-  vec3 back = scatter * 0.02 + milk * vec3(0.14, 0.15, 0.15);
+  vec3 back = scatter * 0.012 + milk * vec3(0.14, 0.15, 0.15);
   return 0.33 * back / (absorb + back) * lightIn / PI;
 }
 /**

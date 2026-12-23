@@ -14,6 +14,8 @@ export interface Lit {
   /** Seen from above, for every step ahead and row: top of the water, foam, how deep the water under it is, and splash. */
   readonly roof: Float32Array;
   readonly roofSize: readonly [columns: number, rows: number];
+  /** Metres from the break where the lip starts to throw, where it lands and where the tube has shut. All below about 1. */
+  readonly turns: readonly [throws: number, lands: number, shuts: number];
   readonly took: number;
 }
 
@@ -24,7 +26,8 @@ const [NEAR, FAR] = [-12, 9];
 /** The roof map covers this much, metres ahead of the crest. */
 export const ROOF = [-9, 7] as const;
 
-export function light(table: WaveTable, sun: readonly [number, number, number], side: 1 | -1 = 1): Lit {
+/** tip is the column at the edge of the lip. */
+export function light(table: WaveTable, tip: number, sun: readonly [number, number, number], side: 1 | -1): Lit {
   const began = performance.now();
   const { rows, columns, data, spacing } = table;
   const wide = Math.round((FAR - NEAR) / CELL);
@@ -119,7 +122,10 @@ export function light(table: WaveTable, sun: readonly [number, number, number], 
           run = 0;
         }
       }
-      const [lo, hi] = [(Math.PI * bestFrom) / ANGLES, (Math.PI * (bestFrom + best)) / ANGLES];
+      let [lo, hi] = [(Math.PI * bestFrom) / ANGLES, (Math.PI * (bestFrom + best)) / ANGLES];
+      // At the lowest angles the cells' own stairs get in the way.
+      if (lo < 0.25) lo = 0;
+      if (hi > Math.PI - 0.25) hi = Math.PI;
       normal.set([nx, ny, nz * side, thick], i);
       lit.set([Math.min(crossed, 8), (Math.cos(lo) - Math.cos(hi)) / 2, lo, hi], i);
       // Water climbing the face is drawn out, so a metre of face holds less than a metre of the flat's foam.
@@ -150,6 +156,27 @@ export function light(table: WaveTable, sun: readonly [number, number, number], 
     }
   }
 
+  // When the lip leaves, lands and shuts the tube, read off the edge of the lip and the air behind it.
+  let [throws, lands, shuts] = [NaN, NaN, NaN];
+  for (let row = rows - 1; row >= 0; row--) {
+    const s = table.from + row * spacing;
+    const a = (row * columns + tip) * 4;
+    if (Number.isNaN(throws)) {
+      // Thrown: the edge hangs out over a part of the face.
+      let wall = data[a];
+      for (let c = Math.max(0, tip - 60); c < tip; c++) wall = Math.min(wall, data[(row * columns + c) * 4]);
+      if (data[a] - wall > 0.12) throws = s;
+    } else if (Number.isNaN(lands)) {
+      let lowest = data[a + 1];
+      for (let c = tip - 8; c <= tip + 8; c++) lowest = Math.min(lowest, data[(row * columns + c) * 4 + 1]);
+      if (lowest < 0.2) lands = s;
+    } else if (Number.isNaN(shuts)) {
+      let air = 0;
+      for (let y = 0.1; y < 1.8; y += 0.1) for (let x = -1; x < data[a]; x += 0.1) if (at(x, y, row) === 0 && at(x, Math.min(2.6, y + 0.9), row)) air++;
+      if (air < 12) shuts = s;
+    }
+  }
+  const tipRow = (s: number) => Math.min(rows - 1, Math.max(0, Math.round((s - table.from) / spacing)));
   const roofColumns = 160;
   const roof = new Float32Array(roofColumns * rows * 4);
   for (let row = 0; row < rows; row++) {
@@ -169,23 +196,29 @@ export function light(table: WaveTable, sun: readonly [number, number, number], 
       }
     }
     // Just past the edge of the lip the top falls away at once. Foam there would be smeared down the drop.
-    const cliff = Array.from(tops, (top, i) => [i - 1, i + 1].some((n) => n >= 0 && n < roofColumns && Math.abs(tops[n] - top) > 0.22));
+    const hollow = Array.from(tops, (top, i) => {
+      const x = ROOF[0] + ((i + 0.5) / roofColumns) * (ROOF[1] - ROOF[0]);
+      // Steep slopes leave a little air under their top in cells this size. A tube leaves much more.
+      let air = 0;
+      for (let y = top - 0.03; y > 0.05 && air < 0.4; y -= 0.03) air = at(x, y, row) ? 0 : air + 0.03;
+      return air >= 0.4;
+    });
     for (let i = 0; i < roofColumns; i++) {
-      if (cliff[i] && tops[i] !== -1) foams[i] = 0;
       if (tops[i] === -1) [tops[i], foams[i]] = i ? [tops[i - 1], foams[i - 1]] : [0, 0];
       const x = ROOF[0] + ((i + 0.5) / roofColumns) * (ROOF[1] - ROOF[0]);
       let shell = 0.03;
+      while (shell < 0.4 && !at(x, tops[i] - shell, row)) shell += 0.03;
       while (shell < 1.5 && at(x, tops[i] - shell, row)) shell += 0.03;
       // A lip with air under it keeps its foam on its own surface. Only what lies on water heaps up.
-      let hollow = false;
-      for (let y = tops[i] - shell; y > 0.05 && !hollow; y -= 0.05) hollow = at(x, y, row) === 0;
-      if (hollow) foams[i] = 0;
+      if (hollow[i] || hollow[i - 1] || hollow[i + 1]) foams[i] = 0;
       // Where the lip lands, water jumps up again: ahead of the lip, a little way behind the break.
       const s = table.from + row * spacing;
-      const jump = Math.max(0, Math.min(1, (-3.7 - s) / 1.6)) * Math.max(0, Math.min(1, (s + 15) / 8.5));
-      const across = (x - 2.6 + 0.05 * (s + 5)) / (x > 2.6 ? 0.75 : 1.2);
+      const since = lands + 0.5 - s;
+      const jump = Math.max(0, Math.min(1, since / 1.6)) * Math.max(0, Math.min(1, (11 - since) / 8.5));
+      const foot = data[(tipRow(Math.max(lands, s)) * columns + tip) * 4] + 0.35 - 0.04 * since;
+      const across = (x - foot) / (x > foot ? 0.75 : 1.2);
       roof.set([tops[i], foams[i], shell, 1.15 * jump * Math.exp(-across * across)], (row * roofColumns + i) * 4);
     }
   }
-  return { normal, light: lit, flow, roof, roofSize: [roofColumns, rows], took: performance.now() - began };
+  return { normal, light: lit, flow, roof, roofSize: [roofColumns, rows], turns: [throws, lands, shuts], took: performance.now() - began };
 }

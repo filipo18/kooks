@@ -12,7 +12,8 @@ import { WATER_FRAGMENT } from './shaders/water.ts';
 import { WHITEWATER } from './shaders/whitewater.ts';
 import { fullscreen, makeTiles, paint } from './tiles.ts';
 import { CardTimer } from './timer.ts';
-import { drawWave, PEEL, SPEED } from './waveShape.ts';
+import { BreakingWave } from '../../src/sim/surf/breakWave.ts';
+import { drawWave, LIP, PEEL, SPEED } from './waveShape.ts';
 
 const ask = new URLSearchParams(location.search);
 const renderer = new WebGLRenderer({ canvas: document.querySelector('#view') as HTMLCanvasElement, antialias: false, powerPreference: 'high-performance' });
@@ -25,8 +26,14 @@ const turn = Number(ask.get('turn') ?? 222) * (Math.PI / 180);
 const sun = new Vector3(Math.cos(height) * Math.cos(turn), Math.sin(height), Math.cos(height) * Math.sin(turn));
 const tiles = makeTiles(renderer, sun);
 
-const table = drawWave();
-const lit = light(table, [sun.x, sun.y, sun.z]);
+// The lab's own wave, or with ?wave=0 (or any other seed) the one the game rides.
+const seed = ask.get('wave');
+const real = seed === null ? null : new BreakingWave(Number(seed));
+const table = real ? real.table : drawWave();
+const side = real ? real.side : 1;
+/** The columns at the edge of the lip and on top of the wave. */
+const lip = real ? [real.table.start.edge + 6, real.table.start.back] : LIP;
+const lit = light(table, lip[0], [sun.x, sun.y, sun.z], side);
 const data = (values: Float32Array): Texture => {
   const t = new DataTexture(values, table.columns, table.rows, RGBAFormat, FloatType);
   t.minFilter = t.magFilter = NearestFilter;
@@ -39,7 +46,7 @@ roof.minFilter = roof.magFilter = LinearFilter;
 roof.needsUpdate = true;
 
 /** Parts that can be left out, to see and to measure what each is worth. */
-const PARTS = ['SURFACE_FOAM', 'FINE_RIPPLES', 'GLOW', 'REFLECTIONS', 'GLITTER', 'VOLUME', 'DROPS', 'SPILL'] as const;
+const PARTS = ['SURFACE_FOAM', 'FINE_FOAM', 'FINE_RIPPLES', 'GLOW', 'REFLECTIONS', 'GLITTER', 'VOLUME', 'DROPS', 'SPILL'] as const;
 type Part = (typeof PARTS)[number];
 const off = new Set<string>((ask.get('off') ?? '').split(',').filter(Boolean));
 
@@ -49,8 +56,8 @@ const shared = {
   waveTable: { value: data(table.data) }, waveNormal: { value: data(lit.normal) }, waveLight: { value: data(lit.light) }, waveFlow: { value: data(lit.flow) },
   waveAt: { value: new Vector4(0, 0, 1, 0) }, waveSize: { value: new Vector4(table.rows, table.columns, table.from, table.spacing) },
   roofMap: { value: roof }, roofSpan: { value: new Vector2(...ROOF) }, depthMap: { value: null as Texture | null }, unproject: { value: new Matrix4() },
-  speeds: { value: new Vector2(SPEED, PEEL) }, screen: { value: new Vector2() },
-  absorb: { value: new Color(0.85, 0.13, 0.20) }, scatter: { value: new Color(0.8, 1.0, 0.85) },
+  speeds: { value: new Vector2(real?.speed ?? SPEED, PEEL) }, turns: { value: new Vector3(...lit.turns) }, lipAt: { value: new Vector2(...lip) }, screen: { value: new Vector2() },
+  absorb: { value: new Color(0.80, 0.13, 0.17) }, scatter: { value: new Color(0.8, 1.0, 0.85) },
   glowSize: { value: Number(ask.get('glow') ?? 0.85) }, rippleSize: { value: 1 }, oldFoam: { value: 0.4 }, exposure: { value: 0.62 },
 };
 
@@ -78,7 +85,7 @@ function sheetGeometry(): BufferGeometry {
 }
 
 const defines = Object.fromEntries(PARTS.filter((p) => !off.has(p)).map((p) => [p, '']));
-const water = new Mesh(sheetGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: SHEET_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: shared, defines: { ...defines }, side: 2 }));
+const water = new Mesh(sheetGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: SHEET_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: shared, defines: { ...defines }, side: 2, alphaToCoverage: true }));
 water.frustumCulled = false;
 const dome = new Mesh(new SphereGeometry(1, 32, 24), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: SKY_VERTEX, fragmentShader: COMMON + SKY_LOOKUP + SKY_FRAGMENT, uniforms: shared, side: 1, depthWrite: false }));
 dome.frustumCulled = false;
@@ -86,7 +93,7 @@ dome.renderOrder = 1;
 const scene = new Scene();
 scene.add(water, dome);
 
-const DROPS = 7000;
+const DROPS = 12000;
 const dropShape = new InstancedBufferGeometry();
 dropShape.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
 dropShape.setIndex([0, 1, 2, 0, 2, 3]);
@@ -151,13 +158,14 @@ resize();
 
 function draw(): void {
   const t = shared.time.value;
-  const crest = SPEED * t;
+  const crest = real ? real.crestX(t) : SPEED * t;
   // The table's rows count along +z, and the break runs towards +z.
-  const breakZ = PEEL * t;
-  shared.waveAt.value.set(crest, breakZ, 1, 0);
+  const breakZ = real ? real.breakZ(t) : PEEL * t;
+  if (real) shared.speeds.value.y = real.peelSpeed(t);
+  shared.waveAt.value.set(crest, breakZ, side, 0);
   const [cx, cz] = [crest, breakZ];
-  camera.position.set(cx + view.at[0], view.at[1], cz + view.at[2]);
-  camera.lookAt(cx + view.to[0], view.to[1], cz + view.to[2]);
+  camera.position.set(cx + view.at[0], view.at[1], cz + side * view.at[2]);
+  camera.lookAt(cx + view.to[0], view.to[1], cz + side * view.to[2]);
   camera.fov = view.fov;
   camera.updateProjectionMatrix();
   shared.eye.value.copy(camera.position);
@@ -254,5 +262,5 @@ setInterval(() => {
 
 /** For the scripts that take pictures and measure. */
 Object.assign(window, {
-  lab: { renderer, shared, timer, draw, setPart, PARTS, VIEWS, bakeTook: lit.took, look: (name: string) => (view = VIEWS[name]), run: (on: boolean) => (running = on), at: (t: number) => (shared.time.value = t), rate: (v: number) => (speed = v) },
+  lab: { renderer, shared, timer, draw, setPart, PARTS, VIEWS, bakeTook: lit.took, turns: lit.turns, look: (name: string) => (view = VIEWS[name]), run: (on: boolean) => (running = on), at: (t: number) => (shared.time.value = t), rate: (v: number) => (speed = v) },
 });

@@ -8,6 +8,8 @@ import { SKY_LOOKUP } from './sky.ts';
 export const WATER_FRAGMENT = /* glsl */ `
 uniform vec3 eye;
 uniform float time;
+uniform vec3 turns;
+uniform vec2 lipAt;
 ${COMMON}
 ${SKY_LOOKUP}
 uniform sampler2D foamTile;
@@ -35,7 +37,7 @@ void main() {
   float open = sat(vLight.y);
 
   // The face is never quite even: slow swellings along it bend its reflections.
-  vec3 r = ripples(vWater.xy, steep, vPlace.z);
+  vec3 r = ripples(vWater.xy, steep, far);
   vec3 n = normalize(plain - alongZ * r.x - upFlow * r.y);
   // A ripple can't turn its back to the eye and still be seen.
   float facing = dot(n, toEye);
@@ -47,9 +49,14 @@ void main() {
   vec3 sunHere = sunlight * exp(-(absorb + scatter * 0.25) * crossed);
   vec3 skyHere = skylight(plain) * open;
   float bodyMilk = 0.0;
-  Foam foam = Foam(0.0, 0.0, 0.0, vec2(0.0));
+  float whole = 1.0;
+  Foam foam = Foam(0.0, 0.0, 0.0, 0.0, vec2(0.0));
   #ifdef SURFACE_FOAM
-  foam = foamAt(vWater.xy, vWater.z, steep, ahead, s, plain.y);
+  foam = foamAt(vWater.xy, vWater.z, steep, ahead, s, far);
+  // The edge of the lip is torn into fingers and holes, thinner towards the tip.
+  float edge = 1.0 - smoothstep(2.0, 15.0, abs(vPlace.z - lipAt.x));
+  float thrown = smoothstep(turns.x, turns.x - 0.8, s) * smoothstep(turns.z - 1.0, turns.y - 0.5, s);
+  whole = smoothstep(-0.10, 0.10, foam.net + 0.12 - 0.95 * edge * thrown);
   bodyMilk = foam.milk;
   #endif
   vec3 lightIn = sunHere * max(0.25, sun.y) + skyHere;
@@ -74,17 +81,17 @@ void main() {
   vec3 mirrored;
   #ifdef REFLECTIONS
   float level = 0.5 * log2(1.0 + rough * 900.0) + 1.0;
-  mirrored = sky(normalize(vec3(away.x, abs(away.y) + 0.01, away.z)), level);
+  mirrored = sky(normalize(vec3(away.x, sqrt(away.y * away.y + 0.004), away.z)), level + 1.5 * smoothstep(0.35, 0.0, abs(away.y)));
   // A ray sent down by a ripple meets another ripple, and mostly goes up from there.
-  float angle = atan(abs(away.y) + 0.01, away.x);
+  float up = sqrt(away.y * away.y + 0.004);
+  // Rays that run along the wave cross it slowly, so they count as steeper than they are.
+  float angle = atan(up + 0.18 * abs(away.z), away.x);
   float soft = 0.10 + 1.6 * sqrt(rough) + 0.25 * abs(away.z);
   float clear = max(smoothstep(0.06, 0.02, vLight.z), smoothstep(vLight.z - soft, vLight.z + soft, angle)) * (1.0 - smoothstep(vLight.w - soft, vLight.w + soft, angle));
   clear *= mix(1.0, smoothstep(-0.05, 0.05, away.y), smoothstep(0.75, 0.45, open));
-  // Rays that run along the wave get out past its ends.
-  clear = mix(clear, 1.0, smoothstep(0.93, 0.995, abs(away.z)) * step(0.0, away.y));
-  if (vLight.y > 0.985) clear = 1.0;
+  clear = mix(clear, 1.0, smoothstep(0.93, 0.98, open));
   vec3 wall = mix(deepColour * 0.9, glowSize * sunlight * vec3(0.004, 0.030, 0.026), sat(away.y * 1.4 + 0.1));
-  wall = mix(wall, vec3(0.42, 0.46, 0.48), smoothstep(-3.0, -7.0, s + away.z * 2.0) * step(0.0, ahead));
+  wall = mix(wall, vec3(0.42, 0.46, 0.48), smoothstep(turns.y + 1.0, turns.z, s + away.z * 2.0) * smoothstep(0.0, 1.0, ahead));
   mirrored = mix(wall, mirrored, clear);
   #else
   mirrored = skylight(n) / PI;
@@ -100,6 +107,6 @@ void main() {
   vec3 froth = foamLight(frothOut, toEye, sunHere, open, foam.thick);
   colour = mix(colour, froth, foam.cover * (0.72 + 0.28 * foam.thick));
   #endif
-  outColour = vec4(clamp(haze(colour, -toEye, far), 0.0, 60.0), 1.0);
+  outColour = vec4(clamp(haze(colour, -toEye, far), 0.0, 60.0), whole);
 }
 `;
