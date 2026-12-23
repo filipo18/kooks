@@ -94,7 +94,7 @@ export class SurfSpray {
   /** A fan off the rail. The wave can be doing positive work on the board through a turn, so
    * measure how fast the rail cuts across the water, even when no energy is lost overall. */
   private offBoard(pose: Pose, dt: number): void {
-    if (pose.mode !== 'riding' || pose.clearance > 0.02) return;
+    if (pose.mode !== 'riding' || pose.clearance > 0.005) return;
     const { boardPos, boardVel, wave } = pose;
     const { water } = this;
     if (wave) wave.sample(...boardPos, pose.time, water);

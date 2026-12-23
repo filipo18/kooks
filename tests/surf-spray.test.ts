@@ -52,3 +52,8 @@ test('a loaded snap throws a taller fan from farther back than a steady carve', 
   expect(sprayFrom(0, 0, 3, 1.4)).toEqual(sprayFrom(0));
   expect(sprayFrom(0.8, 0.1, 3, 1.4)).toHaveLength(0);
 });
+
+test('spray stops above the 5 mm contact threshold even during a loaded snap', () => {
+  expect(sprayFrom(0.8, 0.005, 3, 1.4).length).toBeGreaterThan(0);
+  expect(sprayFrom(0.8, 0.01, 3, 1.4)).toHaveLength(0);
+});
