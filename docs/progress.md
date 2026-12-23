@@ -38,7 +38,7 @@ Not tested: any Mac, Safari, Firefox and sound.
 
 Turning hard and then back towards the rope leaves it slack, "and then it catches up and pulls hard". With the board pointing along the pull, that shouldn't crash. Right again. The rope came tight with a pull of about 1,600 N, twice the rider's weight, and gave the whole speed difference to the rider in a third of a second. The board did not keep up. The rider pushed on the front foot to stop falling forward, the nose went under, and they flew over it. At a 5 m/s tow this threw them 1 time in 3 with the nose along the pull.
 
-Fixed. The pull now starts from nothing while there is still slack, builds up over about half a second, and peaks at 540 to 740 N. It builds in a quarter of a second, up to about 1,300 N, if you hold the edge against it. The rider gets their hips back quickly when they are too far forward, leans less between about 5 and 8 m/s, and can use the whole front foot until the nose is below level. Over 7,200 rides with random timing, falls from a pull within 40 degrees of the nose went from 192 to 31. All 31 had W or S in the mix, 25 of them at a 5 m/s tow. With the nose further off, the rope can still throw you. Tests now ride out hard, cut back and make small corrections at 5, 8, 11 and 14 m/s.
+Fixed. The pull now starts from nothing while there is still slack, builds up over 0.4 to 1 s, and peaks at 540 to 740 N. If you hold the edge against it, it builds in 0.2 to 0.4 s, up to about 1,700 N. The rider gets their hips back quickly when they are too far forward, leans less between about 5 and 8 m/s, and can use the whole front foot until the nose is below level. In a turn on a slack rope, W puts only a little weight forward. Over 7,200 rides with random timing, falls from a pull within 40 degrees of the nose went from 192 to 8, all but one with W or S in the mix. With the nose further off, the rope can still throw you. Tests now ride out hard, cut back and make small corrections at 5, 8, 11 and 14 m/s.
 
 ### Third playtest, 22 December
 
@@ -73,7 +73,7 @@ K turns the kite on, V the waves. Each works without the other, and with both of
 - A 2.4 m board falls in linked turns.
 - With assists off, a full tap on an edge falls at a 6 m/s tow, and 1 time in 3 at 7 m/s. With W held as well it falls about half the time at 8 m/s.
 - W with an edge right after letting go of the rope falls about 1 time in 10 at 8 m/s.
-- At a 5 m/s tow, W with a full edge on a slack rope can put the nose under as the pull comes, about 1 time in 13.
+- At a 5 m/s tow, a hard cut back that leaves the rope slack ends in a fall about 1 time in 40, with W or without.
 - At a 5 m/s tow, a board that has nearly stopped can sink before the slack is gone. The rider ends up swimming.
 - Turning after letting go of the rope with assists off nearly always ends in a fall.
 - On the kite, jumps throw the rider about 1 time in 4 even when timed well. Turning round fails with assists off, and often from 40% power up. Pulling the bar past 75% throws the rider, and relaunching from the water usually ends the ride.

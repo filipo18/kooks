@@ -183,6 +183,18 @@ test.each<[string, number, (t: number) => Partial<Controls>]>([
   expect(nose(1)).toBeLessThan(nose(0) - 1);
 });
 
+test.each([5, 6.5, 8])('W held while cutting back on a slack rope does not throw the rider, at %f m/s', (towSpeed) => {
+  const next = random(4);
+  for (let i = 0; i < 12; i++) {
+    const side = i % 2 ? 1 : -1;
+    const turn = 1 + 3 * next();
+    const back = turn + 0.8 + 2.4 * next();
+    const w = ride(world({ tuning: { towSpeed } }), back + 2, (t) => (t < turn ? { edge: side } : t < back ? { edge: -side, trim: 1 } : {}));
+    expect(w.crashCause, `cut back from ${turn.toFixed(2)} to ${back.toFixed(2)} s`).toBeNull();
+    expect(w.restarts).toBe(0);
+  }
+});
+
 test.each([11, 14])('letting go of W and a full turn together does not catch the nose, at %i m/s', (towSpeed) => {
   const next = random(4);
   for (let i = 0; i < 6; i++) {

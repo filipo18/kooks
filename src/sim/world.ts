@@ -37,6 +37,8 @@ const LEAN_LEARNING = 1.5;
 /** Riders whose hips are less than this far back, m, get them back this many times quicker than they let them forward. */
 const HIPS_FORWARD = 0.1;
 const CATCH_UP = 4;
+/** Turning on a slack rope, nothing pulls the rider along as the board slows and its nose drops, so W puts this share less weight forward. */
+const TURN_EASE = 0.85;
 /** Rolled further than this the board stops holding the rider up, so the feet don't go there. */
 const BANK_LIMIT = 1.1;
 /** Assisted riders stay upright below the first speed and use their full lean from the second, m/s. */
@@ -183,8 +185,6 @@ const HOME_TURN = 2;
 /** They start this long after letting go of the edge, and do it fully from the second time, s. A pause between turns is shorter. */
 const HOME_FROM = 0.15;
 const HOME_BY = 0.6;
-/** They stand up first: still this far into the last turn they hold off, rad of extra bank. */
-const HOME_UPRIGHT = 6 * DEG;
 /** With less pull than this they lean less, down to not at all on a slack rope, N. Much lower and they rock, as leaning in eases the pull. */
 const HOME_PULL = 150;
 
@@ -884,9 +884,7 @@ export class World {
     const off = heading - Math.atan2(this.riderVel[2], this.riderVel[0]);
     const most = HOME_LEAN * smoothstep(HOME_SLOW, HOME_FULL, speed);
     const lean = clamp(Math.atan((HOME_TURN * off * speed) / GRAVITY), -most, most);
-    const ready = smoothstep(HOME_FROM, HOME_BY, this.letGo)
-      * (1 - smoothstep(HOME_UPRIGHT, 2 * HOME_UPRIGHT, Math.abs(this.bankHabit)));
-    return lean * ready * smoothstep(0, HOME_PULL, this.telemetry.tension) * (1 - this.airDown);
+    return lean * smoothstep(HOME_FROM, HOME_BY, this.letGo) * smoothstep(0, HOME_PULL, this.telemetry.tension);
   }
 
   // What the legs did this substep, kept for the energy account.
@@ -1025,7 +1023,9 @@ export class World {
       // Never ask for so much weight on one foot that there is nothing left to catch a stumble with.
       const furthestBack = FOOT_RESERVE - FOOT_SPREAD;
       const sitBack = this.roped ? 0 : SIT_BACK * Math.abs(this.edge) * (1 - smoothstep(SIT_BACK_FULL, SIT_BACK_FROM, speed));
-      const shifted = Math.max(furthestBack, 0.02 - (kite ? KITE_STANCE : 0) + (this.trim * t.weightShift * clamp(speed / 7, 0.3, 1) - sitBack) * (1 - round));
+      const slackTurn = this.roped && !kite && this.telemetry.tension === 0 ? Math.abs(this.edge) : 0;
+      const shift = this.trim > 0 ? this.trim * (1 - TURN_EASE * slackTurn) : this.trim;
+      const shifted = Math.max(furthestBack, 0.02 - (kite ? KITE_STANCE : 0) + (shift * t.weightShift * clamp(speed / 7, 0.3, 1) - sitBack) * (1 - round));
       const wantedPress = clamp(shifted + SLIDE_FEET * tooFar, furthestBack, noseRoom - FOOT_RESERVE);
       const pressAhead = clamp(
         wantedPress - STANCE_GAIN * (e - this.reach) + STANCE_CALM * aheadVel, -FOOT_SPREAD, noseRoom);
