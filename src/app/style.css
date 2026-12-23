@@ -59,7 +59,7 @@ body:has(#panel[hidden]) #meter { visibility: hidden; }
 #hint:empty { visibility: hidden; }
 
 #cover {
-  position: fixed; inset: 0; display: grid; align-content: center; gap: 14px; padding: 24px clamp(24px, 7vw, 110px);
+  position: fixed; inset: 0; display: grid; align-content: safe center; overflow-y: auto; gap: 14px; padding: 64px clamp(24px, 7vw, 110px);
   background: linear-gradient(90deg, rgb(6 38 50 / 0.88), rgb(6 38 50 / 0.55) 34%, transparent 62%); cursor: pointer;
 }
 [data-state='playing'] #cover, [data-state='loading'] #cover { display: none; }

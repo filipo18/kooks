@@ -317,11 +317,27 @@ test('a steered launch opens the arms, folds on impact and settles back into tri
   const landing = frames[touchdown + 12];
   const trim = frames[frames.length - 1];
   expect(world.mode).toBe('riding');
-  expect(air.clearance).toBeGreaterThan(0.25);
+  expect(air.clearance).toBeGreaterThan(0.7);
   expect(air.front - turn.front).toBeGreaterThan(0.2);
   expect(air.back - air.front).toBeGreaterThan(0.05);
   expect(air.front - landing.front).toBeGreaterThan(0.2);
   expect(air.back - landing.back).toBeGreaterThan(0.25);
   expect(trim.upright - landing.upright).toBeGreaterThan(0.08);
   expect(trim.front - landing.front).toBeGreaterThan(0.1);
+});
+
+test('moving the board and surfer together preserves the airborne pose', () => {
+  const relative = (offset: Vector3) => {
+    const pose = leaning(0.45, 0.62, 0.12, { clearance: 0.8, trim: 1 });
+    for (const point of [pose.riderPos, pose.boardPos]) {
+      point[0] += offset.x;
+      point[1] += offset.y;
+      point[2] += offset.z;
+    }
+    surfer.update(pose, 0, TOW, 1 / 60);
+    const { skeleton } = inside(surfer);
+    return ['head', 'handL', 'handR', 'footL', 'footR'].map((joint) => skeleton.at(joint, joint).sub(offset));
+  };
+  const origin = relative(new Vector3());
+  relative(new Vector3(80, 3, -120)).forEach((point, i) => expect(point.distanceTo(origin[i])).toBeLessThan(0.001));
 });

@@ -122,3 +122,24 @@ test('timing the rail change controls how long a floater rides the lip before re
   for (const turn of [0.3, 0.4, 0.5]) expect(float(1, turn)).toBeGreaterThan(brief);
   expect(float(1, 0.6)).toBeGreaterThan(brief + 0.3);
 });
+
+test('watching the crest lets a surfer adjust the floater exit after different stalls', () => {
+  for (const stall of [716, 720, 724, 728]) {
+    const w = start(0);
+    const wave = w.wave!;
+    const judge = new Judge();
+    let crest = Infinity;
+    ride(w, 13, (t) => {
+      const tick = Math.round(t * 120);
+      if (tick < stall) return { trim: -1 };
+      if (w.boardPos[1] >= wave.height) crest = Math.min(crest, tick);
+      if (tick < crest + 24) return { edge: wave.side };
+      return { edge: tick < crest + 24 + 74 ? -wave.side : 0, trim: 1 };
+    }, () => judge.look(w, null));
+    expect(judge.moves.some((move) => move.name === 'floater'), String(stall)).toBe(true);
+    expect(w.mode).toBe('riding');
+    expect(w.restarts).toBe(0);
+    expect(wave.side * (w.boardPos[2] - wave.breakZ(w.time))).toBeGreaterThan(0);
+    expect(wave.side * w.riderVel[2]).toBeGreaterThan(4);
+  }
+});

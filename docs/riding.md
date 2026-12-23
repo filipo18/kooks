@@ -30,6 +30,6 @@ Try each move from a fresh start. Times are approximate seconds from a standing 
 
 **Floater.** Stall until the foam is about a board length away, then carve up onto the breaking lip. The exit takes precise timing. As the board starts gliding across the foam, turn down and lean forward. Straighten out as you reach the open face.
 
-On the first wave, hold S for about 6.13 seconds. Switch to D for 1.55 seconds, then to A + W for 0.55–0.60 seconds. Release A and keep holding W.
+On the first wave, hold S for about six seconds, then switch to D. Watch the crest as you climb. Once the board reaches the height of the crest, hold D for another beat (about 0.2 seconds). Switch to A + W for about 0.62 seconds. Release A and keep holding W.
 
 See the [scripted rides](../tests/surf-moves.test.ts) for more examples and [rendering.md](rendering.md) for graphics settings and performance.

@@ -1,3 +1,4 @@
+import { emptySample } from '../src/sim/water.ts';
 import { expect, test } from 'vitest';
 import { neutralControls, type Controls } from '../src/sim/controls.ts';
 import { DEG, dot } from '../src/sim/math.ts';
@@ -244,4 +245,16 @@ test('plain and crouched turns redirect travel without throwing the tail out', (
       }
     }
   }
+});
+
+test('a stopped surfer sinks into a swim away from the breaking lip', () => {
+  const w = flat();
+  w.boardVel.fill(0);
+  w.riderVel.fill(0);
+  for (let i = 0; i < 240 && w.mode === 'riding'; i++) w.step(neutralControls());
+  expect(w.mode).toBe('swimming');
+  expect(w.crashCause).toBeNull();
+  const hips = emptySample();
+  w.water.sample(...w.riderPos, w.time, hips);
+  expect(hips.depth).toBeGreaterThan(0);
 });
