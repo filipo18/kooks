@@ -271,20 +271,22 @@ export class Surfer {
     const touch = Math.min(1, (11 / Math.max(speed, 1)) ** 2);
     const steer = clamp(touch * (t.balanceStrength * leanError + 1.4 * t.leanDamping * leanVelError), -0.6, 0.6);
     const tilt = (t.surfTilt + t.surfDrive * driving) * DEG;
-    const wantedBank = clamp(clamp(lean + this.bankHabit * wetness, -tilt, tilt) + steer * wetness, -MOST_BANK, MOST_BANK) * (0.4 + 0.6 * wetness);
+    const most = MOST_BANK + E('MD', 18) * DEG * driving;
+    const wantedBank = clamp(clamp(lean + this.bankHabit * wetness, -tilt, tilt) + steer * wetness, -most, most) * (0.4 + 0.6 * wetness);
     this.wantedBank = wantedBank;
     const rollTorque = 1600 * (wantedBank - bank);
 
     // --- Front to back.
     const working = Math.min(1.5, Math.abs(this.turn) / GRAVITY);
     const quickBack = E('QB', 0) * smoothstep(E('Q0', 8), E('Q1', 12), speed);
-    const back = -E('HB', 0.08) - 0.06 * working - quickBack;
+    const weight = this.trim * (this.trim > 0 ? E('WW', 0.12) : E('WB', 0.2) + (E('WS', 0.05) - E('WB', 0.2)) * Math.abs(this.edge));
+    const back = -E('HB', 0.08) - 0.06 * working - quickBack + E('WF2', 1) * weight;
     const hang = -E('DH', 0) * clamp(this.further - 0.05, 0, 0.4) * smoothstep(3, 7, speed);
     const hangVel = clamp(8 * (hang - this.hang), -E('HR', 0.6), 0.3);
     this.hang += hangVel * dt;
     const off = hipsAhead - back - this.reach - this.hang;
     const digging = E('DG', 1) * clamp(this.ahead - E('DM', 0.05), 0, 0.5) * smoothstep(3, 7, speed);
-    const wantedPress = clamp(0.02 - E('QP', 1) * quickBack + E('HW', 1) * this.hang + this.trim * E('WS', 0.16) - E('WT', 0.1) * working - 0.5 * digging - E('PG', 4) * Math.max(0, E('PF', 8) * DEG * clamp((8 / Math.max(speed, 1)) ** E('PV', 1), 0.4, 1.3) - pitch), E('PM', -0.36), 0.22);
+    const wantedPress = clamp(0.02 - E('QP', 1) * quickBack + E('HW', 1) * this.hang + weight - E('WT', 0.1) * working - 0.5 * digging - E('PG', 4) * Math.max(0, E('PF', 8) * DEG * clamp((8 / Math.max(speed, 1)) ** E('PV', 1), 0.4, 1.3) - pitch), E('PM', -0.36), 0.22);
     this.dbgBack = back; this.dbgPress = wantedPress;
     const noseRoom = clamp(E('NR', 0.4) * (1 - 0.6 * smoothstep(5, 9, speed)) + 7 * Math.min(0, pitch - E('NP', 2) * DEG) - E('NA', 0) * clamp(this.further, 0, 0.4), E('NM', -0.2), 0.4);
     const movingTo = E('TV', 1) * (this.reachVel + hangVel);
@@ -304,7 +306,7 @@ export class Surfer {
     // The board should turn with the path it is on. Right is negative about n.
     const under = clamp(lean + E('YK', 1.5) * leanError + E('YD', 0.4) * leanVelError, -1.2, 1.2);
     const coming = speed > 2 ? clamp(-(pressing * Math.tan(under) - GRAVITY * r[1]) / speed, -3, 3) : 0;
-    const effort = HIPS + (t.hipTwist - HIPS) * driving;
+    const effort = HIPS;
     const wound = dot(bodySpin, n);
     const turnTo = clamp(effort * (-E('YS', 1) * slip - E('YG', 1) * (yaw - coming)), -effort, effort);
     const room = clamp(1 + (wound * Math.sign(turnTo)) / (1.3 * t.bodySwing + 1e-6), 0, 1);

@@ -44,7 +44,7 @@ export const TUNING = define({
   slideAngle: { group: 'Rider', value: 40, min: 0, max: 80, unit: 'deg', note: 'How far the hips try to swing the tail out. Above 20 only matters on the tow rope, as they stop there with no rope, and at 13 with a kite' },
 
   surfLean: { group: 'Surf', value: 44, min: 20, max: 60, unit: 'deg', note: 'How far a surfer leans in a full turn' },
-  surfDrive: { group: 'Surf', value: 14, min: 0, max: 25, unit: 'deg', note: 'How much further with S, off the tail. More turns tighter' },
+  surfDrive: { group: 'Surf', value: 7, min: 0, max: 25, unit: 'deg', note: 'How much further with S, off the tail. More turns tighter' },
   surfTilt: { group: 'Surf', value: 48, min: 30, max: 60, unit: 'deg', note: 'How far the feet tilt the board from the water in a turn' },
   surfNoseRocker: { group: 'Surf', value: 0.2, min: 0, max: 0.3, unit: 'm', note: 'Nose lift on a wave. Less digs in at the foot of a steep one' },
   surfTailRocker: { group: 'Surf', value: 0.08, min: 0, max: 0.15, unit: 'm', note: 'Tail lift on a wave. More turns tighter and runs slower' },
