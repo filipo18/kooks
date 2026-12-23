@@ -1,59 +1,86 @@
-import { Matrix4, Quaternion, Vector3, type Mesh, type PerspectiveCamera } from 'three';
+import { Matrix4, Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { smoothstep } from '../sim/math.ts';
+import { emptyStance, mixStances, type Stance } from './body/stance.ts';
 import type { Pose } from './pose.ts';
-
-/** What there is to move: limbs that run between two points, and a head. */
-interface Figure {
-  readonly limbs: Record<string, Mesh>;
-  readonly head: Mesh;
-  stretch(name: string, a: Vector3, b: Vector3): void;
-}
+import type { Ground } from './rider.ts';
 
 /** A lying body in the board's own space, m: along to the nose, up from its middle, and out to the right. */
-const HIPS = [-0.12, 0.16, 0];
-const CHEST = [0.29, 0.21, 0];
-const NECK = [0.4, 0.25, 0];
-const HEAD = [0.56, 0.37, 0];
-const KNEE = [-0.56, 0.11, 0.1];
-const ANKLE = [-1, 0.1, 0.08];
-const TOES = [-1.18, 0.13, 0.08];
-const SHOULDER = [0.3, 0.2, 0.19];
+const HIPS = [-0.2, 0.15, 0];
+const ANKLE = [-1.092, 0.135, 0.1];
 /** Hands resting on the deck by the chest, and the middle and the reach of a stroke. */
-const REST = [0.16, 0.08, 0.2];
-const STROKE = [0.36, 0.02, 0.33];
-const STROKE_LONG = 0.42;
-const STROKE_HIGH = 0.24;
+const REST = [0.12, 0.07, 0.24];
+const STROKE = [0.42, 0.02, 0.35];
+const STROKE_LONG = 0.4;
+const STROKE_HIGH = 0.22;
+/** Hands and hips on the way up, with the arms straight and the knees coming in under the body. */
+const PUSH_HANDS = [0.2, 0.085, 0.23];
+const PUSH_HIPS = [-0.34, 0.42, 0];
+/** How far up the rider is when the push is at its highest. */
+const PUSHED = 0.42;
 
-/** Lays a figure that has already been drawn standing down on the board, less and less so as the rider gets up. */
-export function lieDown({ limbs, head, stretch }: Figure, pose: Pose, originX: number): void {
-  const lying = 1 - smoothstep(0.1, 1, pose.rise);
-  const board = new Matrix4().makeRotationFromQuaternion(new Quaternion(...pose.boardRot)).setPosition(pose.boardPos[0] - originX, pose.boardPos[1], pose.boardPos[2]);
-  const at = ([x, y, z]: number[], side = 1) => new Vector3(x, y, z * side).applyMatrix4(board);
-  const put = (name: string, a: Vector3, b: Vector3) => {
-    // From where the limb is in the standing figure, so the two meet whatever the stance looks like.
-    const { position, quaternion, scale } = limbs[name];
-    const half = new Vector3(0, scale.y / 2, 0).applyQuaternion(quaternion);
-    stretch(name, position.clone().sub(half).lerp(a, lying), position.clone().add(half).lerp(b, lying));
-  };
-  // The front foot of a standing rider is the left one.
-  for (const [name, side] of [['F', -1], ['B', 1]] as const) {
-    put(`thigh${name}`, at(HIPS, side), at(KNEE, side));
-    put(`shin${name}`, at(KNEE, side), at(ANKLE, side));
-    put(`foot${name}`, at(ANKLE, side), at(TOES, side));
-    const turn = 2 * Math.PI * (pose.stroke + (side > 0 ? 0.5 : 0));
+const flat = emptyStance();
+const push = emptyStance();
+
+/** Lays a pose that is already standing down on the board, less and less so as the rider gets up. */
+export function lying(pose: Pose, { nose, top, side, board }: Ground, out: Stance): void {
+  const { rise } = pose;
+  const at = ([x, y, z]: readonly number[], away = 1) => board.clone().addScaledVector(nose, x).addScaledVector(top, y).addScaledVector(side, z * away);
+  const way = (x: number, y: number, z = 0) => new Vector3().addScaledVector(nose, x).addScaledVector(top, y).addScaledVector(side, z).normalize();
+
+  flat.hips.copy(at(HIPS));
+  flat.hipsUp.copy(way(1, 0.02));
+  flat.hipsFacing.copy(way(0.02, -1));
+  // The back is arched, so the chest and head are off the board. Each stroke rolls the shoulders a little.
+  const beat = 2 * Math.PI * pose.stroke;
+  const roll = 0.22 * pose.effort * Math.sin(beat);
+  flat.chestUp.copy(way(1, 0.4 + 0.05 * pose.effort));
+  flat.chestFacing.copy(way(0.4, -1, roll));
+  flat.look.copy(way(1, 0.02, 0.12 * roll));
+  flat.crown.copy(way(-0.15, 1, 0.3 * roll));
+  ([0, 1] as const).forEach((i) => {
+    const away = i === 0 ? -1 : 1;
+    flat.feet[i].copy(at(ANKLE, away)).addScaledVector(top, 0.02 * pose.effort * Math.sin(2 * beat + i * Math.PI));
+    flat.toes[i].copy(way(-1, 0.12, 0.05 * away));
+    flat.insteps[i].copy(way(-0.12, -1));
+    flat.knees[i].copy(way(0.1, -1, 0.2 * away));
+    flat.toeBend[i] = 0;
+    const turn = beat + (i === 1 ? Math.PI : 0);
     // Forward through the air, back through the water.
     const pull = [STROKE[0] + STROKE_LONG * Math.cos(turn), STROKE[1] + STROKE_HIGH * Math.sin(turn), STROKE[2]];
-    const hand = REST.map((n, i) => n + (pull[i] - n) * pose.effort);
-    const elbow = hand.map((n, i) => (n + SHOULDER[i]) / 2);
-    elbow[1] += 0.09;
-    elbow[2] += 0.07;
-    put(`upper${name}`, at(SHOULDER, side), at(elbow, side));
-    put(`fore${name}`, at(elbow, side), at(hand, side));
+    flat.hands[i].copy(at(REST.map((n, k) => n + (pull[k] - n) * pose.effort), away));
+    // Fingers point ahead as the hand reaches and goes in, and down while it pulls.
+    const down = pose.effort * Math.max(0, -Math.sin(turn));
+    const reaching = pose.effort * Math.max(0, Math.cos(turn));
+    flat.fingers[i].copy(way(1 - 0.8 * down, -1.2 * down - 0.25 * reaching, 0.12 * away));
+    flat.palms[i].copy(way(-1.2 * down, -1 + 0.6 * down));
+    flat.grip[i] = 0.06;
+    flat.elbows[i].copy(way(-0.35, 0.8, 0.75 * away));
+  });
+
+  if (rise <= 0.02) {
+    mixStances(flat, flat, 1, out);
+    return;
   }
-  put('waist', at(HIPS), at(CHEST).lerp(at(HIPS), 0.6));
-  put('torso', at(CHEST).lerp(at(HIPS), 0.5), at(CHEST));
-  put('neck', at(NECK), at(HEAD));
-  head.position.lerp(at(HEAD), lying);
+  // Up in one move: push the chest off the deck, bring the feet in under the hips, then stand.
+  mixStances(flat, out, 0.55, push);
+  push.hips.copy(at(PUSH_HIPS));
+  push.hipsUp.copy(way(1, 0.25));
+  push.hipsFacing.copy(way(0.25, -1, 0.35));
+  push.chestUp.copy(way(1, 0.65));
+  push.chestFacing.copy(way(0.65, -1, 0.15));
+  push.look.copy(way(1, 0.05));
+  push.crown.copy(way(0, 1));
+  ([0, 1] as const).forEach((i) => {
+    const away = i === 0 ? -1 : 1;
+    push.hands[i].copy(at(PUSH_HANDS, away));
+    push.fingers[i].copy(way(1, 0.05, 0.15 * away));
+    push.palms[i].copy(way(0, -1));
+    push.grip[i] = 0;
+    push.elbows[i].copy(way(-0.8, 0.3, 0.4 * away));
+    push.knees[i].copy(way(0.6, -0.5, 0.6 * away));
+  });
+  if (rise < PUSHED) mixStances(flat, push, smoothstep(0, PUSHED, rise), out);
+  else mixStances(push, out, smoothstep(PUSHED, 1, rise), out);
 }
 
 /** How far the camera is from a waiting rider, m: towards the beach, up, and out along the wave behind them. */

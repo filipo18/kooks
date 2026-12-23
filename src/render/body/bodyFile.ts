@@ -1,0 +1,71 @@
+import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
+
+/** The surfer's body as the file keeps it: one set of points with a full and a simple set of triangles between them. */
+export interface BodyFile {
+  joints: Record<string, Vector3>;
+  full: BufferGeometry;
+  simple: BufferGeometry;
+}
+
+/** Reads what scripts/makeSurfer.ts wrote. */
+export function readBody(file: ArrayBuffer): BodyFile {
+  const size = new DataView(file).getUint32(0, true);
+  const about = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))) as {
+    points: number; triangles: number; simple: number; joints: Record<string, [number, number, number]>;
+  };
+  let at = 4 + size;
+  const take = <T extends ArrayBufferView>(kind: { new (buffer: ArrayBuffer, offset: number, length: number): T; BYTES_PER_ELEMENT: number }, length: number): T => {
+    const part = new kind(file, at, length);
+    at += Math.ceil((length * kind.BYTES_PER_ELEMENT) / 4) * 4;
+    return part;
+  };
+  const n = about.points;
+  const place = Float32Array.from(take(Int16Array, n * 3), (x) => x / 16000);
+  const attributes = {
+    position: new BufferAttribute(place, 3),
+    uv: new BufferAttribute(take(Uint16Array, n * 2), 2, true),
+    skinIndex: new BufferAttribute(take(Uint8Array, n * 4), 4),
+    skinWeight: new BufferAttribute(take(Uint8Array, n * 4), 4, true),
+    kind: new BufferAttribute(take(Int8Array, n * 2), 2),
+  };
+  const shape = (index: Uint16Array) => {
+    const geometry = new BufferGeometry();
+    for (const [name, attribute] of Object.entries(attributes)) geometry.setAttribute(name, attribute);
+    return geometry.setIndex(new BufferAttribute(index, 1));
+  };
+  const full = shape(take(Uint16Array, about.triangles * 3));
+  const simple = shape(take(Uint16Array, about.simple * 3));
+  full.computeVertexNormals();
+  joinSeams(full);
+  simple.setAttribute('normal', full.getAttribute('normal'));
+  return { joints: Object.fromEntries(Object.entries(about.joints).map(([name, p]) => [name, new Vector3(...p)])), full, simple };
+}
+
+/** The body's picture is cut open down the back. Points on both sides of a cut need the same normal, or it shows. */
+function joinSeams(geometry: BufferGeometry): void {
+  const place = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const same = new Map<string, number[]>();
+  for (let i = 0; i < place.count; i++) {
+    const key = `${place.getX(i)},${place.getY(i)},${place.getZ(i)}`;
+    const list = same.get(key);
+    if (list) list.push(i);
+    else same.set(key, [i]);
+  }
+  const sum = new Vector3();
+  for (const list of same.values()) {
+    if (list.length < 2) continue;
+    sum.set(0, 0, 0);
+    for (const i of list) sum.add(new Vector3().fromBufferAttribute(normal, i));
+    sum.normalize();
+    for (const i of list) normal.setXYZ(i, sum.x, sum.y, sum.z);
+  }
+}
+
+let loading: Promise<BodyFile> | null = null;
+/** The body, fetched once for everyone who draws it. */
+export const theBody = (): Promise<BodyFile> =>
+  (loading ??= fetch(new URL('./surfer.bin', import.meta.url)).then((r) => {
+    if (!r.ok) throw new Error(`The surfer's body did not load: ${r.status}`);
+    return r.arrayBuffer();
+  }).then(readBody));
