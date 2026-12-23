@@ -4,6 +4,9 @@ import { beforeAll, expect, test, vi } from 'vitest';
 import type { Skeleton } from '../src/render/body/skeleton.ts';
 import { blendPose, emptyPose, readPose, type Pose } from '../src/render/pose.ts';
 import { neutralControls } from '../src/sim/controls.ts';
+import { buildBoard, surfBoard } from '../src/sim/boardShape.ts';
+import { defaultTuning } from '../src/sim/tuning.ts';
+import { deckAt, footingAt } from '../src/render/boardMesh.ts';
 import { World } from '../src/sim/world.ts';
 
 vi.mock('../src/render/body/bodyFile.ts', async (real) => {
@@ -21,11 +24,13 @@ const TOW = new Vector3(14, 1.9, 0);
 const RAD = Math.PI / 180;
 type Insides = { skeleton: Skeleton; now: Parameters<typeof middleOf>[0] };
 const inside = (figure: object) => figure as unknown as Insides;
+const tuning = surfBoard(defaultTuning());
+const board = buildBoard(tuning);
 let surfer: InstanceType<typeof SurferFigure>;
 let rider: InstanceType<typeof RiderFigure>;
 
 beforeAll(async () => {
-  surfer = new SurferFigure({} as WebGLRenderer, true);
+  surfer = new SurferFigure({} as WebGLRenderer, board, tuning.boardLength);
   rider = new RiderFigure({} as WebGLRenderer);
   await new Promise((done) => setTimeout(done, 0));
 });
@@ -76,13 +81,14 @@ test('the feet stay on the deck and the weight is where the physics has it', () 
       worst = Math.max(worst, middleOf(now, skeleton).distanceTo(new Vector3(...pose.riderPos)));
       for (const s of ['L', 'R']) {
         const ball = skeleton.at(`foot${s}`, `toes${s}`).sub(new Vector3(...pose.boardPos)).applyAxisAngle(new Vector3(1, 0, 0), -pose.bank);
-        lift = Math.max(lift, Math.abs(ball.y - 0.024 - skeleton.joints.toesL.y));
+        const pad = s === 'R' ? 0.005 : 0;
+        lift = Math.max(lift, Math.abs(ball.y - deckAt(board, tuning.boardLength, ball.x, ball.z) - pad - skeleton.joints.toesL.y));
       }
     }
   }
   console.log(`weight at most ${(worst * 100).toFixed(1)} cm off, feet ${(lift * 1000).toFixed(1)} mm`);
   expect(worst).toBeLessThan(0.08);
-  expect(lift).toBeLessThan(0.015);
+  expect(lift).toBeLessThan(0.001);
 });
 
 test('with the weight on the tail the chest stays ahead of the hips', () => {
@@ -217,4 +223,42 @@ test.each(['paddling', 'crashed', 'swimming'] as const)('a pop-up after %s start
   expect(state.trim).toBe(0);
   frame(0.45, { mode: 'paddling', rise: 0.2 });
   expect(state.extension).toBeGreaterThan(0.1);
+});
+
+test('feet clear the tail kick during the pop-up and stay with the board in the air', () => {
+  const id = ++restart;
+  for (let frame = 0; frame <= 45; frame++) {
+    const rise = Math.min(1, frame / 40);
+    const pose = leaning(0, 0.3 + 0.4 * rise, 0, {
+      mode: rise < 1 ? 'paddling' : 'riding', rise, restarts: id, clearance: Math.max(0, frame - 40) * 0.05,
+    });
+    pose.boardPos[1] += pose.clearance;
+    pose.riderPos[1] += pose.clearance;
+    surfer.update(pose, 0, TOW, 1 / 60);
+    const { skeleton } = inside(surfer);
+    for (const side of ['L', 'R']) {
+      const ball = skeleton.at('foot' + side, 'toes' + side).sub(new Vector3(...pose.boardPos));
+      if (ball.x < -tuning.boardLength / 2) continue;
+      const gap = ball.y - skeleton.joints.toesL.y - footingAt(board, tuning.boardLength, ball.x, ball.z);
+      expect(gap, side + frame).toBeGreaterThan(-0.001);
+      if (rise === 1) expect(gap).toBeLessThan(0.001);
+    }
+  }
+});
+
+test('both feet follow the rebuilt surf rocker', () => {
+  const changed = buildBoard(surfBoard({ ...defaultTuning(), surfTailRocker: 0.15, surfNoseRocker: 0.02 }));
+  surfer.setBoard(changed, tuning.boardLength);
+  try {
+    const pose = leaning(0, 0.75);
+    surfer.update(pose, 0, TOW, 1 / 60);
+    const { skeleton } = inside(surfer);
+    for (const side of ['L', 'R']) {
+      const ball = skeleton.at('foot' + side, 'toes' + side).sub(new Vector3(...pose.boardPos));
+      const pad = side === 'R' ? 0.005 : 0;
+      expect(ball.y - skeleton.joints.toesL.y).toBeCloseTo(deckAt(changed, tuning.boardLength, ball.x, ball.z) + pad, 3);
+    }
+  } finally {
+    surfer.setBoard(board, tuning.boardLength);
+  }
 });

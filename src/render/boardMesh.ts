@@ -12,6 +12,7 @@ const LONG = 2048;
 /** The pad under the back foot: from here to here along the board, m, how thick it is, and how high the back end kicks up. */
 const PAD = [-0.79, -0.47] as const;
 const PAD_THICK = 0.005;
+const THIRD = 0.052;
 const KICK = 0.024;
 /** Where the leash is tied on, m from the middle, and how far a fin sticks out. */
 export const PLUG = -0.8;
@@ -119,6 +120,24 @@ function finShape(flat: boolean): BufferGeometry {
   return geometry;
 }
 
+function padThickness(u: number, z: number, centre: boolean): number {
+  const arch = centre ? 0.006 * Math.cos((Math.min(1, Math.abs(z) / THIRD) * Math.PI) / 2) ** 2 * Math.sin(Math.PI * Math.min(1, u * 1.4)) : 0;
+  const kick = KICK * Math.max(0, 1 - u / 0.24) ** 1.5;
+  return PAD_THICK + arch + kick;
+}
+
+const slantAt = (z: number) => 0.35 * Math.max(0, Math.abs(z) - 0.03);
+const padWidth = (shape: BoardShape, s: number) => Math.min(0.158, shape.halfWidth(s) * 0.8);
+
+export function footingAt(shape: BoardShape, length: number, x: number, z: number): number {
+  const deck = deckAt(shape, length, x, z);
+  const across = Math.abs(z);
+  const slant = slantAt(z);
+  const u = (x - PAD[0]) / (PAD[1] - PAD[0] - slant);
+  if (u < 0 || u > 1 || Math.abs(across - THIRD) < 0.003 || across > padWidth(shape, 2 * (x + slant * u) / length)) return deck;
+  return deck + padThickness(u, z, across < THIRD);
+}
+
 /** The pad: three pieces of soft foam with grooves, an arch along the middle one, and a kick at the back. */
 function padShape(shape: BoardShape, length: number): BufferGeometry {
   const [position, uv, index]: number[][] = [[], [], []];
@@ -130,16 +149,13 @@ function padShape(shape: BoardShape, length: number): BufferGeometry {
         const edge = i < 0 || j < 0 || i > rows || j > columns;
         const [u, w] = [Math.min(1, Math.max(0, i / rows)), Math.min(1, Math.max(0, j / columns))];
         const x = PAD[0] + (PAD[1] - PAD[0]) * u;
-        const reach = Math.min(0.158, shape.halfWidth((2 * x) / length) * 0.8);
-        const third = 0.052;
-        const [from, to] = piece === 0 ? [-third + 0.003, third - 0.003] : [piece * (third + 0.003), piece * reach];
+        const reach = padWidth(shape, (2 * x) / length);
+        const [from, to] = piece === 0 ? [-THIRD + 0.003, THIRD - 0.003] : [piece * (THIRD + 0.003), piece * reach];
         const z = from + (to - from) * (piece < 0 ? 1 - w : w);
         // The front ends are cut at an angle.
-        const slant = x - 0.35 * Math.max(0, Math.abs(z) - 0.03) * u;
-        const arch = piece === 0 ? 0.006 * Math.cos((Math.min(1, Math.abs(z) / third) * Math.PI) / 2) ** 2 * Math.sin(Math.PI * Math.min(1, u * 1.4)) : 0;
-        const kick = KICK * Math.max(0, 1 - u / 0.24) ** 1.5;
+        const slant = x - slantAt(z) * u;
         const deck = deckAt(shape, length, slant, z);
-        position.push(slant, deck + (edge ? -0.001 : PAD_THICK + arch + kick), z);
+        position.push(slant, deck + (edge ? -0.001 : padThickness(u, z, piece === 0)), z);
         uv.push(slant / 0.05, z / 0.05);
       }
     }

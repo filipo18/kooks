@@ -1,6 +1,8 @@
-import { Vector3 } from 'three';
+import { Vector3, type WebGLRenderer } from 'three';
+import type { BoardShape } from '../sim/boardShape.ts';
 import { clamp } from '../sim/math.ts';
 import { STANCE_CENTRE } from '../sim/world.ts';
+import { footingAt } from './boardMesh.ts';
 import { settle } from './body/settle.ts';
 import type { Skeleton } from './body/skeleton.ts';
 import type { Stance } from './body/stance.ts';
@@ -32,6 +34,24 @@ export class SurferFigure extends RiderFigure {
   private gaze = 0;
   private reach = 0;
   private extension = 0;
+
+  private shape: BoardShape;
+  private length: number;
+
+  constructor(renderer: WebGLRenderer, shape: BoardShape, length: number) {
+    super(renderer, true);
+    this.shape = shape;
+    this.length = length;
+  }
+
+  setBoard(shape: BoardShape, length: number): void {
+    this.shape = shape;
+    this.length = length;
+  }
+
+  protected override footing(_along: number, x: number, z: number): number {
+    return footingAt(this.shape, this.length, x, z);
+  }
 
   protected override stand(pose: Pose, ground: Ground, _tow: Vector3, out: Stance, skeleton: Skeleton): void {
     const { nose, top, side, board, middle } = ground;

@@ -117,7 +117,7 @@ export class RiderFigure {
     this.mode = pose.mode;
     this.changed = Math.min(1, this.changed + dt / CHANGE);
 
-    const standing = pose.mode === 'riding' || (pose.mode === 'paddling' && pose.rise > 0.05);
+    const standing = pose.mode === 'riding' || (pose.mode === 'paddling' && pose.rise > 0.02);
     if (pose.mode === 'crashed' || pose.mode === 'swimming') this.loose(pose, ground, now);
     else {
       if (standing) this.stand(pose, ground, tow, now, skeleton);
@@ -174,15 +174,21 @@ export class RiderFigure {
     this.handle.lerp(middle.clone().addScaledVector(UP, HELD_AT - DRAWN_LOWER).addScaledVector(facing, 0.22), pose.armsIn / ARMS_REACH);
   }
 
+  protected footing(along: number, _x: number, _z: number): number {
+    return DECK + 0.03 * along * along;
+  }
+
   /** Puts a foot flat on the deck. `along` is from the middle of the board. `lift` raises the heel, rad. */
-  protected plant(stance: Stance, i: 0 | 1, { nose, top, board }: Ground, along: number, toes: Vector3, lift: number, skeleton: Skeleton): void {
+  protected plant(stance: Stance, i: 0 | 1, { nose, top, side, board }: Ground, along: number, toes: Vector3, lift: number, skeleton: Skeleton): void {
     const right = new Vector3().crossVectors(toes, top).normalize();
     const flat = new Vector3().crossVectors(top, right).normalize();
     const { toesL, footL } = skeleton.joints;
     const ball = Math.hypot(toesL.x - footL.x, toesL.z - footL.z);
-    const deck = board.clone().addScaledVector(nose, along).addScaledVector(top, DECK + 0.03 * along * along);
+    const offset = ball - skeleton.arch;
+    const height = this.footing(along, along + flat.dot(nose) * offset, flat.dot(side) * offset);
+    const deck = board.clone().addScaledVector(nose, along).addScaledVector(top, height);
     // The foot turns about its ball, which stays down.
-    const pivot = deck.clone().addScaledVector(flat, ball - skeleton.arch).addScaledVector(top, toesL.y);
+    const pivot = deck.clone().addScaledVector(flat, offset).addScaledVector(top, toesL.y);
     const point = flat.clone().multiplyScalar(Math.cos(lift)).addScaledVector(top, -Math.sin(lift));
     const instep = new Vector3().crossVectors(right, point).normalize();
     stance.toes[i].copy(point);

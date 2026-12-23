@@ -72,6 +72,8 @@ export function lying(pose: Pose, { nose, top, side, board }: Ground, out: Stanc
   push.crown.copy(way(0, 1));
   ([0, 1] as const).forEach((i) => {
     const away = i === 0 ? -1 : 1;
+    // Draw the feet over the tail kick before coming down onto the pad.
+    push.feet[i].addScaledVector(top, i === 0 ? 0.06 : 0.12);
     push.hands[i].copy(at(PUSH_HANDS, away));
     push.fingers[i].copy(way(1, 0.05, 0.15 * away));
     push.palms[i].copy(way(0, -1));

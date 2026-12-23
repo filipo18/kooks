@@ -66,7 +66,6 @@ export class View {
   constructor(canvas: HTMLCanvasElement, tuning: Tuning, surfing: boolean) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
-    this.surfer = new SurferFigure(this.renderer, true);
     this.rider = new RiderFigure(this.renderer);
 
     const { motion, sun } = this;
@@ -93,6 +92,7 @@ export class View {
     things.add(sun, sun.target);
 
     const shape = buildBoard(surfing ? surfBoard(tuning) : tuning);
+    this.surfer = new SurferFigure(this.renderer, shape, tuning.boardLength);
     this.ropeLength = tuning.ropeLength;
     this.tuning = tuning;
     this.board = boardMesh(shape, tuning.boardLength, this.renderer);
@@ -106,6 +106,7 @@ export class View {
   /** A new board shape or rope length needs new drawings. */
   rebuild(tuning: Tuning, surfing: boolean): void {
     const shape = buildBoard(surfing ? surfBoard(tuning) : tuning);
+    this.surfer.setBoard(shape, tuning.boardLength);
     this.ropeLength = tuning.ropeLength;
     this.film.things.remove(this.board);
     const materials = new Set<Material>();
