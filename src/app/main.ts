@@ -88,18 +88,18 @@ function start(): void {
     panelButton.setAttribute('aria-expanded', String(!panelBox.hidden));
   }
 
-  const SWITCH_KEYS: Record<string, keyof Switches> = { KeyK: 'kite', KeyV: 'waves' };
-  const switchButtons = { kite: find<HTMLButtonElement>('kite-button'), waves: find<HTMLButtonElement>('waves-button') };
+  const SWITCH_KEYS: Record<string, keyof Switches> = { KeyP: 'surf', KeyV: 'waves' };
+  const switchButtons: Partial<Record<keyof Switches, HTMLButtonElement>> = { surf: find<HTMLButtonElement>('surf-button'), waves: find<HTMLButtonElement>('waves-button') };
   function flip(key: keyof Switches): void {
     const fresh = game.change(key, game.switches[key] ? 0 : 1);
-    switchButtons[key].setAttribute('aria-pressed', String(game.switches[key]));
+    switchButtons[key]?.setAttribute('aria-pressed', String(game.switches[key]));
     // Nothing is drawn while paused, so show the new ride now.
     if (fresh && state === 'paused') view.render(game.pose, 0);
   }
   for (const key of Object.values(SWITCH_KEYS)) {
-    switchButtons[key].addEventListener('click', (event) => {
+    switchButtons[key]?.addEventListener('click', (event) => {
       flip(key);
-      if (event.detail > 0) switchButtons[key].blur();
+      if (event.detail > 0) switchButtons[key]?.blur();
     });
   }
 
@@ -175,7 +175,7 @@ function start(): void {
 
     speed.textContent = String(Math.round(game.pose.speed * 3.6));
     showKite();
-    if (!game.pose.kite) towSpeed.textContent = game.pose.roped ? `Tow ${game.world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
+    if (!game.pose.kite) towSpeed.textContent = game.pose.wave ? '' : game.pose.roped ? `Tow ${game.world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
     const { world } = game;
     if (world.mode === 'crashed') say(`${CAUSES[world.crashCause!]}. Press R, or wait a moment.`);
     else if (world.mode === 'swimming') say('You stopped. Press R to ride again.');

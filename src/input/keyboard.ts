@@ -2,7 +2,7 @@ import { neutralControls, type Controls } from '../sim/controls.ts';
 
 /** Where the keys are on the keyboard, not what is printed on them. */
 const HELD = ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-const ONCE = ['KeyR', 'KeyX'];
+const ONCE = ['KeyR', 'KeyX', 'KeyN'];
 const MAPPED = new Set([...HELD, ...ONCE]);
 
 /** Turns the keyboard into one set of control values, read once for every physics step. */
@@ -48,6 +48,7 @@ export class Keyboard {
     controls.crouch = on('Space') === 1;
     controls.release = this.tapped.has('KeyX');
     controls.restart = this.tapped.has('KeyR');
+    controls.next = this.tapped.has('KeyN');
     this.tapped.clear();
     return controls;
   }

@@ -9,7 +9,7 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d4a5e'/%3E%3Cpath d='M5 21c7 3 16-1 22-11-3 10-11 17-22 11z' fill='%23f3efe4'/%3E%3C/svg%3E" />
   </head>
   <body data-state="loading">
-    <canvas id="view" aria-label="A rider on a surfboard towed over flat water"></canvas>
+    <canvas id="view" aria-label="A surfer riding a wave"></canvas>
 
     <div id="readout">
       <p class="speed"><span id="speed">0</span> km/h</p>
@@ -28,9 +28,8 @@
         <div><dt><kbd>W</kbd> <kbd>S</kbd></dt><dd>Weight forward, or back to brake</dd></div>
         <div><dt><kbd>S</kbd> <kbd>D</kbd></dt><dd>Hold both to slide. S and A for the other side</dd></div>
         <div><dt><kbd>Space</kbd></dt><dd>Hold to crouch, let go to pop</dd></div>
-        <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Tow speed, or kite power when it’s on</dd></div>
-        <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Steer the kite</dd></div>
-        <div><dt><kbd>K</kbd></dt><dd>Kite on or off</dd></div>
+        <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Tow speed, on the rope</dd></div>
+        <div><dt><kbd>P</kbd></dt><dd>Surf, or practise on the rope</dd></div>
         <div><dt><kbd>V</kbd></dt><dd>Waves on or off</dd></div>
         <div><dt><kbd>X</kbd></dt><dd>Let go of the rope or the kite</dd></div>
         <div><dt><kbd>R</kbd></dt><dd>Start again</dd></div>
@@ -40,7 +39,7 @@
     </main>
 
     <div id="corner">
-      <button id="kite-button" type="button" aria-pressed="false">Kite</button>
+      <button id="surf-button" type="button" aria-pressed="true">Surf</button>
       <button id="waves-button" type="button" aria-pressed="false">Waves</button>
       <button id="panel-button" type="button" aria-controls="panel" aria-expanded="false">Tuning</button>
     </div>

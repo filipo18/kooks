@@ -9,6 +9,8 @@ import {
 import { choleskyFactor, choleskySolve } from './solver.ts';
 import { BODY_INERTIA, createTumble, stepTumble, type Tumble } from './tumble.ts';
 import { defaultTuning, type Tuning } from './tuning.ts';
+import { startOnFace } from './surf/start.ts';
+import { makeWave, type SurfWave } from './surf/wave.ts';
 import { emptySample, type Water } from './water.ts';
 import { Sea } from './waves.ts';
 
@@ -325,6 +327,8 @@ export interface Assists {
 
 /** Things the player turns on and off. */
 export interface Switches {
+  /** Surfing a wave, with no rope and no kite. Decided when the ride begins. */
+  surf: boolean;
   kite: boolean;
   waves: boolean;
 }
@@ -402,6 +406,8 @@ export class World {
   readonly switches: Switches;
   readonly water: Water;
   readonly sea: Sea;
+  /** The wave being surfed, or null on the rope or the kite. */
+  readonly wave: SurfWave | null;
   readonly board: BoardShape;
 
   tick = 0;
@@ -517,9 +523,10 @@ export class World {
     this.options = options;
     this.tuning = options.tuning ?? defaultTuning();
     this.assists = { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true, ...options.assists };
-    this.switches = { kite: false, waves: false, ...options.switches };
+    this.switches = { surf: false, kite: false, waves: false, ...options.switches };
+    this.wave = this.switches.surf ? makeWave(options.seed ?? 0) : null;
     this.sea = new Sea(options.seed);
-    this.water = options.water ?? this.sea;
+    this.water = options.water ?? this.wave ?? this.sea;
     this.board = buildBoard(this.tuning, options.stations, options.across);
     const { boardMass: m, boardLength: l, boardWidth: w } = this.tuning;
     const t = this.board.thickness;
@@ -528,8 +535,11 @@ export class World {
     this.restarts = 0;
   }
 
+  /** What is left of the step being worked out, s. 0 between steps. */
+  private toCome = 0;
+
   get time() {
-    return this.tick * STEP;
+    return this.tick * STEP - this.toCome;
   }
 
   /** Back to a steady ride behind the tow point. */
@@ -537,7 +547,7 @@ export class World {
     const start = this.boardPos[0];
     this.place(start);
     const { passiveLegs, roped } = this.options;
-    if (!passiveLegs && roped !== false) {
+    if (!passiveLegs && roped !== false && !this.wave) {
       // Ride for a few seconds out of sight, so play starts settled whatever the settings are.
       const { tick } = this;
       const neutral = neutralControls();
@@ -573,7 +583,7 @@ export class World {
     this.g.fill(0);
     Object.assign(this.telemetry, NOTHING_FELT);
     this.gives = this.knees = this.heave = 0;
-    this.roped = this.options.roped ?? true;
+    this.roped = !this.wave && (this.options.roped ?? true);
     this.towSpeed = towSpeed;
 
     const pitch = 3 * DEG;
@@ -600,12 +610,27 @@ export class World {
     this.popping = this.sprung = this.absorbing = this.kicking = this.spinLeft = this.stamped = this.comeRound = 0;
     this.braking = this.brakeHips = 0;
     this.spun = false;
-    this.kite = this.switches.kite ? new Kite() : null;
+    this.kite = this.switches.kite && !this.wave ? new Kite() : null;
     this.stance.start();
     this.pullHeight = this.kite ? HOOKED_AT : HELD_AT;
     if (this.kite) this.leanOut(this.kite);
+    if (this.wave) this.dropIn(this.wave);
     this.storedEnergy = this.mechanicalEnergy();
     this.measure();
+  }
+
+  /** Starts already standing on the face of a wave. */
+  private dropIn(wave: SurfWave): void {
+    wave.begin(this.time);
+    const start = startOnFace(wave, this.time);
+    this.boardPos.splice(0, 3, ...start.boardPos);
+    this.boardRot.splice(0, 4, ...start.boardRot);
+    this.boardVel.splice(0, 3, ...start.velocity);
+    this.riderVel.splice(0, 3, ...start.velocity);
+    // Hips half way between straight up and square to the water.
+    const body: Vec3 = [start.up[0], start.up[1] + 1, start.up[2]];
+    const reach = (this.board.deckHeight + STANDING - 0.07) / length(body);
+    for (let i = 0; i < 3; i++) this.riderPos[i] = start.boardPos[i] + STANCE_CENTRE * start.forward[i] + reach * body[i];
   }
 
   /** Starts a kite ride already leaning against the pull, with the board on its edge. */
@@ -653,6 +678,7 @@ export class World {
     this.easeControls(controls);
     this.telemetry.splash = 0;
     for (let i = 0; i < SUBSTEPS; i++) {
+      this.toCome = (SUBSTEPS - 1 - i) * H;
       this.towX += this.towSpeed * H;
       this.substep();
       if (this.mode === 'riding' && !this.options.neverCrash) this.checkCrash();

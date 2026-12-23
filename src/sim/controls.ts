@@ -12,6 +12,8 @@ export interface Controls {
   crouch: boolean;
   release: boolean;
   restart: boolean;
+  /** Take the next wave. */
+  next: boolean;
 }
 
 export const neutralControls = (): Controls => ({
@@ -22,4 +24,5 @@ export const neutralControls = (): Controls => ({
   crouch: false,
   release: false,
   restart: false,
+  next: false,
 });

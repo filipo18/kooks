@@ -11,6 +11,8 @@ import type { Pose } from './pose.ts';
 import { RiderFigure } from './rider.ts';
 import { Spray } from './spray.ts';
 import { foamTexture, SKY, skyTexture } from './textures.ts';
+import { SurfCamera } from './surfCamera.ts';
+import { SurfWaveSurface } from './surfWave.ts';
 import { Tow } from './tow.ts';
 import { Wake } from './wake.ts';
 import { WaterSurface } from './water.ts';
@@ -25,6 +27,8 @@ export class View {
   readonly chase = new ChaseCamera();
   private readonly scene = new Scene();
   private readonly water = new WaterSurface();
+  private readonly surfWave = new SurfWaveSurface();
+  private readonly surfCamera = new SurfCamera();
   private readonly rider = new RiderFigure();
   private readonly tow = new Tow(TOW_HEIGHT);
   private readonly kite = new KiteFigure();
@@ -71,7 +75,7 @@ export class View {
     this.board = boardMesh(shape, tuning.boardLength);
     this.spray = new Spray(shape, tuning.boardLength);
     scene.add(this.kite.group, this.streaks.lines);
-    scene.add(this.water.mesh, this.wake.mesh, this.towWake.mesh, this.board, this.rider.group, this.tow.group, this.spray.points);
+    scene.add(this.surfWave.mesh, this.water.mesh, this.wake.mesh, this.towWake.mesh, this.board, this.rider.group, this.tow.group, this.spray.points);
     this.resize();
   }
 
@@ -121,11 +125,12 @@ export class View {
     const slack = this.ropeLength - line.length() - pose.armsIn;
     const held = pose.roped && pose.mode === 'riding';
     this.kite.group.visible = this.streaks.lines.visible = pose.kite;
-    this.tow.group.visible = this.towWake.mesh.visible = !pose.kite;
+    this.tow.group.visible = this.towWake.mesh.visible = !pose.kite && !pose.wave;
+    this.wake.mesh.visible = !pose.wave;
     if (pose.kite) {
       this.kite.update(pose, originX, this.rider.handle, held, this.tuning.lineLength, dt);
       this.streaks.update(pose.riderPos[0], pose.riderPos[2], originX, this.tuning.windSpeed, dt);
-    } else {
+    } else if (!pose.wave) {
       this.tow.update(top, this.rider.handle, slack, pose.tension, held, new Vector3(-line.z, 0, line.x).normalize(), dt, (x, z) => waveHeight(pose.sea, x + originX, z));
     }
 
@@ -137,7 +142,9 @@ export class View {
     this.towWake.update(dt, pose.towX - 0.9, 0, 1, 0, 1.3, 0.8, originX, pose.sea);
     this.spray.update(pose, dt, originX);
 
-    this.chase.update(pose, dt, originX);
+    if (pose.wave) this.surfCamera.update(this.chase.camera, pose, dt, originX, restarted);
+    else this.chase.update(pose, dt, originX);
+    this.surfWave.follow(pose.wave, pose.time, pose.boardPos[2], originX);
     const { camera } = this.chase;
     this.water.follow(pose.sea, camera.position.x + originX, camera.position.z, originX);
     this.sky.position.set(camera.position.x, 0, camera.position.z);

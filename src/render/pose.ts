@@ -1,4 +1,5 @@
 import type { Quat, Vec3 } from '../sim/math.ts';
+import type { SurfWave } from '../sim/surf/wave.ts';
 import { blendWaves, emptyWaves, type WaveList } from '../sim/waves.ts';
 import type { Mode, World } from '../sim/world.ts';
 
@@ -21,6 +22,9 @@ export interface Pose {
   kite: boolean;
   waves: boolean;
   sea: WaveList;
+  /** The wave being surfed, and the moment to draw it at. The wave itself never changes during a ride. */
+  wave: SurfWave | null;
+  time: number;
   kitePos: Vec3;
   kiteNose: Vec3;
   /** 0 with the bar all the way out, 1 all the way in. */
@@ -42,7 +46,7 @@ export interface Pose {
 
 export const emptyPose = (): Pose => ({
   mode: 'riding', boardPos: [0, 0, 0], boardRot: [0, 0, 0, 1], boardVel: [0, 0, 0], riderPos: [0, 0, 0],
-  bodyRot: [0, 0, 0, 1], bodyTilt: [0, 0, 0], towX: 0, pressure: [0, 0], roped: true, armsIn: 0, kite: false, waves: false, sea: emptyWaves(),
+  bodyRot: [0, 0, 0, 1], bodyTilt: [0, 0, 0], towX: 0, pressure: [0, 0], roped: true, armsIn: 0, kite: false, waves: false, sea: emptyWaves(), wave: null, time: 0,
   kitePos: [0, 0, 0], kiteNose: [1, 0, 0], bar: 0, steering: 0, slack: 0, speed: 0, slide: 0, lean: 0, bank: 0,
   tension: 0, splash: 0, grip: 0, clearance: 0, flail: 0, restarts: 0,
 });
@@ -76,6 +80,8 @@ export function readPose(world: World, out: Pose): void {
     out.steering = kite.steering;
     out.slack = Math.max(0, kite.slack);
   }
+  out.wave = world.wave;
+  out.time = world.time;
   out.waves = world.switches.waves;
   blendWaves(world.sea.waves, world.sea.waves, 1, out.sea);
   out.speed = t.speed;
@@ -114,6 +120,7 @@ export function blendPose(a: Pose, b: Pose, t: number, out: Pose): void {
   out.roped = b.roped;
   out.kite = b.kite;
   out.waves = b.waves;
+  out.wave = b.wave;
   blendWaves(from.sea, b.sea, t, out.sea);
   out.restarts = b.restarts;
   mixAll(from.boardPos, b.boardPos, t, out.boardPos);
@@ -125,7 +132,7 @@ export function blendPose(a: Pose, b: Pose, t: number, out: Pose): void {
   mixAll(from.kiteNose, b.kiteNose, t, out.kiteNose);
   turn(from.boardRot, b.boardRot, t, out.boardRot);
   turn(from.bodyRot, b.bodyRot, t, out.bodyRot);
-  for (const key of ['towX', 'armsIn', 'speed', 'slide', 'lean', 'bank', 'tension', 'splash', 'grip', 'clearance', 'flail', 'bar', 'steering', 'slack'] as const) {
+  for (const key of ['time', 'towX', 'armsIn', 'speed', 'slide', 'lean', 'bank', 'tension', 'splash', 'grip', 'clearance', 'flail', 'bar', 'steering', 'slack'] as const) {
     out[key] = mix(from[key], b[key], t);
   }
 }
