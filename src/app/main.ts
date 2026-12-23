@@ -192,6 +192,7 @@ function start(): void {
   let movedAt = -Infinity;
   function callMoves(now: number): void {
     if (game.judge !== judge || game.judge.moves.length < moves) {
+      movedAt = -Infinity;
       judge = game.judge;
       moves = 0;
     }

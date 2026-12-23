@@ -85,9 +85,9 @@ export function earned({ moves, lost }: Ride): string {
 /** The hint to give. On a left the turning keys are the other way round. */
 export function hinted(hint: Hint, { wave }: World): string {
   const up = wave?.side === -1 ? 'A' : 'D';
-  if (hint === 'speed') return 'Stay high on the wave and hold W for speed';
+  if (hint === 'speed') return 'Lean forward with W. To pump, press S briefly, then W';
   if (hint === 'bottom turn') return `Low on the wave, turn back up with ${up}`;
   if (hint === 'tap') return 'Tap A or D for small turns. Holding takes you all the way round';
-  if (hint === 'tight') return 'Hold S while you turn to turn tighter';
-  return 'Hold Space to bend your legs, let go to push';
+  if (hint === 'tight') return 'Turn with S to snap or with Space to drive';
+  return 'Hold Space through the turn, then release as you climb';
 }

@@ -76,7 +76,7 @@ export class Sound {
     ease(this.master.gain, pose && this.on ? 0.55 : 0, 0.08);
     if (!pose) return;
     const speed = Math.min(1, pose.speed / 15);
-    const kilowatts = pose.splash / 1000;
+    const kilowatts = Math.max(0, pose.splash) / 1000;
     const wet = pose.clearance < 0.01 ? 1 : 0;
     ease(this.wind.gain.gain, 0.04 + 0.4 * speed ** 1.6, 0.15);
     ease(this.wind.filter.frequency, 260 + 650 * speed, 0.15);

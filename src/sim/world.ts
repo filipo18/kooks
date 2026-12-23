@@ -960,6 +960,9 @@ export class World {
     const half = 0.5 * WATER_DENSITY;
     // A buried rail holds far better than a flat bottom skimming over the water.
     const buried = this.surfer ? smoothstep(RAIL_DIGS, RAIL_HOLDS, Math.acos(clamp(dot([rot[3], rot[4], rot[5]], this.surfer.n), -1, 1))) : 0;
+    // A sliding tail pushes a fan of water sideways, spending speed in the snap.
+    const skid = this.surfer ? Math.max(0, -this.trim) * Math.abs(this.edge) * smoothstep(0.18, 0.6, Math.abs(this.telemetry.slide)) : 0;
+    const sprayDrag = this.surfer && this.mode === 'riding' ? t.surfDrag * (1 - 0.65 * Math.max(0, this.trim)) : 0;
     const planing = t.planingLift + (t.surfLift - t.planingLift) * buried;
     let lift = 0;
     let lowest = Infinity;
@@ -996,7 +999,7 @@ export class World {
       lift -= k * into * m1;
       pressed += Math.abs(k * into);
 
-      const spray = this.surfer && this.mode === 'riding' ? t.surfDrag * smoothstep(7, 10, speed) : 0;
+      const spray = sprayDrag * smoothstep(7, 10, speed) + 0.018 * skid;
       const skin = half * point.area * wet * speed * (t.skinFriction + spray) * (1 + covered);
       for (let i = 0; i < 3; i++) {
         this.aim(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0, arm);
@@ -1449,11 +1452,12 @@ export class World {
     const high = dot(riderPos, n) - dot(boardPos, n) - dot(hips, n);
     // Softer along the normal. Absorb the landing, then let the hips rise on extension.
     const give = t.riderMass * GRAVITY * n[1] + 2500 * high - (880 - 520 * surfer.spring) * clamp(rising, -1, 1);
+    const kick = surfer.pushingOff ? t.surfLaunch * this.grounded : 0;
     const damp = SURF_LEGS * H;
     for (let i = 0; i < 3; i++) {
       const offset = riderPos[i] - boardPos[i];
       leg[i] = offset - foot[i];
-      const push = 9000 * (hips[i] - offset) + give * n[i];
+      const push = 9000 * (hips[i] - offset) + (give + kick) * n[i];
       const torque = SURF_FEET * spin[i];
       this.legForceOnRider[i] = push;
       this.legTwistOnBoard[i] = torque;
@@ -1935,6 +1939,8 @@ export class World {
     const head = (i: number) => riderPos[i] + neck[i] * (HEAD_AT - 1);
     this.water.sample(head(0), head(1), head(2), this.time, sample);
     const headDepth = sample.depth;
+    // The lip over the rider's head can face down even while the deck is upright.
+    if (this.surfer) this.water.sample(...p, this.time, sample);
     const { normal } = sample;
     const deckUp = this.surfer ? rot[3] * normal[0] + rot[4] * normal[1] + rot[5] * normal[2] : rot[4];
     // The deck can cross under the hips on a rail change before the body follows.

@@ -66,7 +66,21 @@ test('whatever ends a ride, it says so and the next one starts by itself about 3
     expect(longest).toBeLessThan(AGAIN_AFTER + 0.1);
     expect(again(game)).toEqual(numbers(game));
   }
-  expect([...endings]).toEqual(expect.arrayContaining(['fell', 'stopped']));
+  expect([...endings]).toEqual(expect.arrayContaining(['caught', 'stopped']));
+});
+
+test('a fall on the open face is called out and the ride restarts after three seconds', () => {
+  const game = newGame();
+  play(game, 1);
+  const before = game.world.restarts;
+  game.world.crash('fell in');
+  play(game, AGAIN_AFTER - 0.1);
+  expect(game.watch.ending).toBe('fell');
+  expect(game.world.restarts).toBe(before);
+  play(game, 0.2);
+  expect(game.world.restarts).toBeGreaterThan(before);
+  expect(game.watch.ending).toBeNull();
+  expect(game.world.mode).toBe('riding');
 });
 
 test('turning up the face and over the top is called that, and brings the same wave back', () => {
