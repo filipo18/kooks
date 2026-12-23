@@ -1,15 +1,15 @@
 # Progress
 
-**Stage 1, board behind a tow rope: awaiting playtest**
+**Playing now: the board on a rope, with the kite and the waves on switches of their own**
 
 | Stage | Status |
 |---|---|
-| 1. Board behind a tow rope | awaiting playtest |
-| 2. Look test | not started |
-| 3. Kite | not started |
-| 4. Swell | not started |
-| 5. Jumps | not started |
-| 6. Surfing | not started |
+| 1. Board behind a tow rope | feels right to the player, physics still being polished |
+| 2. Look test | put off, physics first |
+| 3. Kite | first version in, awaiting playtest |
+| 4. Swell | first version in, awaiting playtest |
+| 5. Jumps | small ones only, on the kite |
+| 6. Surfing | not started, needs breaking waves |
 | 7. Looks | not started |
 
 ## Stage 1 notes
@@ -28,7 +28,7 @@ Measured on an i7-14700 with a GTX 1050 Ti, Linux, on 22 December 2026. Run `pnp
 | Physics step | 0.028 ms typical, 0.054 ms at the 99th percentile, in Node |
 | Chromium 161, 1080p | steady 60 frames a second, no frame over 20 ms, 1.8 ms a frame when uncapped |
 
-Not tested: any Mac, Safari, Firefox, sound, and how the ride feels.
+Not tested: any Mac, Safari, Firefox and sound.
 
 ### First playtest, 22 December
 
@@ -40,6 +40,24 @@ Turning hard and then back towards the rope leaves it slack, "and then it catche
 
 Fixed. The pull now starts from nothing while there is still slack, builds up over about half a second, and peaks at 540 to 740 N. It builds in a quarter of a second, up to about 1,300 N, if you hold the edge against it. The rider gets their hips back quickly when they are too far forward, leans less between about 5 and 8 m/s, and can use the whole front foot until the nose is below level. Over 7,200 rides with random timing, falls from a pull within 40 degrees of the nose went from 192 to 31. All 31 had W or S in the mix, 25 of them at a 5 m/s tow. With the nose further off, the rope can still throw you. Tests now ride out hard, cut back and make small corrections at 5, 8, 11 and 14 m/s.
 
+### Third playtest, 22 December
+
+"Turns feel super nice." What didn't:
+
+- **Drifting back behind the rope took too long.** The rider stood upright, so nothing but the sideways part of the pull turned the board. Now they lean towards the rope and straighten up as they arrive. After a 1.5 s turn at 8 m/s that takes 6.6 s instead of 10.2, and they go half a metre past the middle instead of 4. After a 4 s turn it is hardly sooner, because the board is thrown so wide.
+- **S and an edge after letting go didn't turn the board round.** It skidded nearly straight. Now S drives the turn: 154, 206 and 220 degrees in all from 8, 11 and 14 m/s, where it was 94, 122 and 145. From 14 m/s, D first and then S about 4.5 s after letting go spins the nose round a full circle.
+- **S in hard turns threw the rider.** Now 0 falls in 1,200 rides at 5 to 14 m/s.
+- **S on its own should brake and keep the rope tight.** Being built.
+
+The ride was also compared with footage and published measurements of surfing, water skiing and kitesurfing. Turning, lean, gliding and slowing down match. Hard cuts run faster and wider than a real rider's: 1.6 to 1.8 times the tow speed, where skiers reach 1.2 to 1.4. That is left alone because the turns feel right.
+
+### Kite and waves
+
+K turns the kite on, V the waves. Each works without the other, and with both off the ride is exactly what it was.
+
+- **Kite:** 12 m², 24 m lines, 18 knots of wind. With no keys the rider crosses the wind at 8.9 m/s. Holding the edge away from the kite takes them 27 m upwind in 20 s. Turning round and back works with assists on.
+- **Waves:** two swells and six short chop waves, 1 m high at the start. The tuning panel sets height, length, direction and chop. The board gains speed down a face and loses it going up one.
+
 ### Differences from the build prompt
 
 - A slide starts from S and an edge on the water, with no pop first. Once the fins break loose, air stays down them until the board runs nearly straight, so the slide lasts as long as the keys are held.
@@ -50,17 +68,18 @@ Fixed. The pull now starts from nothing while there is still slack, builds up ov
 
 ### Known weak spots
 
-- Tapping S over and over in a full turn, about four times a second, can fall. Worst at an 11 m/s tow.
 - W in or just after a hard turn can still catch the nose at a 14 m/s tow, less than 1 time in 100.
-- S straight from a hard turn into the other edge falls about 1 time in 5 at a 14 m/s tow.
-- S in a full turn at a 14 m/s tow only slips about 13 degrees. Start the slide from a straight run instead.
-- Popping out of a full turn into a slide falls about 1 time in 20 at 8 and 11 m/s.
 - With assists off, S in a full turn falls up to 3 times in 10, and nearly always at a 5 m/s tow.
 - A 2.4 m board falls in linked turns.
 - With assists off, a full tap on an edge falls at a 6 m/s tow, and 1 time in 3 at 7 m/s. With W held as well it falls about half the time at 8 m/s.
 - W with an edge right after letting go of the rope falls about 1 time in 10 at 8 m/s.
 - At a 5 m/s tow, W with a full edge on a slack rope can put the nose under as the pull comes, about 1 time in 13.
 - At a 5 m/s tow, a board that has nearly stopped can sink before the slack is gone. The rider ends up swimming.
+- Turning after letting go of the rope with assists off nearly always ends in a fall.
+- On the kite, jumps throw the rider about 1 time in 4 even when timed well. Turning round fails with assists off, and often from 40% power up. Pulling the bar past 75% throws the rider, and relaunching from the water usually ends the ride.
+- The kite leaves the picture while overhead. A marker shows where it is.
+- On 2 m swell, 1 ride in 3 with jumps out of turns ends in a fall. The same swell straight at the rider at an 11 m/s tow throws them with no keys held.
+- On swell, turns after letting go of the rope come round less.
 
 ### MacBook Air checklist
 
