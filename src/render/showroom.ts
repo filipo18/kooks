@@ -6,7 +6,7 @@ import { buildBoard, surfBoard } from '../sim/boardShape.ts';
 import { geared } from '../sim/surf/gear.ts';
 import { defaultTuning } from '../sim/tuning.ts';
 import { boardMesh } from './boardMesh.ts';
-import { resting } from './body/beach.ts';
+import { beachCentre, resting } from './body/beach.ts';
 import { Wardrobe } from './body/model.ts';
 import type { Showing } from './dress.ts';
 import { fullscreen, paint } from './passes.ts';
@@ -15,7 +15,7 @@ import { COMMON } from './shaders/common.ts';
 import { SKY_LOOKUP } from './shaders/sky.ts';
 import type { Sky } from './sky.ts';
 
-const ACROSS = 0.68;
+const ACROSS = 0.737;
 const ZERO = new Vector3();
 
 /** Damp sand, a shallow wash and parallel lines of foam out to the horizon. */
@@ -137,13 +137,13 @@ export class Showroom {
         model.leash.group.visible = false;
         model.plain(false);
       }
-      model.skeleton.solve(resting(model.skeleton, t));
+      model.skeleton.solve(resting(model.skeleton, model.body.rider, t));
       // The eyes settle on a point before the head finishes turning. One degree of gaze
       // occupies 1/180 of the half-turn in the eye texture.
       const glance = Math.tanh(5 * Math.sin(1.34 * t)) - Math.sin(t * 0.73);
       model.gaze.value.set(-4 * glance, 1.65 * Math.sin(t * 0.86)).multiplyScalar(0.07 / 180);
       const blink = Math.abs((t + 0.23 * Math.sin(t * 0.81)) % 3.95 - 2.64);
-      model.move(Math.max(0, 1 - blink / 0.105));
+      model.move(Math.max(0, 1 - blink / 0.105), true);
       model.hair.follow(model.head, ZERO, [0, 0, 0.06 * Math.sin(t * 1.4)], !!fresh, dt);
       if (model.body.rider === showing.rider) this.standBoard(showing);
     }
@@ -155,7 +155,8 @@ export class Showroom {
     const wide = Math.min(1, Math.max(0, (aspect - 0.75) / 0.7));
     const span = (1 - f) * (1.52 - 0.26 * wide) + f * (Math.max(1.85, this.length) + 0.29) * (1.58 - 0.58 * wide);
     const high = (1 - f) * (1.37 - 0.035 * wide) + f * (this.length * 0.5 - (1 - wide) * span * 0.19);
-    const z = wide * aspect * span * (0.165 - 0.085 * f) - (1 - wide) * ACROSS * f;
+    const centre = beachCentre(model?.body.rider ?? showing.rider);
+    const z = wide * aspect * span * (0.165 - 0.085 * f) + (1 - wide) * (centre * (1 - f) - ACROSS * f);
     camera.aspect = aspect;
     camera.position.set(span / (2 * Math.tan(camera.fov * Math.PI / 360)), high + 0.065, z);
     camera.lookAt(0, high, z);

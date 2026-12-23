@@ -8,7 +8,7 @@ const SIDES = ['L', 'R'] as const;
 const BACK = { pelvis: 0, spine1: 0.08, spine2: 0.3, spine3: 0.55, spine4: 0.8, chest: 1 } as const;
 /** How far each joint of a finger closes round a handle, rad, and how far it is closed at rest. */
 const CLOSED = [1.15, 1.45, 0.85];
-const LOOSE = [0.035, 0.185, 0.12];
+const LOOSE = [0.14, 0.275, 0.175];
 /** The thumb's own three joints. */
 const THUMB_CLOSED = [0.35, 0.6, 0.7];
 /** An arm or leg is never quite straight. */
@@ -221,9 +221,9 @@ export class Skeleton {
           const along = J[`finger31${s}`].clone().sub(J[`hand${s}`]).normalize();
           const toward = f === 1 ? along.addScaledVector(this.palm[s], 0.46).normalize() : along;
           const gather = new Quaternion().setFromUnitVectors(way, toward);
-          turn = turn.clone().multiply(new Quaternion().slerp(gather, (f === 1 ? 0.48 : 0.64) * (1 - grip)));
+          turn = turn.clone().multiply(new Quaternion().slerp(gather, (f === 1 ? 0.43 : f === 2 ? 0.49 : f === 5 ? 0.55 : 0.72) * (1 - grip)));
         }
-        const open = f === 1 ? 0.07 : LOOSE[k] * (0.46 + 0.18 * f * (1 - 0.1 * i));
+        const open = f === 1 ? 0.07 : LOOSE[k] * (0.28 + 0.24 * f - 0.055 * i);
         turn = turn.clone().multiply(new Quaternion().setFromAxisAngle(axis, open + (shut - open) * grip - (f === 1 ? 0 : 0.13)));
         this.put(`finger${f}${k + 1}${s}`, place, turn);
         place = to.clone().sub(from).applyQuaternion(turn).add(place);

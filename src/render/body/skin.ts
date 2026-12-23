@@ -21,31 +21,33 @@ const draw = (renderer: WebGLRenderer, { joints: J, full, rider }: BodyFile) => 
 export type Bends = { value: Float32Array };
 
 /** Rubber and skin: a plain material that reads the pictures above, and deepens the folds where a joint is bent. */
-export function suitMaterial(renderer: WebGLRenderer, body: BodyFile, bends: Bends, gaze: { value: Vector2 }): MeshStandardMaterial {
+export function suitMaterial(renderer: WebGLRenderer, body: BodyFile, bends: Bends, gaze: { value: Vector2 }, dry: { value: number }): MeshStandardMaterial {
   const [look, slopes] = draw(renderer, body);
   const material = new MeshStandardMaterial({ map: look, normalMap: slopes, roughness: 1, metalness: 0 });
   material.addEventListener('dispose', () => look.renderTarget?.dispose());
   material.onBeforeCompile = (shader) => {
     shader.uniforms.bends = bends;
     shader.uniforms.gaze = gaze;
+    shader.uniforms.dry = dry;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         uniform vec2 gaze;
         uniform float bends[${BONES.length}];
         attribute vec2 kind;
-        varying float vBent, vSkin;`)
+        varying float vBent, vSkin, vSuit;`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
         vMapUv += kind.y * gaze;
+        vSuit = smoothstep(-1.0, 1.0, kind.x);
         vSkin = (1.0 - smoothstep(-8.0, 0.0, kind.x)) * (1.0 - kind.y) * (1.0 - smoothstep(1.71, 1.76, position.y));
         vBent = skinWeight.x * bends[int(skinIndex.x)] + skinWeight.y * bends[int(skinIndex.y)] + skinWeight.z * bends[int(skinIndex.z)] + skinWeight.w * bends[int(skinIndex.w)];`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vBent, vSkin;')
+      .replace('#include <common>', '#include <common>\nvarying float vBent, vSkin, vSuit; uniform float dry;')
       .replace('#include <map_fragment>', 'vec4 look = texture2D(map, vMapUv);\ndiffuseColor.rgb *= pow(look.rgb, vec3(2.2));')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // Diffuse bounce from the bright water below the rider.
         reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.135, 0.13, 0.12)
           * (1.0 - 0.6 * inverseTransformDirection(geometryNormal, viewMatrix).y);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = look.a;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = min(1.0, look.a + dry * vSuit);')
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
         // The sun is the only direct light. Spread some of its diffuse light around the
         // skin, preserving shadowing and total energy. Red travels furthest through skin.

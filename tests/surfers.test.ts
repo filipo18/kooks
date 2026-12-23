@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer } from 'three';
+import { Line3, MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer } from 'three';
 import { expect, test, vi } from 'vitest';
 import { footingAt } from '../src/render/boardMesh.ts';
 import { resting } from '../src/render/body/beach.ts';
@@ -45,12 +45,24 @@ test.each(RIDER_IDS)('%s has a complete rig and both levels of detail', (id) => 
   expect(body.simple.index!.count).toBeLessThan(body.full.index!.count / 2);
   for (const shape of [body.simple, body.full]) expect(shape.index!.array.every((i) => i < position.count)).toBe(true);
   const skeleton = new Skeleton(body.joints);
-  for (let t = 0; t < 10; t += 0.125) {
-    const pose = resting(skeleton, t);
+  const planted = resting(skeleton, id, 0).feet;
+  for (let t = 0; t < 20; t += 0.125) {
+    const pose = resting(skeleton, id, t);
     skeleton.solve(pose);
+    const lateral = new Vector3().crossVectors(pose.hipsFacing, new Vector3(0, 1, 0));
+    expect(pose.hipsUp.dot(lateral) * pose.chestUp.dot(lateral)).toBeLessThan(0);
+    const trunk = new Line3(skeleton.at('pelvis', 'pelvis'), skeleton.at('chest', 'neck1'));
     for (const [i, side] of ['L', 'R'].entries()) {
-      expect(skeleton.at('foot' + side, 'foot' + side).distanceTo(pose.feet[i])).toBeLessThan(0.001);
-      expect(Math.abs(skeleton.at('hand' + side, 'hand' + side).z - pose.hips.z)).toBeGreaterThan(0.218);
+      expect(skeleton.at('foot' + side, 'foot' + side).distanceTo(planted[i])).toBeLessThan(0.001);
+      const up = new Vector3(0, 1, 0).applyQuaternion(skeleton.turn('foot' + side));
+      expect(up.y).toBeCloseTo(1, 6);
+      const thigh = new Line3(skeleton.at('thigh1' + side, 'hip' + side), skeleton.at('shin1' + side, 'knee' + side));
+      for (const bone of ['hand', 'finger13', 'finger23', 'finger33', 'finger43', 'finger53']) {
+        const point = skeleton.at(bone + side, bone + side);
+        expect(trunk.closestPointToPoint(point, true, new Vector3()).distanceTo(point)).toBeGreaterThan(0.15);
+        expect(thigh.closestPointToPoint(point, true, new Vector3()).distanceTo(point)).toBeGreaterThan(0.1);
+        expect(point.z).toBeGreaterThan(-0.385);
+      }
     }
   }
 });
@@ -74,11 +86,14 @@ test('a late response cannot replace the last surfer, and switching frees the pr
   expect(wardrobe.model).toBe(model);
   const freed = vi.spyOn(model.body.full, 'dispose');
   const hair = vi.spyOn(model.hair.mesh.geometry, 'dispose');
+  model.hair.closeUp(true);
+  const portrait = vi.spyOn(model.hair.mesh.geometry, 'dispose');
   const bones = vi.spyOn(model.mesh.skeleton, 'dispose');
   vi.mocked(theBody).mockResolvedValueOnce(readBody(file('sal')));
   await figure.wear('sal');
   expect(freed).toHaveBeenCalledOnce();
   expect(hair).toHaveBeenCalledOnce();
+  expect(portrait).toHaveBeenCalledOnce();
   expect(bones).toHaveBeenCalledOnce();
   expect(wardrobe.model?.body.rider).toBe('sal');
 });
@@ -90,6 +105,11 @@ test.each(RIDER_IDS)('%s keeps both feet on the deck through turns, in full and 
   await figure.wear(id);
   const model = Wardrobe.for(renderer).model!;
   const { skeleton } = model;
+  const rideHair = model.hair.mesh.geometry;
+  skeleton.solve(resting(skeleton, id, 0));
+  model.move(0, true);
+  expect(model.hair.mesh.geometry.index!.count).toBeGreaterThan(rideHair.index!.count);
+  expect(model.hair.mesh.geometry.attributes.position).toBe(rideHair.attributes.position);
   let restart = 0;
   for (const plain of [false, true]) {
     figure.plain(plain);
@@ -105,6 +125,7 @@ test.each(RIDER_IDS)('%s keeps both feet on the deck through turns, in full and 
       figure.update(pose, 0, new Vector3(), 1 / 60);
       expect(model.mesh.geometry).toBe(plain ? model.body.simple : model.body.full);
       const hair = model.hair.mesh.geometry;
+      expect(hair).toBe(rideHair);
       expect(hair.drawRange.count < hair.index!.count).toBe(plain);
       for (const side of ['L', 'R']) {
         const ball = skeleton.at('foot' + side, 'toes' + side).applyQuaternion(new Quaternion(...pose.boardRot).invert());

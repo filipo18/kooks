@@ -59,6 +59,7 @@ export class Model {
   readonly hair: Hair;
   readonly leash: Leash;
   readonly group = new Group();
+  readonly dry = { value: 0 };
   readonly gaze = { value: new Vector2() };
   readonly head = new Matrix4();
   private readonly bends = { value: new Float32Array(BONES.length) };
@@ -69,7 +70,7 @@ export class Model {
   constructor(renderer: WebGLRenderer, body: BodyFile) {
     this.body = body;
     this.skeleton = new Skeleton(body.joints);
-    this.mesh = new SkinnedMesh(body.full, suitMaterial(renderer, body, this.bends, this.gaze));
+    this.mesh = new SkinnedMesh(body.full, suitMaterial(renderer, body, this.bends, this.gaze, this.dry));
     this.mesh.bind(new Bones(this.bones, this.bones.map(() => new Matrix4())), new Matrix4());
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
@@ -86,7 +87,9 @@ export class Model {
     this.group.add(this.mesh, this.hair.mesh, this.leash.group, this.lashes);
   }
 
-  move(blink: number): void {
+  move(blink: number, beach = false): void {
+    this.hair.closeUp(beach);
+    this.dry.value = beach ? 0.235 : 0;
     this.skeleton.move(this.bones, this.bends.value);
     this.head.copy(this.bones[HEAD].matrixWorld);
     if (this.tie) {
@@ -95,7 +98,7 @@ export class Model {
     }
     this.lashes.matrix.copy(this.head);
     this.lashes.matrixWorldNeedsUpdate = true;
-    this.mesh.morphTargetInfluences![0] = this.lashes.morphTargetInfluences![0] = blink;
+    this.mesh.morphTargetInfluences![0] = this.lashes.morphTargetInfluences![0] = 0.09 + 0.91 * blink;
   }
 
   plain(on: boolean): void {
@@ -110,7 +113,8 @@ export class Model {
     this.group.traverse((child) => {
       if (!(child instanceof Mesh)) return;
       if (child instanceof SkinnedMesh) child.skeleton.dispose();
-      child.geometry.dispose();
+      if (child === this.hair.mesh) this.hair.dispose();
+      else child.geometry.dispose();
       child.material.dispose();
     });
   }
