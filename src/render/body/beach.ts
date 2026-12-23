@@ -10,8 +10,13 @@ const BEACH = {
   maya: { support: 1, width: 0.11, step: 0.146, turn: 0.32 },
   teo: { support: -1, width: 0.145, step: 0.086, turn: -0.22 },
   noa: { support: -1, width: 0.135, step: -0.116, turn: 0.46 },
-  sal: { support: 1, width: 0.124, step: 0.105, turn: -0.34 },
+  sal: { support: 1, width: 0.124, step: 0.105, turn: 0.065 },
 };
+
+export function beachCentre(rider: RiderId): number {
+  const { support, width, turn } = BEACH[rider];
+  return support * width * 0.62 * Math.cos(turn);
+}
 
 export function resting(skeleton: Skeleton, rider: RiderId, t: number) {
   const { joints: j, thigh, shin, ankle, upper, fore } = skeleton;
@@ -55,9 +60,9 @@ export function resting(skeleton: Skeleton, rider: RiderId, t: number) {
 
   if (rider === 'maya') {
     // Rest the heel of the hand just above the hip.
-    pose.hands[1].set(-0.018, 0.118, 0.218);
+    pose.hands[1].set(0.039, 0.11, 0.197);
     pose.elbows[1].set(-0.46, 0, 1);
-    pose.fingers[1].set(1, -0.46, -0.17);
+    pose.fingers[1].set(1, -0.49, -0.32);
     pose.palms[1].set(-0.24, 0, -1);
     pose.grip[1] = 0.016;
   } else if (rider === 'teo') {
@@ -72,16 +77,16 @@ export function resting(skeleton: Skeleton, rider: RiderId, t: number) {
     pose.fingers[1].set(-0.37, 0.14, -1);
     pose.palms[1].set(-1, -0.35, 0.42);
   } else if (rider === 'noa') {
-    pose.hands[1].set(0.275 + 0.018 * bounce, 0.11 + 0.031 * bounce, 0.206);
-    pose.fingers[1].set(0.9, -0.45, -0.38);
-    pose.hands[0].set(-0.067, 0.003 + 0.01 * bounce, -0.253);
+    pose.hands[1].set(0.254 + 0.018 * bounce, 0.081 + 0.026 * bounce, 0.154);
+    pose.fingers[1].set(0.63, -0.57, -0.61);
+    pose.hands[0].set(-0.033, 0.002 + 0.009 * bounce, -0.259);
     pose.grip[1] = 0.19;
   } else {
     // Hands behind the back, one resting over the opposite wrist.
     for (const i of [0, 1] as const) {
       const sign = i ? 1 : -1;
-      pose.hands[i].set(-0.199 - 0.039 * sign, 0.036 + 0.025 * sign, 0.068 * sign);
-      pose.elbows[i].set(-0.78, -0.45, sign);
+      pose.hands[i].set(-0.204 - 0.044 * sign, 0.088 + 0.025 * sign, 0.068 * sign);
+      pose.elbows[i].set(-0.56, -0.37, sign);
       pose.fingers[i].set(0.04, -0.51, -sign);
       pose.palms[i].set(sign, -0.1, 0);
     }

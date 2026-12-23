@@ -97,7 +97,7 @@ export class Model {
     }
     this.lashes.matrix.copy(this.head);
     this.lashes.matrixWorldNeedsUpdate = true;
-    this.mesh.morphTargetInfluences![0] = this.lashes.morphTargetInfluences![0] = 0.135 + 0.865 * blink;
+    this.mesh.morphTargetInfluences![0] = this.lashes.morphTargetInfluences![0] = 0.09 + 0.91 * blink;
   }
 
   plain(on: boolean): void {
