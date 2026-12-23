@@ -58,33 +58,59 @@ test('stalling until the break arrives and tucking forward makes a barrel with a
   expect(lead()).toBeGreaterThan(0);
 });
 
-test('redirecting and extending at the lip gets the board clear and lands on the face', () => {
+test('steering in an air turns the nose while momentum carries the rider through the landing', () => {
   for (const seed of [0, 1]) {
-    const w = start(seed);
-    const judge = new Judge();
-    const up = w.wave!.side;
-    ride(w, 5, (t) => ({
-      edge: t < 1.5 ? 0 : t < 2.25 ? up : t < 2.8 ? -up : 0,
-      crouch: t >= 1.5 && t < 2.5,
-    }), () => judge.look(w, null));
-    expect(judge.moves.find((m) => m.name === 'air')?.height).toBeGreaterThan(0.25);
-    expect(w.mode).toBe('riding');
-    expect(w.boardPos[0]).toBeGreaterThan(w.wave!.crestX(w.time));
+    const launch = (steerUntil: number) => {
+      const w = start(seed);
+      const judge = new Judge();
+      const up = w.wave!.side;
+      ride(w, 3.2, (t) => ({
+        edge: t < 1.5 ? 0 : t < 2.15 ? up : t < 2.45 ? -up : t < steerUntil ? up : 0,
+        crouch: t >= 1.5 && t < 2.35,
+      }), () => judge.look(w, null));
+      expect(w.telemetry.airborne).toBe(true);
+      const nose = w.surfer!.f[0];
+      const along = w.riderVel[2];
+      ride(w, 1.8, () => ({}), () => judge.look(w, null));
+      return { w, nose, along, air: judge.moves.find((m) => m.name === 'air') };
+    };
+    const straight = launch(0);
+    const turned = launch(2.65);
+    expect(turned.nose).toBeLessThan(straight.nose - 0.2);
+    expect(Math.abs(turned.along - straight.along)).toBeLessThan(0.2);
+    for (const { w, air } of [straight, turned]) {
+      expect(air?.height).toBeGreaterThan(0.25);
+      expect(w.mode).toBe('riding');
+      expect(w.boardPos[0]).toBeGreaterThan(w.wave!.crestX(w.time));
+    }
+    const sideways = launch(3.2);
+    expect(sideways.w.crashCause).toBe('hard landing');
+    expect(sideways.air).toBeUndefined();
   }
 });
 
-test('the board can ride over a breaking lip long enough to score a floater', () => {
-  const w = start(1);
-  const wave = w.wave!;
-  const judge = new Judge();
-  let climb = -1;
-  ride(w, 9.5, (t) => {
-    if (climb < 0 && (w.boardPos[2] - wave.breakZ(w.time)) * wave.side < 1.5) climb = t;
-    if (climb < 0) return { trim: -1 };
-    const elapsed = t - climb;
-    if (elapsed < 1.25) return { edge: wave.side };
-    return { edge: elapsed < 1.75 ? -wave.side : 0, trim: 1 };
-  }, () => judge.look(w, null));
-  expect(w.mode).toBe('riding');
-  expect(judge.moves.find((m) => m.name === 'floater')?.lasted).toBeGreaterThan(0.45);
+test('timing the rail change controls how long a floater rides the lip before returning to the face', () => {
+  const float = (turn: number) => {
+    const w = start(1);
+    const wave = w.wave!;
+    const judge = new Judge();
+    const lead = () => wave.side * (w.boardPos[2] - wave.breakZ(w.time));
+    let climb = -1;
+    ride(w, 13, (t) => {
+      if (climb < 0 && lead() < 1.8) climb = t;
+      if (climb < 0) return { trim: -1 };
+      const elapsed = t - climb;
+      if (elapsed < 1.55) return { edge: wave.side };
+      return { edge: elapsed < 1.55 + turn ? -wave.side : 0, trim: 1 };
+    }, () => judge.look(w, null));
+    expect(w.restarts).toBe(0);
+    expect(w.mode).toBe('riding');
+    expect(w.boardPos[0] - wave.crestX(w.time)).toBeGreaterThan(1);
+    expect(lead()).toBeGreaterThan(0);
+    expect(wave.side * w.riderVel[2]).toBeGreaterThan(4);
+    return judge.moves.find((m) => m.name === 'floater')?.lasted ?? 0;
+  };
+  const brief = float(0.2);
+  expect(brief).toBeGreaterThan(0.45);
+  expect(float(0.6)).toBeGreaterThan(brief + 0.3);
 });

@@ -27,6 +27,8 @@ export class Surfer {
   private drive = 0;
   private load = 0;
   private release = 0;
+  private flight = 0;
+  landingSideways = false;
   private launch = 0;
   /** Time loaded on the back foot, weighted by how far back the rider leans. */
   private back = 0;
@@ -47,6 +49,8 @@ export class Surfer {
   start(legs: number): void {
     this.n.splice(0, 3, 0, 1, 0);
     this.fresh = true;
+    this.flight = 0;
+    this.landingSideways = false;
     this.launch = this.back = this.stroke = 0;
     this.crouched = false;
     this.shift = this.across = this.line = this.edge = 0;
@@ -132,6 +136,7 @@ export class Surfer {
 
     this.drive = approach(this.drive, crouch ? 1 : 0, dt * t.surfResponse);
     this.edge += (edge - this.edge) * (1 - Math.exp(-dt * t.surfResponse * (edge === 0 ? 2 : 1)));
+    this.flight = (this.launch > 0 || this.flight > 0) && w.telemetry.airborne ? this.flight + dt : 0;
     this.launch = Math.max(0, this.launch - dt);
     // Redirect down the face before extending. Carrying on up would send
     // the rider over the back with no water to steer against in flight.
@@ -162,6 +167,13 @@ export class Surfer {
     // As the rider comes off the rail, bring the nose back in line with travel through the water.
     const align = 0.55 + 11.45 * (1 - turning) ** 2 - 0.35 * pivot + 0.4 * lift + slow + 2.5 * skid - t.surfPivot * pivot;
     this.yaw = clamp(-rate - slip * align + push, -4.8, 4.8);
+    // The breaking crest can run faster than the board. Sight along the lip
+    // and steer across it instead of aligning with water rushing past the tail.
+    const lip = smoothstep(0.74, 0.94, pos[1] / wave.height) * (1 - smoothstep(0, 1.6, (pos[2] - wave.breakZ(w.time)) * side));
+    if (lip > 0) {
+      const aim = -side * Math.atan2(f[0], side * f[2]) - 0.6 * this.edge;
+      this.yaw += lip * (clamp(4 * aim, -3, 3) - this.yaw);
+    }
 
     // Lean into the resultant of support against gravity and the sideways push for the arc.
     const lateral = (rate * (1 - 1.05 * lift) - 2 * push) * speed;
@@ -179,6 +191,15 @@ export class Surfer {
     this.ahead = t.weightShift * 0.78 * front - tail * (0.2 - 0.14 * turning) - 0.05 * this.release + 0.08 * skid * pivot;
     const noseLift = t.surfStall * (edge ? 1 : smoothstep(0.18, 0.48, this.back));
     this.pitch = (t.surfPitch - 3 * front + tail * (noseLift * (1 - turning) + 2 * turning)) * DEG;
+
+    // Twist against the upper body in flight. A fast rail-first or tail-first
+    // touchdown catches when the rider is descending into the water.
+    this.landingSideways = this.flight > 0.15 && dot(through, n) < -1 && speed > 3 && Math.abs(across) > forward;
+    if (this.flight > 0) {
+      this.yaw = -3.4 * edge;
+      this.bank = 0.22 * edge;
+      this.pitch += (6 * tail - 6 * front) * DEG;
+    }
   }
 
   /** Shift the hips so the support under the board takes spin back from the arms. */

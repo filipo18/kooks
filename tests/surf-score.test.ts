@@ -23,6 +23,7 @@ interface Stretch {
   /** Metres clear of the water in the middle of it, and how far the board spins, degrees. */
   air?: number;
   spin?: number;
+  bank?: number;
 }
 
 /** Judges a ride made of stretches. The wall is upright, so a direction over it is simply up and along. */
@@ -54,7 +55,10 @@ function judge(stretches: Stretch[], { side = 1 as 1 | -1, fell = false, ending 
       world.boardPos = [0, 2 * at.height + up, side * 2 * at.clear];
       world.boardVel = [0, 6 * Math.sin(direction), 6 * side * Math.cos(direction)];
       const half = ((stretch.spin ?? 0) * part * DEG) / 2;
-      world.boardRot = [0, Math.sin(half), 0, Math.cos(half)];
+      const roll = ((stretch.bank ?? 0) * DEG) / 2;
+      const [x, w] = [Math.sin(roll), Math.cos(roll)];
+      const [s, c] = [Math.sin(half), Math.cos(half)];
+      world.boardRot = [c * x, s * w, -s * x, c * w];
       world.telemetry = { speed: at.speed, airborne: up > 0, clearance: up || -0.05 };
       step(null);
     }
@@ -88,6 +92,12 @@ test('small turns, slow ones and a straight line are not moves', () => {
   const line = judge([{ for: 60, to: 0 }]);
   expect(line.score).toBeGreaterThan(1);
   expect(line.score).toBeLessThan(3);
+});
+
+test('banking about the nose does not change the spin credited for an air', () => {
+  const turn = (bank: number) => judge([rest, { for: 0.8, air: 0.7, spin: 60, bank }, rest]).moves[0].turned;
+  expect(turn(0)).toBeGreaterThan(55);
+  expect(turn(60)).toBeCloseTo(turn(0));
 });
 
 test('a barrel, a floater and an air', () => {

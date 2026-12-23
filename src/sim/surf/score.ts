@@ -257,7 +257,7 @@ export class Judge {
 
   private fly({ boardPos: p, boardRot, telemetry }: World): void {
     rotationMatrix(boardRot, this.rot);
-    const nose = Math.atan2(this.rot[6], this.rot[0]) / DEG;
+    const nose = Math.atan2(this.rot[2], this.rot[0]) / DEG;
     const flight = (this.flight ??= { tally: new Tally(), from: p[1], top: p[1], clear: 0, nose, spin: 0 });
     flight.tally.add(this.spot, 1);
     flight.top = Math.max(flight.top, p[1]);

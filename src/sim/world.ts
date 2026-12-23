@@ -1953,11 +1953,13 @@ export class World {
     const upright = (body[0] * rot[3] + body[1] * rot[4] + body[2] * rot[5]) / length(body);
 
     this.water.sample(riderPos[0], riderPos[1], riderPos[2], this.time, sample);
-    const sunk = sample.depth > -HIPS_SINK;
+    // Near a vertical wall the distance to the sheet says little about how low the hips are.
+    const sunk = sample.depth > -HIPS_SINK * (this.surfer ? Math.max(0, sample.normal[1]) : 1);
     const { velocity: u } = sample;
     const speed = length([riderVel[0] - u[0], riderVel[1] - u[1], riderVel[2] - u[2]]);
     let cause: CrashCause | null = null;
     if (headDepth > 0) cause = 'fell in';
+    else if (!this.telemetry.airborne && this.surfer?.landingSideways) cause = 'hard landing';
     else if (deckUp < -0.1 || upright < (this.surfer ? -0.2 : 0.3)) cause = 'flipped';
     else if (this.telemetry.legForce > LANDING_LIMIT) cause = 'hard landing';
     else if (length(body) > LEG_MAX + 0.12) cause = 'overstretched';

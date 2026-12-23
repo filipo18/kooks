@@ -138,6 +138,8 @@ export class BreakingWave implements SurfWave {
   private readonly along: Float32Array;
   /** The same for the part that goes with the break: metres for each metre the break runs. */
   private readonly alongPeel: Float32Array;
+  /** Along the crest towards the unbroken shoulder, m/s. */
+  private readonly surge: Float32Array;
   /** The column to start from, for each row and cell along x. */
   private readonly guess: Uint8Array;
   /** The first and last row where the lip can hang over. */
@@ -178,6 +180,7 @@ export class BreakingWave implements SurfWave {
     const { rows, columns, from, spacing, data, start } = this.table;
     this.along = new Float32Array(rows * columns);
     this.alongPeel = new Float32Array(rows * columns);
+    this.surge = new Float32Array(rows * columns);
     this.drawFlow();
     this.folds = [(FOLDS_FROM * height - from) / spacing, (FOLDS_TO * height - from) / spacing];
     this.wall = start.face + 45;
@@ -265,6 +268,11 @@ export class BreakingWave implements SurfWave {
         const [a, b] = [(after * columns + column) * 4, (before * columns + column) * 4];
         const goes = ((data[a] - data[b]) * up - (data[a + 1] - data[b + 1]) * ahead) / step;
         flow *= 1 - lip;
+        // Water spills forward and fans out towards the shoulder. Both
+        // components run tangent to the moving sheet, fading in the foam.
+        const spill = speed * smoothstep(0.7, 1, data[i + 1] / height) * (1 - smoothstep(-0.15, 0.6, s)) * (1 - white);
+        this.surge[point] = 0.62 * spill;
+        flow -= 0.3 * spill;
         // Whitewater: how much of the wave's speed the water has.
         const carried = 0.78 * smoothstep(start.face + 20, start.face + 50, column) * (1 - 0.75 * smoothstep(start.back - 8, start.back + 16, column));
         const kept = carried * (1 - smoothstep(columns - 16, columns - 4, column));
@@ -480,6 +488,8 @@ export class BreakingWave implements SurfWave {
     out.normal[2] += lean * upright * side;
 
     let drift = DRAWN_IN * Math.max(0, flow * ahead) * (1 - foam);
+    const { surge } = this;
+    drift -= w00 * surge[point] + w01 * surge[point + 1] + w10 * surge[l] + w11 * surge[l + 1];
     if (foam > 0) {
       const churn = CHURN * speed * foam;
       const from = x - this.crest;
