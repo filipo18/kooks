@@ -92,6 +92,11 @@ const STAND_QUICKER = 1.6;
 const STAND_SWING = 5;
 /** Straps can hold the board up against a rider flying off, up to this pull. */
 const STRAP_PULL = 900;
+/** How fast a surfer answers the keys, 1/s. */
+const SURF_KEYS = 10;
+/** The bank against the water from which the rail digs in, and where it holds fully, rad. */
+const RAIL_DIGS = 15 * DEG;
+const RAIL_HOLDS = 35 * DEG;
 /** How firmly the feet roll the board to the bank they want, N m per radian, and how they calm it. */
 const ANKLE_STIFFNESS = 1600;
 const ANKLE_DAMPING = 8;
@@ -809,7 +814,9 @@ export class World {
   }
 
   private feelWave(surfer: Surfer, controls: Controls): void {
-    this.easeKeys(controls);
+    const wanted = clamp(controls.edge, -1, 1);
+    this.edge = approach(this.edge, wanted, SURF_KEYS * STEP);
+    this.trim = approach(this.trim, clamp(controls.trim, -1, 1), SURF_KEYS * STEP);
     const { boardPos, boardVel, riderVel, telemetry, sample } = this;
     rotationMatrix(this.boardRot, this.rot);
     this.water.sample(boardPos[0], boardPos[1], boardPos[2], this.time, sample);
@@ -953,6 +960,9 @@ export class World {
   private addHull(): void {
     const { board, boardPos: p, rot, tuning: t, arm, flowVel: u, sample, b } = this;
     const half = 0.5 * WATER_DENSITY;
+    // A buried rail holds far better than a flat bottom skimming over the water.
+    const buried = this.surfer ? smoothstep(RAIL_DIGS, RAIL_HOLDS, Math.acos(clamp(dot([rot[3], rot[4], rot[5]], this.surfer.n), -1, 1))) : 0;
+    const planing = t.planingLift + (t.surfLift - t.planingLift) * buried;
     let lift = 0;
     let lowest = Infinity;
     let floating = 0;
@@ -981,7 +991,7 @@ export class World {
       // Pushing into the water planes. Pulling away sucks only when water covers the deck too.
       const covered = smoothstep(0.05, 0.3, depth);
       const hold = into > 0 ? 1 : 0.06 + 0.94 * covered;
-      const k = half * point.area * wet * (speed + 0.2) * t.planingLift * hold;
+      const k = half * point.area * wet * (speed + 0.2) * planing * hold;
       this.aim(m0, m1, m2, arm);
       const flow = sample.velocity[0] * m0 + sample.velocity[1] * m1 + sample.velocity[2] * m2;
       this.addDrag(k, flow);

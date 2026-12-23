@@ -44,11 +44,13 @@ export const TUNING = define({
   slideAngle: { group: 'Rider', value: 40, min: 0, max: 80, unit: 'deg', note: 'How far the hips try to swing the tail out. Above 20 only matters on the tow rope, as they stop there with no rope, and at 13 with a kite' },
 
   surfLean: { group: 'Surf', value: 44, min: 20, max: 60, unit: 'deg', note: 'How far a surfer leans in a full turn' },
-  surfDrive: { group: 'Surf', value: 7, min: 0, max: 25, unit: 'deg', note: 'How much further with S, off the tail. More turns tighter' },
+  surfLeanTail: { group: 'Surf', value: 56, min: 30, max: 65, unit: 'deg', note: 'The same with S, off the tail. More turns tighter' },
+  surfLeanLow: { group: 'Surf', value: 54, min: 30, max: 65, unit: 'deg', note: 'The same with Space, crouched low. More turns tighter' },
   surfTilt: { group: 'Surf', value: 48, min: 30, max: 60, unit: 'deg', note: 'How far the feet tilt the board from the water in a turn' },
   surfNoseRocker: { group: 'Surf', value: 0.2, min: 0, max: 0.3, unit: 'm', note: 'Nose lift on a wave. Less digs in at the foot of a steep one' },
   surfTailRocker: { group: 'Surf', value: 0.08, min: 0, max: 0.15, unit: 'm', note: 'Tail lift on a wave. More turns tighter and runs slower' },
-  surfFinHold: { group: 'Surf', value: 350, min: 50, max: 1000, unit: 'N', note: 'Side push that breaks the tail loose on a wave. Less slides sooner' },
+  surfLift: { group: 'Surf', value: 2.8, min: 0.4, max: 4, unit: '', note: 'Lift from the bottom with the rail in the water. More holds hard turns and keeps speed' },
+  surfFinHold: { group: 'Surf', value: 900, min: 50, max: 2000, unit: 'N', note: 'Side push that breaks the tail loose on a wave. Less slides sooner' },
 
   legStiffness: { group: 'Legs', value: 7000, min: 2000, max: 20000, unit: 'N/m', note: 'Springiness of the legs' },
   legDamping: { group: 'Legs', value: 900, min: 100, max: 3000, unit: 'N s/m', note: 'How much the legs soak up' },

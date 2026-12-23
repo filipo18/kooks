@@ -23,12 +23,29 @@ const LOOKS_UP = 1.2;
 const SWING_QUICK = 9;
 const SWING_IN = 1.8;
 const SWING_OUT = 4;
-/** The furthest the rider leans from the way out of the water, and the board banks, with more for a turn off the tail, rad. */
-const MOST_LEAN = 62 * DEG;
+/** The same for a hard turn: quicker in, and slower out. A rider thrown this far over who stands up at once loses the board from under them. */
+const SWING_IN_HARD = 2.4;
+const SWING_OUT_HARD = 1.5;
+const SWING_OUT_QUICK_HARD = 3;
+/** How fast the lean the rider aims for can move while they keep up with it, rad/s, and in a hard turn. */
+const AIM_MOVES = 4;
+const AIM_MOVES_HARD = 6;
+/** The lean under which a hard turn is over, rad. */
+const TURN_OVER = 0.3;
+/** The furthest the rider leans from the way out of the water, and the board banks, with more for a hard turn, rad. */
+const MOST_LEAN = 68 * DEG;
 const MOST_BANK = 55 * DEG;
-const BANK_ON_TAIL = 18 * DEG;
-/** How far to a side of the middle the feet can press, m. */
+const MOST_BANK_HARD = 70 * DEG;
+/** How far the board tilts with the rider in a hard turn, rad. */
+const TILT_HARD = 66 * DEG;
+/** How much steeper than the rider the board goes to catch a fall, rad. In a hard turn a board much steeper only digs itself in. */
+const BANK_CATCHES = 0.6;
+const BANK_CATCHES_HARD = 0.15;
+/** How far to a side of the middle the feet can press, m, and how hard the ankles twist the board off the water, and on it in a hard turn, N m. */
 const RAIL_ROOM = 0.19;
+const RAIL_ROOM_HARD = 0.22;
+const ANKLES = 45;
+const ANKLES_HARD = 105;
 
 /** How far back the hips are, m, and how much further in a turn of one g. */
 const HIPS_BACK = 0.08;
@@ -36,9 +53,9 @@ const HIPS_BACK_TURNING = 0.06;
 /** How far W, S and S with an edge move the weight, m. */
 const TRIM_FORWARD = 0.12;
 const TRIM_STALL = 0.5;
-const TRIM_DRIVE = 0.05;
+const TRIM_DRIVE = 0.15;
 /** The furthest back the feet press, m, and how much further to stall. */
-const TAIL = -0.36;
+const TAIL = -0.45;
 const TAIL_STALL = 0.3;
 /** The nose a rider keeps above the water, rad, and how much weight goes back when it is lower, m per rad. */
 const NOSE_UP = 8 * DEG;
@@ -46,8 +63,16 @@ const NOSE_SAVES = 4;
 
 /** How hard the hips turn the board, N m. */
 const HIPS = 90;
-/** How much of a stretch or a squeeze the knees take without pushing back harder. */
+const HIPS_HARD = 200;
+/** How much of a stretch or a squeeze the knees take without pushing back harder, and the same crouched in a turn. */
 const SOFT_KNEES = 0.6;
+const SOFT_KNEES_LOW = 0.8;
+/** The push between the feet and the water, in g, from which the legs have something to give back, and where it is all they can hold. */
+const LOADS_FROM = 1.05;
+const LOADS_FULLY = 1.6;
+/** Climbing this fast loads them too, m/s. */
+const CLIMB_FROM = 1.5;
+const CLIMB_FULLY = 3;
 
 /** With no edge held: how hard the rider steers for the line, how far ahead they see where the turn takes them, s, the most they turn for it, in g, how fast they climb or drop to find a good one, m/s, and how much faster with W. */
 const TRIM_STEER = 3.5;
@@ -118,6 +143,10 @@ export class Surfer {
   // --- What the rider is in the middle of.
   private edge = 0;
   private trim = 0;
+  /** How far the rider has sunk into a crouch for a driven turn, 0 to 1. */
+  private crouch = 0;
+  /** How hard a turn the rider is in, 0 for a flowing one and 1 for the tightest. */
+  private hard = 0;
   private letGo = 1;
   /** The lean for the turn the rider is moving into, rad to the right, and how fast they swing into it. */
   private swing = 0;
@@ -145,7 +174,7 @@ export class Surfer {
     this.pushing = this.crouched = false;
     this.low = this.lean = this.rise = this.ahead = this.edge = this.trim = this.turn = this.swing = this.swingVel = 0;
     this.leanGoal = this.leanGoalVel = this.leanVel = this.aheadVel = this.reach = this.reachVel = this.spring = this.hollow = 0;
-    this.letGo = 0;
+    this.letGo = this.crouch = this.hard = 0;
     this.fresh = true;
   }
 
@@ -154,6 +183,7 @@ export class Surfer {
     const { n, f, r, sample, lastN } = this;
     this.edge = edge;
     this.trim = trim;
+    this.crouch = approach(this.crouch, controls.crouch ? 1 : 0, 8 * step);
     this.letGo = controls.edge === 0 ? this.letGo + step : 0;
     this.face(rot);
     const out: Vec3 = [0, 0, 0];
@@ -188,7 +218,7 @@ export class Surfer {
     this.low += (Math.acos(clamp(sample.normal[1], -1, 1)) - Math.acos(clamp(n[1], -1, 1)) - this.low) * (1 - Math.exp(-step / 0.1));
 
     this.fresh = false;
-    this.bend(controls.crouch, airborne, falling, step, t);
+    this.bend(controls.crouch, airborne, falling, step, vel[1], t);
   }
 
   /** How much the water rises over the line of the board where the turn will have taken it, rad. */
@@ -204,20 +234,24 @@ export class Surfer {
   }
 
   /** The deeper the bend, the harder and further the legs push when Space is let go. */
-  private bend(crouch: boolean, airborne: boolean, falling: boolean, step: number, t: Tuning): void {
+  private bend(crouch: boolean, airborne: boolean, falling: boolean, step: number, climb: number, t: Tuning): void {
     let target = STANDING;
     let speed = 0.9;
     if (crouch && !(airborne && falling)) {
       this.pushing = false;
-      target = STANDING - t.crouchDepth;
-      speed = 1.4;
+      // In a turn the push is already heavy, so the rider sinks less and slower.
+      target = STANDING - t.crouchDepth * (1 - 0.7 * Math.abs(this.edge));
+      speed = 1.4 - Math.abs(this.edge);
     } else {
       if (this.crouched && !crouch) {
-        this.spring = clamp((STANDING - this.legTarget) / t.crouchDepth, 0, 1);
+        // Legs give back what the turn or the hollow of the wave has pressed into them. On the flat that is next to nothing.
+        const pressed = Math.hypot(GRAVITY * this.n[1] + this.hollow, this.turn) / GRAVITY;
+        const loaded = Math.max(smoothstep(LOADS_FROM, LOADS_FULLY, pressed), smoothstep(CLIMB_FROM, CLIMB_FULLY, climb));
+        this.spring = loaded * clamp((STANDING - this.legTarget) / (0.25 * t.crouchDepth), 0, 1);
         this.pushing = this.spring > 0;
       }
       if (this.pushing) {
-        target = STANDING + (LEG_MAX - STANDING) * this.spring ** 2;
+        target = STANDING + (LEG_MAX - STANDING) * this.spring;
         speed = t.popSpeed * (0.35 + 0.65 * this.spring);
         if (this.legTarget >= target || airborne) this.pushing = false;
       } else if (airborne) {
@@ -273,34 +307,44 @@ export class Surfer {
 
     // --- The turn asked for, as a push to the side.
     const driving = Math.max(0, -this.trim) * Math.abs(this.edge);
+    // Weight on the tail or a crouch makes it a hard turn, and it stays one until the lean is gone, not just until the key comes up.
+    this.hard = Math.max(driving, this.crouch * Math.abs(this.edge), Math.min(this.hard, smoothstep(0, TURN_OVER, Math.abs(this.lean))));
+    const hard = this.hard;
+    const full = t.surfLean + Math.max(driving * (t.surfLeanTail - t.surfLean), this.crouch * (t.surfLeanLow - t.surfLean));
     /** What presses the rider onto the water: gravity, less a steep face, more in a hollow and less over a hump. */
     const pressing = clamp(GRAVITY * n[1] + this.hollow, 0.3 * GRAVITY, 3 * GRAVITY) * wetness + GRAVITY * (1 - wetness);
     const hold = smoothstep(2, 7, speed) * Math.min(1, pressing / (0.8 * GRAVITY));
-    const keyed = this.edge * (t.surfLean + t.surfDrive * driving) * DEG * hold;
-    const asked = keyed + Math.atan(this.trimLine(body.vel, speed) / GRAVITY);
-    const swing = asked * this.swing < 0 || Math.abs(asked) < Math.abs(this.swing) ? SWING_OUT : SWING_IN;
-    this.swingVel = clamp(this.swingVel + SWING_QUICK * (SWING_QUICK * (asked - this.swing) - 2 * this.swingVel) * dt, -swing, swing);
+    const asked = this.edge * full * DEG * hold + Math.atan(this.trimLine(body.vel, speed) / GRAVITY);
+    const outward = asked * this.swing < 0 || Math.abs(asked) < Math.abs(this.swing);
+    const swing = outward ? mix(SWING_OUT, SWING_OUT_HARD, hard) : mix(SWING_IN, SWING_IN_HARD, hard);
+    const quick = outward ? mix(SWING_QUICK, SWING_OUT_QUICK_HARD, hard) : SWING_QUICK;
+    this.swingVel = clamp(this.swingVel + quick * (quick * (asked - this.swing) - 2 * this.swingVel) * dt, -swing, swing);
     this.swing += this.swingVel * dt;
-    this.turn = GRAVITY * Math.tan(this.swing) * Math.sqrt(pressing / GRAVITY);
+    // Over a hump there is little to push against, and a hard turn waits for the weight to come back.
+    this.turn = GRAVITY * Math.tan(this.swing) * (pressing / GRAVITY) ** (0.5 + (pressing < GRAVITY ? hard : 0));
 
     const aim = clamp(Math.atan2(this.turn + GRAVITY * r[1], pressing), -MOST_LEAN, MOST_LEAN) * (0.5 + 0.5 * wetness);
-    this.leanGoalVel += (clamp((aim - this.leanGoal) / dt, -4, 4) - this.leanGoalVel) * (1 - Math.exp(-dt / 0.03));
+    const moves = mix(AIM_MOVES, AIM_MOVES_HARD, hard);
+    this.leanGoalVel += (clamp((aim - this.leanGoal) / dt, -moves, moves) - this.leanGoalVel) * (1 - Math.exp(-dt / 0.03));
     this.leanGoal = aim;
     const leanError = lean - aim;
     const leanVelError = this.leanVel - this.leanGoalVel;
 
     // --- Side to side: bank the board to stay under the lean.
     const touch = Math.min(1, (11 / Math.max(speed, 1)) ** 2);
-    const steer = clamp(touch * (t.balanceStrength * leanError + 1.4 * t.leanDamping * leanVelError), -0.6, 0.6);
-    const tilt = (t.surfTilt + t.surfDrive * driving) * DEG;
-    const most = MOST_BANK + BANK_ON_TAIL * driving;
+    const steer = (Math.sign(lean) || 1) * clamp(touch * (t.balanceStrength * leanError + 1.4 * t.leanDamping * leanVelError) * (Math.sign(lean) || 1), -BANK_CATCHES, mix(BANK_CATCHES, BANK_CATCHES_HARD, hard));
+    const tilt = mix(t.surfTilt * DEG, TILT_HARD, hard);
+    const most = mix(MOST_BANK, MOST_BANK_HARD, hard);
     const wantedBank = clamp(clamp(lean, -tilt, tilt) + steer * wetness, -most, most) * (0.4 + 0.6 * wetness);
     const rollTorque = 1600 * (wantedBank - bank);
 
     // --- Front to back.
     const working = Math.min(1.5, Math.abs(this.turn) / GRAVITY);
     const alone = 1 - Math.abs(this.edge);
-    const weight = this.trim * (this.trim > 0 ? TRIM_FORWARD : TRIM_DRIVE + (TRIM_STALL - TRIM_DRIVE) * alone);
+    // A curved board on its rail can come round faster than the lean holds. Weight further forward straightens it.
+    const needs = speed > 2 ? -(pressing * Math.tan(clamp(lean, -1.2, 1.2)) - GRAVITY * r[1]) / speed : 0;
+    const spare = speed > 4 && this.turn * yaw < 0 ? clamp(Math.abs(yaw) - Math.abs(needs) - 0.2, 0, 2) : 0;
+    const weight = this.trim * (this.trim > 0 ? TRIM_FORWARD : mix(TRIM_DRIVE, TRIM_STALL, alone)) + 0.15 * spare * hard;
     // The feet only go right to the tail to stall.
     const tail = TAIL - TAIL_STALL * Math.max(0, -this.trim) * alone;
     const off = hipsAhead + HIPS_BACK + HIPS_BACK_TURNING * working - weight - this.reach;
@@ -315,19 +359,25 @@ export class Surfer {
     const reach = clamp(this.reach + clamp(-2 * (pressAhead - wantedPress), -0.5, 0.5) * wetness * dt, -0.3, 0.25);
     this.reachVel += ((reach - this.reach) / dt - this.reachVel) * sense;
     this.reach = reach;
-    const pressAcross = clamp(rollTorque / force, -RAIL_ROOM, RAIL_ROOM);
+    const rail = mix(RAIL_ROOM, RAIL_ROOM_HARD, hard);
+    const pressAcross = clamp(rollTorque / force, -rail, rail);
     press[0] = approach(press[0], pressAhead, 9 * dt);
     press[1] = approach(press[1], pressAcross, 9 * dt);
 
     // --- Ankles, hips and arms.
     const air = 1 - wetness;
-    const roll = clamp((rollTorque - force * press[1]) * air, -45, 45);
+    const ankles = ANKLES * air + ANKLES_HARD * wetness * hard;
+    const roll = clamp(rollTorque - force * press[1], -ankles, ankles);
     const tip = clamp(60 * air * (4 * DEG - pitch), -45, 45);
     // The board should turn with the path it is on. Right is negative about n.
     const under = clamp(lean + 1.5 * leanError + 0.4 * leanVelError, -1.2, 1.2);
-    const coming = speed > 2 ? clamp(-(pressing * Math.tan(under) - GRAVITY * r[1]) / speed, -3, 3) : 0;
+    // The hips lean inside the turn of the board and go round a smaller circle, so in a tight one the board has to come round faster to hold them.
+    const inside = 1 + 3 * hard * Math.min(1, Math.abs(across * yaw) / Math.max(speed, 1));
+    let coming = speed > 2 ? clamp((-inside * (pressing * Math.tan(under) - GRAVITY * r[1])) / speed, -3 - hard, 3 + hard) : 0;
+    // Hardly ever against the lean: a tail this loaded breaks loose.
+    if (coming * lean > 0) coming *= 1 - 0.7 * hard;
     const wound = dot(bodySpin, n);
-    const turnTo = HIPS * clamp(coming - yaw - slip, -1, 1);
+    const turnTo = mix(HIPS, HIPS_HARD, hard) * clamp(coming - yaw - slip, -1, 1);
     const room = clamp(1 + (wound * Math.sign(turnTo)) / (1.3 * t.bodySwing + 1e-6), 0, 1);
     const yawTwist = turnTo * room + 2 * wound * wetness;
     for (let i = 0; i < 3; i++) twist[i] = roll * f[i] + tip * r[i] + yawTwist * n[i];
@@ -345,9 +395,9 @@ export class Surfer {
     // Knees go soft when the body rises by itself, and firm when it drops, to catch it.
     const rising = dot(body.hipVel, n) - this.rise;
     const give = this.pushing ? 1 : clamp(1 - 0.9 * rising, 0, 1.6);
-    const catching = 1 + 2 * clamp((lean - aim) * Math.sign(lean), 0, 0.5);
+    const catching = 1 + 2 * (1 - hard) * clamp((lean - aim) * Math.sign(lean), 0, 0.5);
     this.effort = (0.9 * catching * give * wetness * Math.hypot(pressing, this.turn + GRAVITY * r[1])) / GRAVITY;
-    const soft = this.pushing || this.crouched ? 0 : SOFT_KNEES;
+    const soft = this.pushing ? 0 : this.crouched ? SOFT_KNEES_LOW * Math.abs(this.edge) : SOFT_KNEES;
     this.legLength = this.legTarget + soft * clamp(body.legLength - this.legTarget, -0.25, 0.15);
   }
 
@@ -364,4 +414,8 @@ export class Surfer {
     const most = TRIM_MOST * GRAVITY * smoothstep(2, 5, speed);
     return clamp(level, -most, most) * smoothstep(0.1, 0.6, this.letGo);
   }
+}
+
+function mix(from: number, to: number, share: number): number {
+  return from + (to - from) * share;
 }
