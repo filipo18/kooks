@@ -34,7 +34,7 @@ export class View {
   readonly chase = new ChaseCamera();
   private readonly scene = new Scene();
   private readonly water = new WaterSurface();
-  private readonly surfWave = new SurfWaveSurface();
+  private readonly surfWave: SurfWaveSurface;
   private readonly surfCamera = new SurfCamera();
   private readonly surfSpray = new SurfSpray();
   private readonly surfSky: SurfSky;
@@ -73,6 +73,7 @@ export class View {
     this.sky.renderOrder = -2;
     this.surfSky = new SurfSky(this.renderer);
     this.film = new Film(this.renderer);
+    this.surfWave = new SurfWaveSurface(this.renderer, this.surfSky, sun);
     scene.add(this.sky, this.surfSky.dome);
 
     sun.castShadow = true;
@@ -116,7 +117,7 @@ export class View {
     this.chase.camera.updateProjectionMatrix();
   }
 
-  /** Gets the next wave ready, a part at a time. Call it once a picture. */
+  /** Gets the next wave ready, or brings the light for this one, a part at a time. Call it once a picture. */
   prepare(sheet: SurfSheet): void {
     this.surfWave.prepare(sheet, this.renderer);
   }
@@ -166,7 +167,7 @@ export class View {
     const width = 0.42 + 0.5 * Math.min(1, Math.abs(pose.bank) + Math.abs(pose.slide));
     const size = Math.hypot(v[0], v[2]) || 1;
     const { camera } = this.chase;
-    this.surfWave.follow(pose.wave, pose.time, pose.boardPos[2], originX);
+    this.surfWave.follow(pose.wave, pose.time, pose.boardPos[2], originX, dt);
     const { sheet } = this.surfWave;
     if (sheet) {
       this.surfWave.mark(this.renderer, pose, dt);
@@ -174,7 +175,7 @@ export class View {
       this.surfCamera.update(camera, pose, sheet, dt, originX, restarted);
       this.paddleCamera.update(camera, pose, dt, originX, restarted);
       this.surfCamera.keepDry(camera, pose, sheet, originX);
-      this.surfWave.seeThrough(this.surfCamera.sees(camera, pose, originX), this.surfCamera.covered);
+      this.surfWave.seeThrough(hips.clone().setY(hips.y + 0.1), this.surfCamera.covered);
     } else {
       this.wake.update(dt, p[0] - (v[0] / size) * 0.8, p[2] - (v[2] / size) * 0.8, v[0], v[2], width, wet, originX, pose.sea);
       this.towWake.update(dt, pose.towX - 0.9, 0, 1, 0, 1.3, 0.8, originX, pose.sea);
@@ -191,8 +192,10 @@ export class View {
       camera.far = far;
       camera.updateProjectionMatrix();
     }
-    if (surfing) this.film.shoot(this.scene, camera, null, pose.time);
-    else this.film.copy(this.scene, camera);
+    if (surfing) {
+      this.surfWave.look(camera, this.board.position);
+      this.film.shoot(this.scene, camera, this.surfWave.cloud, pose.time);
+    } else this.film.copy(this.scene, camera);
   }
 
   /** The sun and sky for surfing, or for the rope and the kite. */

@@ -1,4 +1,5 @@
 import { smoothstep } from '../sim/math.ts';
+import type { Baked } from './surfBake.ts';
 import { emptySample } from '../sim/water.ts';
 import type { SurfWave, WaveTable } from '../sim/surf/wave.ts';
 
@@ -38,6 +39,8 @@ export class SurfSheet {
   /** For each row, the column at the tip of a thrown lip, and the first one covered in foam. -1 for none. */
   readonly lips: number[];
   readonly fronts: number[];
+  /** The light on it, worked out on another thread. Null until it arrives. */
+  baked: Baked | null = null;
 
   constructor(wave: SurfWave, time: number) {
     this.wave = wave;

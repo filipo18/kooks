@@ -13,15 +13,14 @@ export interface BakeJob {
 
 /**
  * What the light needs to know about each point of the sheet. The wave only slides along and the sun stands still, so
- * it is worked out once for each wave. Lengths are in units of half the wave's height.
+ * it is worked out once for each wave. Lengths are in units of half the wave's height, and numbers are half precision,
+ * which every graphics card can blend.
  */
 export interface Baked {
   /** For each point: water the sunlight has crossed to get here, the two edges of the open sky in the cut, rad, and how thick the water is. */
-  light: Float32Array;
+  light: Uint16Array;
   /** Seen from above, for steps ahead and along: top of the water, foam, how flat it is (1 level, 0 upright), and splash. */
-  roof: Float32Array;
-  roofWide: number;
-  roofTall: number;
+  roof: Uint16Array;
 }
 
 /** What the roof map covers: units ahead of the crest, and along from the break. */
@@ -188,7 +187,21 @@ export function bake({ data: metres, rows, columns, from, spacing, height }: Bak
       }
     }
   }
-  return { light, roof: roofOf(data, columns, (z) => clamp(Math.round((z - start) / step), 0, rows - 1), at), roofWide: ROOF.wide, roofTall: ROOF.tall };
+  return { light: halves(light), roof: halves(roofOf(data, columns, (z) => clamp(Math.round((z - start) / step), 0, rows - 1), at)) };
+}
+
+/** Numbers of 0 or more in half precision. */
+function halves(from: Float32Array): Uint16Array {
+  const to = new Uint16Array(from.length);
+  const float = new Float32Array(1);
+  const bits = new Uint32Array(float.buffer);
+  for (let i = 0; i < from.length; i++) {
+    float[0] = from[i];
+    // The exponent moves down by 112 and the fraction loses 13 bits. Anything tiny becomes 0.
+    const half = ((bits[0] >>> 13) & 0x3ffff) - (112 << 10);
+    to[i] = from[i] > 0 && half > 0 ? Math.min(half, 0x7bff) : 0;
+  }
+  return to;
 }
 
 /** The wave seen from above, for the whitewater to stand on. */

@@ -1,91 +1,39 @@
 import {
-  BufferAttribute, BufferGeometry, DataTexture, FloatType, Mesh, MeshStandardMaterial, NearestFilter, RGBAFormat, Vector2, Vector3, Vector4, type WebGLRenderer,
+  BufferAttribute, BufferGeometry, Color, DataTexture, FloatType, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RGBAFormat,
+  ShaderMaterial, Vector3, Vector4, type DirectionalLight, type PerspectiveCamera, type Texture, type WebGLRenderer, type WebGLRenderTarget,
 } from 'three';
 import type { SurfWave } from '../sim/surf/wave.ts';
+import type { Cloud } from './film.ts';
+import { fullscreen, paint } from './passes.ts';
 import type { Pose } from './pose.ts';
-import { WATER_COLOUR, WATER_GLOW, WATER_NORMAL, WATER_ROUGHNESS, WATER_SHINE, WATER_UNIFORMS, WATER_VARYINGS } from './surfLook.ts';
+import { WATER_FRAGMENT, WATER_VERTEX } from './shaders/water.ts';
+import { WHITEWATER } from './shaders/whitewater.ts';
+import { ROOF, TURNS, type Baked } from './surfBake.ts';
 import { SurfSheet } from './surfSheet.ts';
-import { REPEAT, surfTexture } from './surfTextures.ts';
-import { SurfTrack } from './surfTrack.ts';
+import type { SurfSky } from './surfSky.ts';
+import { surfTiles } from './surfTiles.ts';
+import { REPEAT, SurfTrack } from './surfTrack.ts';
 
 /**
  * Lines of corners along the wave, by metres from the break: close together where it breaks, then further and further
  * apart. They ride along with the break, so its shape never shimmers as it moves over them.
  */
-const FINE = 0.2;
+const FINE = 0.15;
 const COARSE = 0.7;
 const FINE_FROM = -18;
 const FINE_TO = 5;
 const NEAR = 60;
 const FURTHER = 1.08;
 /** How far the drawing reaches each way along the wave, m. */
-const LONG = 720;
+const LONG = 3200;
 /** A break further off than this isn't worth following. */
 const OUT_OF_SIGHT = 120;
 /** The sheet's two ends carry on as flat sea, with corners this far past them, m. */
-const PAST = [2, 5, 10, 20, 40, 80, 160, 320, 680];
+const PAST = [...Array.from({ length: 24 }, (_, i) => 1.1 * (1.3 ** (i + 1) - 1) / 0.3), 3200];
+/** How long the light takes to come up when it arrives late, s. */
+const DAWN = 0.4;
 
-/** Reads the wave's own table on the graphics card, so the picture is the shape the physics rides. */
-const TABLE_CODE = `
-uniform sampler2D waveTable;
-uniform sampler2D waveDrift;
-uniform sampler2D surfTile;
-/** crest along x, break along z, side, middle of the drawing along z */
-uniform vec4 waveAt;
-/** rows, columns, metres to the first row, metres between rows */
-uniform vec4 waveSize;
-/** the crest and the picture's z, counted from a spot near by where every texture starts again */
-uniform vec2 waveRest;
-uniform float waveTime;
-float waveRow(float z) {
-  return clamp(((z - waveAt.y) * waveAt.z - waveSize.z) / waveSize.w, 0.0, waveSize.x - 1.0);
-}
-vec4 waveRead(sampler2D from, float column, float row) {
-  int c = int(clamp(column, 0.0, waveSize.y - 1.0));
-  int r = int(floor(row));
-  return mix(texelFetch(from, ivec2(c, r), 0), texelFetch(from, ivec2(c, min(r + 1, int(waveSize.x) - 1)), 0), fract(row));
-}
-`;
-
-/**
- * Metres ahead of the crest, height and foam for a corner, and the slopes both ways. Past the ends of the sheet the
- * water settles to a flat sea, so the wave and the sea around it are one surface with no seam.
- */
-const SHAPE_CODE = `
-  float wz = position.z + waveAt.w;
-  float row = waveRow(wz);
-  float column = position.x;
-  float past = position.y;
-  float settle = exp(-abs(past) / 6.0);
-  vec4 here = waveRead(waveTable, column, row);
-  vec4 drift = waveRead(waveDrift, column, row);
-  vec4 ahead = waveRead(waveTable, column - 1.0, row);
-  vec4 behind = waveRead(waveTable, column + 1.0, row);
-  float reach = max(0.25, 0.5 * waveSize.w);
-  vec4 up = waveRead(waveTable, column, waveRow(wz + reach));
-  vec4 down = waveRead(waveTable, column, waveRow(wz - reach));
-  vec3 across = past == 0.0 ? vec3(ahead.xy - behind.xy, 0.0) : vec3(1.0, 0.0, 0.0);
-  across = dot(across, across) > 1e-10 ? normalize(across) : vec3(1.0, 0.0, 0.0);
-  vec3 along = vec3(up.xy - down.xy, 2.0 * reach);
-  vec3 objectNormal = normalize(cross(along, across));
-  if (past != 0.0) objectNormal = vec3(0.0, 1.0, 0.0);
-  vec3 spot = vec3(here.x + past, here.y * settle, wz);
-  // Whitewater boils: it heaps up in lumps that roll down its front.
-  vBoil = 0.5;
-  float boil = smoothstep(0.55, 1.0, here.z) * settle;
-  if (boil > 0.0) {
-    vec2 at = vec2(wz - waveRest.y, drift.z - 2.2 * waveTime);
-    vBoil = 0.62 * textureLod(surfTile, at / 6.4, 2.0).g + 0.38 * textureLod(surfTile, at / 2.56 + 0.4, 2.0).g;
-    spot += objectNormal * boil * 0.8 * (vBoil - 0.42);
-  }
-  vWave = vec4(spot.xy, here.z * settle, here.w);
-  vRest = vec2(waveRest.x + spot.x - drift.x, wz - waveRest.y - drift.y);
-  vRoll = vec2(wz - waveRest.y, drift.z);
-  vAcross = across;
-  vUpright = objectNormal;
-`;
-
-function sheet(columns: number, side: number): BufferGeometry {
+function corners(columns: number, side: number): BufferGeometry {
   const go = (to: number) => {
     const line = [0];
     for (let step = FINE; line.at(-1)! < LONG; line.push(line.at(-1)! + step)) {
@@ -108,100 +56,120 @@ function sheet(columns: number, side: number): BufferGeometry {
   }));
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(position.length).fill(1), 3));
   geometry.setIndex(index);
   return geometry;
 }
 
-function numbers(data: Float32Array, columns: number, rows: number): DataTexture {
-  const table = new DataTexture(data, columns, rows, RGBAFormat, FloatType);
-  table.minFilter = table.magFilter = NearestFilter;
+function numbers(data: Float32Array | Uint16Array, wide: number, tall: number, blend = false): DataTexture {
+  const table = new DataTexture(data, wide, tall, RGBAFormat, data instanceof Float32Array ? FloatType : HalfFloatType);
+  table.minFilter = table.magFilter = blend ? LinearFilter : NearestFilter;
   table.needsUpdate = true;
   return table;
 }
 
-/** Puts our own lines at a spot in three.js's shader. If that spot is gone, the water would quietly look wrong. */
-function swap(code: string, spot: string, lines: string): string {
-  if (!code.includes(spot)) throw new Error(`three.js has no ${spot} in this shader any more`);
-  return code.replace(spot, () => lines);
+/** What a wave has on the graphics card. The last two come with its light. */
+interface Tables {
+  shape: DataTexture;
+  drift: DataTexture;
+  light: DataTexture;
+  roof: DataTexture;
 }
+const PARTS: [keyof Tables, (sheet: SurfSheet, baked: Baked | null) => DataTexture | null][] = [
+  ['shape', ({ drawn, table }) => numbers(drawn, table.columns, table.rows)],
+  ['drift', ({ drift, table }) => numbers(drift, table.columns, table.rows)],
+  ['light', ({ table }, baked) => baked && numbers(baked.light, table.columns, table.rows)],
+  ['roof', (_, baked) => baked && numbers(baked.roof, ROOF.wide, ROOF.tall, true)],
+];
 
-const lap = (metres: number) => metres - Math.floor(metres / REPEAT) * REPEAT;
-
-/** The wave being surfed, and the sea all around it. */
-export class SurfWaveSurface {
-  readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
+/** The wave being surfed, the whitewater on it, and the sea all around it. */
+export class SurfWaveSurface implements Cloud {
+  readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   /** Reads the same table for the camera and the spray. Null when not surfing. */
   sheet: SurfSheet | null = null;
   readonly track = new SurfTrack();
+  private tables: Partial<Tables> = {};
   /** The corners for a right and for a left, by columns and side. Most waves share them. */
   private readonly laidOut = new Map<string, BufferGeometry>();
   /** The next wave, with its tables already on the graphics card. */
-  private coming: { sheet: SurfSheet; tables: DataTexture[] } | null = null;
-  private readonly uniforms = {
-    waveTable: { value: null as DataTexture | null },
-    waveDrift: { value: null as DataTexture | null },
-    surfTile: { value: surfTexture() },
-    surfTrack: { value: this.track.target.texture },
-    waveAt: { value: new Vector4() },
-    waveSize: { value: new Vector4() },
-    waveRest: { value: new Vector2() },
-    waveTime: { value: 0 },
-    waveHeight: { value: 1 },
-    veil: { value: 0 },
-    veilAt: { value: new Vector3() },
-  };
+  private coming: { sheet: SurfSheet; tables: Partial<Tables> } | null = null;
+  /** Everything worked out about waves that may be ridden again. */
+  private readonly known = new WeakMap<SurfWave, SurfSheet>();
+  private readonly whitewater: ShaderMaterial;
+  private readonly sun: DirectionalLight;
+  private readonly uniforms;
 
-  constructor() {
-    const material = new MeshStandardMaterial({
-      roughness: 1, side: 2, envMapIntensity: 0.8,
-      // A planing board presses a hollow into the water. The water here has none, so it is drawn slightly
-      // further away than it is, which keeps it from covering the deck.
-      polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 9000,
-    });
-    material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms);
-      let code = swap(shader.vertexShader, '#include <common>', `#include <common>\n${TABLE_CODE}\n${WATER_VARYINGS}`);
-      code = swap(code, '#include <beginnormal_vertex>', SHAPE_CODE);
-      shader.vertexShader = swap(code, '#include <begin_vertex>', 'vec3 transformed = vec3(spot.x + waveAt.x, spot.yz);');
-      code = swap(shader.fragmentShader, '#include <common>', `#include <common>\n${WATER_UNIFORMS}\n${WATER_VARYINGS}`);
-      code = swap(code, '#include <color_fragment>', WATER_COLOUR);
-      code = swap(code, '#include <roughnessmap_fragment>', WATER_ROUGHNESS);
-      code = swap(code, '#include <normal_fragment_maps>', WATER_NORMAL);
-      code = swap(code, '#include <lights_fragment_end>', WATER_SHINE);
-      shader.fragmentShader = swap(code, '#include <emissivemap_fragment>', WATER_GLOW);
+  constructor(renderer: WebGLRenderer, sky: SurfSky, sun: DirectionalLight) {
+    const tiles = surfTiles(renderer);
+    this.sun = sun;
+    this.uniforms = {
+      ...sky.uniforms, rippleTile: { value: tiles.ripple }, foamTile: { value: tiles.foam }, heapTile: { value: tiles.heap },
+      waveTable: { value: null as Texture | null }, waveDrift: { value: null as Texture | null }, waveLight: { value: null as Texture | null }, roofMap: { value: null as Texture | null },
+      surfTrack: { value: this.track.target.texture }, trackSize: { value: REPEAT },
+      waveAt: { value: new Vector4() }, waveSize: { value: new Vector4() }, unit: { value: 1 }, crestAt: { value: 0 }, baked: { value: 0 },
+      turns: { value: new Vector3(...TURNS) }, roofSpan: { value: new Vector4(ROOF.back, ROOF.front, ROOF.first, ROOF.last) },
+      time: { value: 0 }, eye: { value: new Vector3() }, boardAt: { value: new Vector3() }, veil: { value: 0 }, veilAt: { value: new Vector3() },
+      fine: { value: 1 }, heaps: { value: 0 },
+      absorb: { value: new Color(0.80, 0.12, 0.135) }, scatter: { value: new Color(0.8, 1, 0.85) }, glowSize: { value: 1.25 },
+      shadowMap: { value: null as Texture | null }, shadowPlace: { value: new Matrix4() }, shadows: { value: 0 },
+      depthMap: { value: null as Texture | null }, unproject: { value: new Matrix4() }, pixelAngle: { value: 0.001 },
     };
-    this.mesh = new Mesh(new BufferGeometry(), material);
+    this.mesh = new Mesh(new BufferGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: this.uniforms, side: 2 }));
     this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
     this.mesh.visible = false;
+    this.whitewater = fullscreen(WHITEWATER, this.uniforms);
+  }
+
+  /** Leaves out the finest ripples and bubbles, or draws whitewater as part of the sheet. */
+  detail(fine: boolean, whitewater: boolean): void {
+    this.uniforms.fine.value = fine ? 1 : 0;
+    this.uniforms.heaps.value = whitewater ? 0 : 1;
+  }
+
+  /** Whether there is whitewater to draw on top of the sheet. */
+  get cloud(): Cloud | null {
+    return this.uniforms.heaps.value === 0 && this.tables.roof ? this : null;
   }
 
   private corners(columns: number, side: number): BufferGeometry {
     const key = `${columns} ${side}`;
     let geometry = this.laidOut.get(key);
-    if (!geometry) this.laidOut.set(key, (geometry = sheet(columns, side)));
+    if (!geometry) this.laidOut.set(key, (geometry = corners(columns, side)));
     return geometry;
   }
 
-  /** Does one part of getting the next wave ready. Call it once a picture, so none of them is late. */
-  prepare(sheet: SurfSheet, renderer: WebGLRenderer): void {
-    if (this.sheet?.wave === sheet.wave) return;
-    if (this.coming?.sheet !== sheet) {
-      if (this.coming) for (const table of this.coming.tables) table.dispose();
-      this.coming = { sheet, tables: [] };
-    }
-    const { tables } = this.coming;
-    const { rows, columns } = sheet.table;
-    if (tables.length < 2) {
-      const table = numbers(tables.length ? sheet.drift : sheet.drawn, columns, rows);
+  /** Puts one more part of a wave on the graphics card. Returns false when there is nothing left to do. */
+  private load(tables: Partial<Tables>, sheet: SurfSheet, renderer: WebGLRenderer): boolean {
+    for (const [name, make] of PARTS) {
+      if (tables[name]) continue;
+      const table = make(sheet, sheet.baked);
+      if (!table) return false;
       renderer.initTexture(table);
-      tables.push(table);
-    } else this.corners(columns, sheet.wave.side);
+      tables[name] = table;
+      return true;
+    }
+    return false;
+  }
+
+  /** Does one part of getting a wave ready, the next one or the one being ridden. Call it once a picture, so none of them is late. */
+  prepare(sheet: SurfSheet, renderer: WebGLRenderer): void {
+    // Nothing is coming when nobody is surfing.
+    if (!this.sheet) return;
+    if (this.sheet.wave === sheet.wave) {
+      // It was needed before its light was worked out. Here is the light.
+      this.sheet.baked ??= sheet.baked;
+      this.load(this.tables, this.sheet, renderer);
+      return;
+    }
+    if (this.coming?.sheet !== sheet) {
+      if (this.coming) for (const table of Object.values(this.coming.tables)) table.dispose();
+      this.coming = { sheet, tables: {} };
+      this.known.set(sheet.wave, sheet);
+    }
+    if (!this.load(this.coming.tables, sheet, renderer)) this.corners(sheet.table.columns, sheet.wave.side);
   }
 
   /** z is the rider's, and originX is where the picture's zero is. */
-  follow(wave: SurfWave | null, time: number, z: number, originX: number): void {
+  follow(wave: SurfWave | null, time: number, z: number, originX: number, dt: number): void {
     this.mesh.visible = wave !== null;
     const { uniforms } = this;
     if (!wave) {
@@ -210,27 +178,54 @@ export class SurfWaveSurface {
     }
     if (wave !== this.sheet?.wave) {
       const ready = this.coming?.sheet.wave === wave ? this.coming : null;
-      this.sheet = ready?.sheet ?? new SurfSheet(wave, time);
-      const { rows, columns, from, spacing } = wave.table;
-      uniforms.waveTable.value?.dispose();
-      uniforms.waveDrift.value?.dispose();
-      uniforms.waveTable.value = ready?.tables[0] ?? numbers(this.sheet.drawn, columns, rows);
-      uniforms.waveDrift.value = ready?.tables[1] ?? numbers(this.sheet.drift, columns, rows);
+      this.sheet = ready?.sheet ?? this.known.get(wave) ?? new SurfSheet(wave, time);
+      this.known.set(wave, this.sheet);
+      for (const table of Object.values(this.tables)) table.dispose();
+      this.tables = ready?.tables ?? {};
       if (ready) this.coming = null;
+      for (const [name, make] of PARTS) this.tables[name] ??= make(this.sheet, this.sheet.baked) ?? undefined;
+      const { rows, columns, from, spacing } = wave.table;
+      uniforms.waveTable.value = this.tables.shape!;
+      uniforms.waveDrift.value = this.tables.drift!;
       uniforms.waveSize.value.set(rows, columns, from, spacing);
-      uniforms.waveHeight.value = wave.height;
+      uniforms.unit.value = wave.height / 2;
+      uniforms.baked.value = this.tables.light ? 1 : 0;
       this.mesh.geometry = this.corners(columns, wave.side);
       this.track.clear();
     }
+    uniforms.waveLight.value = this.tables.light ?? this.tables.shape!;
+    uniforms.roofMap.value = this.tables.roof ?? null;
+    if (this.tables.light) uniforms.baked.value = Math.min(1, uniforms.baked.value + dt / DAWN);
     const crest = wave.crestX(time);
     const broken = wave.breakZ(time);
     uniforms.waveAt.value.set(crest - originX, broken, wave.side, Math.abs(z - broken) < OUT_OF_SIGHT ? broken : Math.round(z / COARSE) * COARSE);
-    uniforms.waveRest.value.set(lap(crest), z - lap(z));
-    // Kept short, so it stays exact on a long ride. Everything it moves repeats in this time.
-    uniforms.waveTime.value = time % (REPEAT * 10);
+    uniforms.crestAt.value = crest;
+    uniforms.time.value = time;
   }
 
-  /** Lets the player see a rider the wave has covered. At is the rider as the camera sees them, and much runs from 0 to 1. */
+  /** The last things the water needs before a picture: where it is seen from, where the board is, and the shadow map. */
+  look(camera: PerspectiveCamera, board: Vector3): void {
+    const { uniforms, sun } = this;
+    camera.updateMatrixWorld();
+    uniforms.eye.value.copy(camera.position);
+    uniforms.boardAt.value.copy(board);
+    const map = sun.shadow.map?.depthTexture ?? null;
+    uniforms.shadowMap.value = map;
+    uniforms.shadows.value = map ? 1 : 0;
+    // The same matrix object three.js fills in while it draws the shadow, just before the water.
+    uniforms.shadowPlace.value = sun.shadow.matrix;
+  }
+
+  /** Draws the whitewater for the film. */
+  paint(renderer: WebGLRenderer, into: WebGLRenderTarget, depth: Texture, camera: PerspectiveCamera): void {
+    const { uniforms } = this;
+    uniforms.depthMap.value = depth;
+    uniforms.unproject.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
+    uniforms.pixelAngle.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / into.height;
+    paint(renderer, this.whitewater, into);
+  }
+
+  /** Lets the player see a rider the wave has covered. Much runs from 0 to 1. */
   seeThrough(at: Vector3, much: number): void {
     this.uniforms.veilAt.value.copy(at);
     this.uniforms.veil.value = much;

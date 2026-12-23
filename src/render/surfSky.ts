@@ -34,7 +34,8 @@ export class SurfSky {
       glslVersion: GLSL3, vertexShader: SKY_VERTEX, fragmentShader: COMMON + SKY_LOOKUP + SKY_FRAGMENT, uniforms, side: BackSide, depthWrite: false,
     }));
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -2;
+    // After the water, so the card only draws the part that shows.
+    this.dome.renderOrder = 1;
 
     const pmrem = new PMREMGenerator(renderer);
     const alone = new Scene();

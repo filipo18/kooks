@@ -35,7 +35,7 @@ export class Film {
   private readonly plain = fullscreen(PLAIN, { picture: this.from });
   private readonly finish = fullscreen(FINISH, {
     picture: { value: null }, spill: { value: null }, volume: { value: null }, exposure: { value: EXPOSURE }, time: { value: 0 }, pixel: { value: new Vector2() },
-    clouds: { value: 0 }, spills: { value: 0 },
+    depthMap: { value: null as Texture | null }, reach: { value: new Vector2() }, clouds: { value: 0 }, spills: { value: 0 },
   });
   /** Everything film needs, or what plain drawing needs. Never both, because they are large. */
   private rolls: { picture: WebGLRenderTarget; cloud: WebGLRenderTarget; developed: WebGLRenderTarget; steps: WebGLRenderTarget[] } | null = null;
@@ -110,6 +110,8 @@ export class Film {
     uniforms.picture.value = picture.texture;
     uniforms.volume.value = puffs.texture;
     uniforms.spill.value = steps[0].texture;
+    uniforms.depthMap.value = picture.depthTexture;
+    uniforms.reach.value.set(camera.near, camera.far);
     uniforms.clouds.value = cloud ? 1 : 0;
     uniforms.spills.value = this.spills ? 1 : 0;
     uniforms.time.value = time % 10;

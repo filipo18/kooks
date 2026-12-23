@@ -20,6 +20,9 @@ uniform float time;
 uniform vec2 pixel;
 /** 1 with whitewater, and with light spilling over, to put in. */
 uniform float clouds;
+uniform highp sampler2D depthMap;
+/** The camera's nearest and furthest, m. */
+uniform vec2 reach;
 uniform float spills;
 in vec2 vUv;
 out vec4 outColour;
@@ -34,10 +37,36 @@ vec3 develop(vec3 x) {
   vec3 b = x * (2.23 * x + 0.58) + 0.135;
   return clamp(a / b, 0.0, 1.0);
 }
+float farAt(ivec2 at) {
+  float z = texelFetch(depthMap, at, 0).r;
+  return reach.x * reach.y / (reach.y - z * (reach.y - reach.x));
+}
+/**
+ * The whitewater is drawn at half size. Next to an edge, like the rider's, spreading it out would leave a halo, so
+ * there it is taken from the neighbour that is about as far away as this pixel.
+ */
+vec4 whitewater() {
+  ivec2 most = textureSize(depthMap, 0) - 1;
+  ivec2 half2 = textureSize(volume, 0) - 1;
+  vec2 at = vUv * vec2(textureSize(volume, 0)) - 0.5;
+  ivec2 low = ivec2(floor(at));
+  float here = farAt(ivec2(gl_FragCoord.xy));
+  float best = 1e9, least = 1e9, most4 = 0.0;
+  ivec2 pick = low;
+  for (int i = 0; i < 4; i++) {
+    ivec2 to = clamp(low + ivec2(i & 1, i >> 1), ivec2(0), half2);
+    float far = farAt(min(to * 2 + 1, most));
+    least = min(least, far);
+    most4 = max(most4, far);
+    if (abs(far - here) < best) { best = abs(far - here); pick = to; }
+  }
+  if (max(most4, here) - min(least, here) < 0.12 * here) return texture(volume, vUv);
+  return texelFetch(volume, pick, 0);
+}
 void main() {
   vec3 colour = texture(picture, vUv).rgb;
   if (clouds > 0.5) {
-    vec4 white = texture(volume, vUv);
+    vec4 white = whitewater();
     colour = colour * white.a + white.rgb;
   }
   if (spills > 0.5) colour += texture(spill, vUv).rgb * 0.018;
