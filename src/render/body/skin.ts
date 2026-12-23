@@ -1,4 +1,4 @@
-import { MeshStandardMaterial, Vector3, type Texture, type WebGLRenderer } from 'three';
+import { MeshStandardMaterial, Vector3, type WebGLRenderer } from 'three';
 import { drawOnto } from '../drawOnto.ts';
 import { SUIT_FRAGMENT, SUIT_VERTEX } from '../shaders/suit.ts';
 import { BONES } from './bones.ts';
@@ -9,26 +9,22 @@ const WIDE = 2048;
 /** The eyes' picture: where its middle is, and how far a half turn of the eye is from it. Also in scripts/makeSurfer.ts. */
 const EYE = new Vector3(0.9, 0.9, 0.07);
 
-/** Draws the body's two pictures once: colour with roughness, and the slopes of seams and drops with the slopes of folds. */
-const draw = (renderer: WebGLRenderer, { joints: J, full }: BodyFile) => drawOnto(renderer, full, SUIT_VERTEX, SUIT_FRAGMENT, {
+/** Draws the body's two pictures once: colour with roughness, and the slopes of seams and skin with the slopes of folds. */
+const draw = (renderer: WebGLRenderer, { joints: J, full, rider }: BodyFile) => drawOnto(renderer, full, SUIT_VERTEX, SUIT_FRAGMENT, {
   ...Object.fromEntries(['shoulder', 'elbow', 'hand', 'hip', 'knee', 'foot', 'toes', 'eye'].map((name) => [name, { value: J[`${name}R`] }])),
+  rider: { value: { maya: 0, teo: 1, noa: 2, sal: 3 }[rider] },
+  lip: { value: J.lip }, corner: { value: J.corner }, lid: { value: J.lid }, lower: { value: J.lower },
   head: { value: J.head }, neck: { value: J.neck1 }, tips: { value: [1, 2, 3, 4, 5].map((f) => J[`finger${f}4R`]) }, middleOfEye: { value: EYE },
 }, WIDE, WIDE);
-
-const made = new WeakMap<WebGLRenderer, { look: Texture; slopes: Texture }>();
 
 /** How far each joint is bent, 0 to 1, in the order of the bones. */
 export type Bends = { value: Float32Array };
 
 /** Rubber and skin: a plain material that reads the pictures above, and deepens the folds where a joint is bent. */
 export function suitMaterial(renderer: WebGLRenderer, body: BodyFile, bends: Bends): MeshStandardMaterial {
-  let maps = made.get(renderer);
-  if (!maps) {
-    const [look, slopes] = draw(renderer, body);
-    maps = { look, slopes };
-    made.set(renderer, maps);
-  }
-  const material = new MeshStandardMaterial({ map: maps.look, normalMap: maps.slopes, roughness: 1, metalness: 0 });
+  const [look, slopes] = draw(renderer, body);
+  const material = new MeshStandardMaterial({ map: look, normalMap: slopes, roughness: 1, metalness: 0 });
+  material.addEventListener('dispose', () => look.renderTarget?.dispose());
   material.onBeforeCompile = (shader) => {
     shader.uniforms.bends = bends;
     shader.vertexShader = shader.vertexShader
@@ -44,7 +40,7 @@ export function suitMaterial(renderer: WebGLRenderer, body: BodyFile, bends: Ben
       .replace('#include <map_fragment>', 'vec4 look = texture2D(map, vMapUv);\ndiffuseColor.rgb *= pow(look.rgb, vec3(2.2));')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // Diffuse bounce from the bright water below the rider.
-        reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.10, 0.125, 0.135)
+        reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.135, 0.13, 0.12)
           * (1.0 - 0.6 * inverseTransformDirection(geometryNormal, viewMatrix).y);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = look.a;')
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
@@ -55,7 +51,7 @@ export function suitMaterial(renderer: WebGLRenderer, body: BodyFile, bends: Ben
           vec3 wrap = vec3(0.42, 0.23, 0.13);
           vec3 spread = max(vec3(0.0), facingSun + wrap) / ((1.0 + wrap) * (1.0 + wrap));
           vec3 scattered = directLight.color * BRDF_Lambert(material.diffuseColor) * spread;
-          reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, scattered, 0.5 * vSkin);
+          reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, scattered, 0.68 * vSkin);
         #endif`)
       .replace('#include <normal_fragment_maps>', `
         vec4 slopes = texture2D(normalMap, vNormalMapUv) * 2.0 - 1.0;

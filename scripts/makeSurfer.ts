@@ -23,10 +23,10 @@ function portrait(rider: RiderId) {
   const origin = rider === 'noa' ? 'african' : 'caucasian';
   const expression = 'expression/units/' + origin + '/';
   const [muscle, slim, older, ideal, smile, squint] = {
-    maya: [0.6, 0.4, 0, 0.7, 0.36, 0.29],
-    teo: [0.84, 0.08, 0, 0.58, 0.27, 0.36],
-    noa: [0.68, 0.3, 0, 0.45, 0.45, 0.23],
-    sal: [0.52, 0.37, 0.72, 0.35, 0.24, 0.42],
+    maya: [0.6, 0.4, 0, 0.7, 0.49, 0.37],
+    teo: [0.84, 0.08, 0, 0.58, 0.34, 0.21],
+    noa: [0.68, 0.3, 0, 0.45, 0.52, 0.34],
+    sal: [0.52, 0.37, 0.72, 0.35, 0.32, 0.22],
   }[rider];
   const targets: [string, number][] = [];
   for (const [age, share] of [['young', 1 - older], ['old', older]] as const) {
@@ -41,7 +41,7 @@ function portrait(rider: RiderId) {
     }
   }
   targets.push(['head/head-oval', rider === 'maya' ? 0.58 : 0.15], ['head/head-square', rider === 'teo' ? 0.45 : 0],
-    ['chin/chin-width-incr', woman ? 0 : 0.24], ['mouth/mouth-angles-up', 0.3],
+    ['chin/chin-width-incr', woman ? 0 : 0.24], ['mouth/mouth-angles-up', 0.39],
     ['mouth/mouth-lowerlip-volume-incr', woman ? 0.2 : 0], ['mouth/mouth-upperlip-volume-incr', woman ? 0.29 : 0],
     ['mouth/mouth-laugh-lines-in', 0.4 * older], ['mouth/mouth-dimples-in', 0.2],
     [expression + 'mouth-corner-puller', smile], [expression + 'eyebrows-left-extern-up', 0.16],
@@ -238,6 +238,17 @@ function make(rider: RiderId) {
       return add(p, sub(m, p), share);
     });
   }
+  // Thicker lining over the chest hides the fine anatomy under the neoprene.
+  if (rider !== 'teo') {
+    for (let pass = 0; pass < 28; pass++) {
+      v = v.map((p, i) => {
+        const cover = smooth(0.109, 0.147, p[0]) * smooth(0.19, 0.085, Math.abs(p[2])) * smooth(0.16, 0.07, Math.abs(p[1] - 1.31));
+        if (!cover || !inBody.has(i)) return p;
+        const mean = [...near[i]].reduce((x, j) => x + v[j][0], 0) / near[i].size;
+        return [p[0] + (mean - p[0]) * 0.52 * cover, p[1], p[2]];
+      });
+    }
+  }
   // It bridges the hollow of the seat instead of going into it.
   for (let pass = 0; pass < 90; pass++) {
     v = v.map((p, i) => {
@@ -254,7 +265,7 @@ function make(rider: RiderId) {
       if (!inBody.has(i) || suit[i] < 0) return p;
       const loose = smooth(1.02, 0.72, p[1]);
       const round = unit([p[0] - 0.015, 0, p[2] - Math.sign(p[2]) * 0.095]);
-      return add(p, round, Math.min(0.034, Math.abs(p[2]) * 0.3) * loose);
+      return add(p, round, Math.min(0.019, Math.abs(p[2]) * 0.16) * loose * (1 + 0.19 * Math.cos(p[2] * 127 + p[1] * 7)));
     });
   }
   const out = normalsOf(v);
@@ -391,10 +402,12 @@ function make(rider: RiderId) {
       radius = Math.min(radius, height / dot(normal, ray));
     }
     if (!Number.isFinite(radius)) radius = 0.09;
-    const ear = smooth(0.75, 0.94, Math.abs(ray[2])) * smooth(0.03, -0.15, ray[1]);
-    return add(centre, ray, mix(radius, Math.min(radius, 0.078), ear) + lift);
+    const ear = smooth(0.48, 0.18, Math.abs(ray[0])) * smooth(0.12, -0.16, ray[1]) * smooth(0.28, 0.68, Math.abs(ray[2]));
+    const p = add(centre, ray, radius + lift);
+    p[2] = Math.sign(p[2]) * mix(Math.abs(p[2]), Math.min(Math.abs(p[2]), 0.068), ear);
+    return p;
   }
-  const LOCKS = rider === 'noa' ? 1230 : 780;
+  const LOCKS = rider === 'noa' ? 1150 : 1070;
   const KNOTS = 10;
   const hair: number[] = [];
   const tails = rider === 'maya' ? TAIL_LOCKS : 0;
@@ -418,21 +431,22 @@ function make(rider: RiderId) {
     const angle = l * 2.399963;
     const x = Math.cos(angle), z = Math.sin(angle);
     const recede = rider === 'sal' ? 0.2 * smooth(0.2, 0.65, x) : 0;
-    const edge = -0.91 + 0.76 * smooth(-0.74, -0.06, x) - 0.25 * smooth(0.08, 0.25, x)
-      + 0.61 * smooth(0.24, 0.52, x) + 0.34 * smooth(0.53, 0.95, x) + recede;
-    const latitude = mix(edge, 1.57, l % 4 === 0 ? 0 : chance() ** 1.5) + 0.07 * (chance() - 0.5);
+    const edge = -0.96 + 0.81 * smooth(-0.73, -0.1, x) - 0.35 * smooth(0.08, 0.32, x)
+      + 0.69 * smooth(0.31, 0.58, x) + 0.31 * smooth(0.58, 0.96, x) + recede;
+    const latitude = mix(edge, 1.57, l % 4 === 0 ? 0 : chance() ** 1.5) + 0.105 * (chance() - 0.5);
     const root: P = [x * Math.cos(latitude), Math.sin(latitude), z * Math.cos(latitude)];
     const crest = smooth(0.02, 0.65, root[1]);
     const turn = chance() - 0.5;
     const phase = chance() * 6.28;
-    const wave = rider === 'teo' ? 0.012 : 0.003;
+    const wave = rider === 'teo' ? 0.011 : 0.003;
+    const temple = smooth(0.44, 0.25, root[0]) * smooth(0.15, -0.1, root[1]);
     const length = mix(0.48, 0.86, chance()) * (1 + crest * 0.52);
-    const lift = mix(0.005, 0.015, chance()) + crest * (rider === 'teo' ? 0.034 : 0.009);
+    const lift = mix(0.005, 0.015, chance()) + crest * (rider === 'teo' ? 0.024 : 0.008);
     const toTie = unit(sub([...TIE], centre));
-    const sweep: P = rider === 'maya' ? toTie : [-0.8, -0.8 + 0.85 * crest, turn * 0.4 + 0.6 * crest];
+    const sweep: P = rider === 'maya' ? toTie : [-0.68, -0.66 + 0.92 * crest, turn * 0.49 + 0.63 * crest];
     const tangent = unit(add(sweep, root, -dot(sweep, root)));
     const across = cross(tangent, root);
-    const arc = rider === 'maya' ? Math.min(1.47, Math.acos(dot(root, toTie))) : length;
+    const arc = rider === 'maya' ? Math.min(1.47, Math.acos(dot(root, toTie))) : length * (1 - 0.64 * temple);
     const base = scalp(root, 0);
     for (let k = 0; k < KNOTS; k++) {
       const t = k / (KNOTS - 1);
@@ -443,9 +457,12 @@ function make(rider: RiderId) {
         const p = add(base, root, t * (lift + 0.018 * crest + 0.007) - 0.002);
         hair.push(...add(add(p, tangent, Math.cos(curl) * radius), across, Math.sin(curl) * radius));
       } else {
-        const way = add(add(root, tangent, Math.tan(t * arc)), across, t * (turn * 0.19 + wave * 10 * bend));
+        const twist = (rider === 'maya' ? 0.27 * Math.sin(root[2] * 4 - 0.8) * crest : 0) + turn * 0.34;
+        const way = add(add(root, tangent, Math.tan(t * arc)), across, t * (twist + wave * 18 * bend));
         const up = Math.sin(Math.min(1, t * 1.9) * 1.57) * (lift + wave * bend * (0.32 + crest * 0.68));
-        hair.push(...scalp(unit(way), up * (1 - 0.32 * t) - 0.002));
+        const p = scalp(unit(way), up * (1 - 0.32 * t) - 0.001);
+        if (rider !== 'maya' && rider !== 'sal' && p[1] < eye[1] - 0.055) p[1] = eye[1] - 0.055 + 0.15 * (p[1] - eye[1] + 0.055);
+        hair.push(...p);
       }
     }
   }
