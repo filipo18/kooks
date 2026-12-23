@@ -2,7 +2,9 @@ import {
   AddEquation, BufferAttribute, BufferGeometry, CustomBlending, DynamicDrawUsage, LinearFilter, MaxEquation, Mesh, OneFactor, OrthographicCamera,
   PlaneGeometry, RepeatWrapping, ReverseSubtractEquation, Scene, ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
-import { REPEAT } from './surfTextures.ts';
+
+/** Marks on the water repeat within this many metres. By then the old ones have faded. */
+export const REPEAT = 51.2;
 
 const SIZE = 1024;
 /** How long the smooth water and the foam beside it last, s. */

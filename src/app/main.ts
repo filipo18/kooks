@@ -86,6 +86,7 @@ function start(): void {
       if (change(key, value)) view.rebuild(game.tuning);
     },
     sound: (on) => (sound.on = on),
+    lighter: (on) => view.lighter(on),
     ride: () => JSON.stringify(game.recording),
   });
 
@@ -208,7 +209,7 @@ function start(): void {
     const took = last ? now - last : 0;
     last = now;
     game.frame(took / 1000, () => (state === 'playing' ? keyboard.read() : neutral));
-    if (game.waves.ready) view.prepare(game.waves.ready);
+    for (const sheet of game.waves.ready) view.prepare(sheet);
     view.render(game.pose, Math.min(0.1, took / 1000));
     if (state === 'playing') sound.update(game.pose);
     if (took) meter.add(took, game.physicsTime, game.physicsSteps, game.stepper.dropped);

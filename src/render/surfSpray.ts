@@ -1,6 +1,8 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Points, Quaternion, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3 } from 'three';
 import type { Pose } from './pose.ts';
+import { DROPS_FRAGMENT, DROPS_VERTEX } from './shaders/drops.ts';
 import type { SurfSheet } from './surfSheet.ts';
+import type { SurfSky } from './surfSky.ts';
 
 const MOST = 6000;
 /** How far from the rider the wave throws spray, m. */
@@ -8,59 +10,37 @@ const REACH = 26;
 
 /** Water thrown off the board, the lip and the whitewater. Each drop is thrown once, and the graphics card flies it from there. */
 export class SurfSpray {
-  readonly points: Points<BufferGeometry, ShaderMaterial>;
-  private readonly from = new BufferAttribute(new Float32Array(MOST * 3), 3);
-  private readonly speed = new BufferAttribute(new Float32Array(MOST * 3), 3);
+  readonly drops: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private readonly from = new InstancedBufferAttribute(new Float32Array(MOST * 3), 3);
+  private readonly speed = new InstancedBufferAttribute(new Float32Array(MOST * 3), 3);
   /** When it was thrown, how long it lasts, how big it is and how solid. */
-  private readonly kind = new BufferAttribute(new Float32Array(MOST * 4), 4);
+  private readonly kind = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
+  private readonly uniforms;
   private next = 0;
   private time = 0;
   private owedByBoard = 0;
   private owedByWave = 0;
 
-  constructor() {
-    const geometry = new BufferGeometry();
-    for (const [name, attribute] of [['position', this.from], ['speed', this.speed], ['kind', this.kind]] as const) {
+  constructor(sky: SurfSky) {
+    const geometry = new InstancedBufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    geometry.instanceCount = MOST;
+    for (const [name, attribute] of [['from', this.from], ['speed', this.speed], ['kind', this.kind]] as const) {
       attribute.setUsage(DynamicDrawUsage);
       geometry.setAttribute(name, attribute);
     }
-    this.points = new Points(geometry, new ShaderMaterial({
-      uniforms: { time: { value: 0 }, originX: { value: 0 }, tall: { value: 1000 } },
-      vertexShader: `
-        attribute vec3 speed;
-        attribute vec4 kind;
-        uniform float time;
-        uniform float originX;
-        uniform float tall;
-        varying float vSolid;
-        void main() {
-          float age = time - kind.x;
-          float left = 1.0 - age / max(kind.y, 0.001);
-          vSolid = kind.w * min(1.0, 2.0 * left) * min(1.0, age * 30.0 + 0.3);
-          // Air slows fine drops: speed dies away as exp(-drag * age).
-          const float drag = 1.3;
-          float gone = (1.0 - exp(-drag * age)) / drag;
-          vec3 at = position + speed * gone;
-          at.x -= originX;
-          at.y -= 9.81 * (age - gone) / drag;
-          vec4 seen = modelViewMatrix * vec4(at, 1.0);
-          gl_Position = left > 0.0 && age >= 0.0 ? projectionMatrix * seen : vec4(0.0, 0.0, 2.0, 1.0);
-          gl_PointSize = min(90.0, tall * kind.z * (1.0 + 2.2 * age * step(0.1, kind.z)) * projectionMatrix[1][1] / max(0.3, -seen.z));
-          // Too close to the lens it is only a blur in the way.
-          vSolid *= smoothstep(1.0, 3.5, -seen.z);
-        }`,
-      fragmentShader: `
-        varying float vSolid;
-        void main() {
-          float off = length(gl_PointCoord - 0.5) * 2.0;
-          float solid = vSolid * (1.0 - smoothstep(0.35, 1.0, off));
-          if (solid < 0.01) discard;
-          gl_FragColor = vec4(0.93, 0.97, 0.98, solid);
-        }`,
-      transparent: true, depthWrite: false,
+    this.uniforms = { ...sky.uniforms, clock: { value: 0 }, originX: { value: 0 }, tall: { value: 1000 }, eye: { value: new Vector3() }, going: { value: new Vector3() } };
+    this.drops = new Mesh(geometry, new ShaderMaterial({
+      glslVersion: GLSL3, vertexShader: DROPS_VERTEX, fragmentShader: DROPS_FRAGMENT, uniforms: this.uniforms, transparent: true, depthWrite: false,
     }));
-    this.points.frustumCulled = false;
-    this.points.renderOrder = 2;
+    this.drops.frustumCulled = false;
+    this.drops.renderOrder = 2;
+  }
+
+  /** Where the drops are seen from. */
+  look(eye: Vector3): void {
+    this.uniforms.eye.value.copy(eye);
   }
 
   clear(): void {
@@ -82,10 +62,11 @@ export class SurfSpray {
 
   update(pose: Pose, sheet: SurfSheet, dt: number, originX: number, pixelsTall: number): void {
     this.time += dt;
-    const { uniforms } = this.points.material;
-    uniforms.time.value = this.time;
+    const { uniforms } = this;
+    uniforms.clock.value = this.time;
     uniforms.originX.value = originX;
-    uniforms.tall.value = pixelsTall / 2;
+    uniforms.tall.value = pixelsTall;
+    uniforms.going.value.set(pose.boardVel[0], 0, pose.boardVel[2]);
     if (dt <= 0) return;
     const first = this.next;
     this.offBoard(pose, dt);
@@ -111,7 +92,7 @@ export class SurfSpray {
   private offBoard(pose: Pose, dt: number): void {
     if (pose.mode !== 'riding' || pose.clearance > 0.02) return;
     const kilowatts = pose.splash / 1000;
-    const hard = Math.min(1, Math.max(0, kilowatts - 0.9) / 4);
+    const hard = Math.min(1, Math.max(0, kilowatts - 0.6) / 2.6);
     this.owedByBoard += (40 + 60 * Math.min(1, kilowatts) + 2200 * hard) * dt;
     const turn = new Matrix4().makeRotationFromQuaternion(new Quaternion(...pose.boardRot));
     const nose = new Vector3().setFromMatrixColumn(turn, 0);
@@ -130,7 +111,7 @@ export class SurfSpray {
       const kept = 0.15 + 0.4 * Math.random();
       const speed = [0, 1, 2].map((k) => kept * v[k] + quick * out * side.getComponent(k) + (Math.random() - 0.5) * 0.9);
       const fine = Math.random();
-      this.throwDrop(at[0], at[1], at[2], speed[0], speed[1] + lift, speed[2], 0.35 + 0.65 * Math.random(), fine < 0.85 ? 0.018 + 0.028 * Math.random() : 0.12 + 0.25 * hard * Math.random(), fine < 0.85 ? 0.85 : 0.13);
+      this.throwDrop(at[0], at[1], at[2], speed[0], speed[1] + lift, speed[2], 0.35 + 0.65 * Math.random(), fine < 0.85 ? 0.018 + 0.028 * Math.random() : 0.15 + 0.35 * hard * Math.random(), fine < 0.85 ? 0.95 : 0.12 + 0.12 * hard);
     }
   }
 
