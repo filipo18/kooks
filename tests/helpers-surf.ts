@@ -86,6 +86,8 @@ export interface SurferPlan {
   high?: number;
   /** How steeply they mean to cross the wave between turns, degrees. */
   angle?: number;
+  /** How long before the turn should bite they press, s. They learn this from the feel of the board. */
+  lead?: number;
   /** Holds S through the bottom turns, and through the top turns. */
   tail?: [boolean, boolean];
   /** Bends the legs on the way into a turn and pushes through it. */
@@ -119,7 +121,7 @@ export class KeySurfer {
   private readonly coming: { at: number; keys: { edge: number; trim: number; crouch: boolean } }[] = [];
 
   constructor(plan: SurferPlan = {}) {
-    this.plan = { low: 0.3, high: 0.7, angle: 30, tail: [false, false], pump: false, error: 0.1, delay: 0.2, seed: 1, ...plan };
+    this.plan = { low: 0.3, high: 0.7, angle: 30, lead: 0.3, tail: [false, false], pump: false, error: 0.1, delay: 0.2, seed: 1, ...plan };
     this.next = random(this.plan.seed);
   }
 
@@ -132,8 +134,8 @@ export class KeySurfer {
     const then = seen[Math.max(0, seen.length - 1 - late)];
     const before = seen[Math.max(0, seen.length - 1 - late - 12)];
     // What it will be by the time the key goes down, going by the last tenth of a second they saw.
-    const ahead = plan.delay + plan.error;
-    const height = then.height + then.climb * ahead;
+    const ahead = plan.delay;
+    const height = then.height + then.climb * (plan.delay + plan.lead);
     const angle = then.angle + (then.angle - before.angle) * 10 * (ahead + EASES_OFF);
 
     const press = (way: 1 | -1 | 0) => {

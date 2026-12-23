@@ -67,6 +67,8 @@ export class Surfer {
   private rise = 0;
   /** How much the water ahead rises over the line of the board, rad. */
   private ahead = 0;
+  private further = 0;
+  private hang = 0;
   private readonly lastN: Vec3 = [0, 1, 0];
   /** How hard the shape of the water presses the rider onto the board on top of gravity, m/s2. */
   private hollow = 0;
@@ -90,6 +92,7 @@ export class Surfer {
   private aheadVel = 0;
   private bankHabit = 0;
   private reach = 0;
+  private reachVel = 0;
   wantedBank = 0;
   dbgBack = 0;
   dbgPress = 0;
@@ -105,8 +108,8 @@ export class Surfer {
     this.effort = 1;
     this.legTarget = STANDING;
     this.pushing = this.crouched = false;
-    this.lean = this.rise = this.ahead = this.edge = this.trim = this.turn = this.swing = this.swingVel = 0;
-    this.leanGoal = this.leanGoalVel = this.leanVel = this.aheadVel = this.bankHabit = this.reach = this.spring = this.hollow = 0;
+    this.further = this.hang = this.lean = this.rise = this.ahead = this.edge = this.trim = this.turn = this.swing = this.swingVel = 0;
+    this.leanGoal = this.leanGoalVel = this.leanVel = this.aheadVel = this.bankHabit = this.reach = this.reachVel = this.spring = this.hollow = 0;
     this.letGo = 1;
     this.fresh = true;
   }
@@ -144,8 +147,8 @@ export class Surfer {
     lastN.splice(0, 3, ...n);
     this.rise = rise;
 
-    water.sample(pos[0] + vel[0] * LOOKS_AHEAD, pos[1] + vel[1] * LOOKS_AHEAD, pos[2] + vel[2] * LOOKS_AHEAD, time + LOOKS_AHEAD, sample);
-    this.ahead += (-Math.asin(clamp(dot(sample.normal, f), -1, 1)) - this.ahead) * feels;
+    this.ahead += (this.look(water, time, pos, vel, LOOKS_AHEAD) - this.ahead) * feels;
+    this.further += (this.look(water, time, pos, vel, E('LA', 0.4)) - this.further) * feels;
 
     const pushes = 1 - Math.exp(-step / PUSH_FEEL);
     for (let i = 0; i < 3; i++) {
@@ -154,6 +157,17 @@ export class Surfer {
     }
     this.fresh = false;
     this.bend(controls.crouch, airborne, falling, step, t);
+  }
+
+  /** How much the water rises over the line of the board where the turn will have taken it, rad. */
+  private look(water: Water, time: number, pos: Vec3, vel: Vec3, ahead: number): number {
+    const { f, r, sample } = this;
+    const across = 0.5 * ahead * ahead * this.turn;
+    const x = pos[0] + vel[0] * ahead + across * r[0];
+    const y = pos[1] + vel[1] * ahead + across * r[1];
+    const z = pos[2] + vel[2] * ahead + across * r[2];
+    water.sample(x, y, z, time + ahead, sample);
+    return -Math.asin(clamp(dot(sample.normal, f), -1, 1));
   }
 
   /** The deeper the bend, the harder and further the legs push when Space is let go. */
@@ -232,7 +246,7 @@ export class Surfer {
     const keyed = this.edge * (t.surfLean + t.surfDrive * driving) * DEG * hold;
     const asked = keyed + Math.atan(this.trimLine(body.vel, speed) / GRAVITY);
     const quick = E('LQ', 9);
-    const swing = asked * this.swing < 0 || Math.abs(asked) < Math.abs(this.swing) ? E('LO', 2.6) : E('LR', 1.3);
+    const swing = asked * this.swing < 0 || Math.abs(asked) < Math.abs(this.swing) ? E('LO', 4) : E('LR', 1.8);
     this.swingVel = clamp(this.swingVel + (quick * quick * (asked - this.swing) - 2 * quick * this.swingVel) * dt, -swing, swing);
     this.swing += this.swingVel * dt;
     this.turn = GRAVITY * Math.tan(this.swing) * (pressing / GRAVITY) ** E('PX', 0.5);
@@ -244,7 +258,7 @@ export class Surfer {
     const leanVelError = this.leanVel - this.leanGoalVel;
 
     // --- Side to side: bank the board to stay under the lean.
-    this.bankHabit = clamp(this.bankHabit + 4 * leanError * wetness * dt, -0.7, 0.7);
+    this.bankHabit = clamp(this.bankHabit + E('HG', 0) * leanError * wetness * dt, -E('HL', 0.7), E('HL', 0.7));
     const touch = Math.min(1, (11 / Math.max(speed, 1)) ** 2);
     const steer = clamp(touch * (t.balanceStrength * leanError + 1.4 * t.leanDamping * leanVelError), -0.6, 0.6);
     const tilt = (t.surfTilt + t.surfDrive * driving) * DEG;
@@ -254,14 +268,21 @@ export class Surfer {
 
     // --- Front to back.
     const working = Math.min(1.5, Math.abs(this.turn) / GRAVITY);
-    const back = -E('HB', 0.08) - 0.06 * working;
-    const off = hipsAhead - back - this.reach;
+    const quickBack = E('QB', 0.12) * smoothstep(E('Q0', 8), E('Q1', 12), speed);
+    const back = -E('HB', 0.08) - 0.06 * working - quickBack;
+    const hang = -E('DH', 0.6) * clamp(this.further - 0.05, 0, 0.4) * smoothstep(3, 7, speed);
+    const hangVel = clamp(8 * (hang - this.hang), -E('HR', 0.6), 0.3);
+    this.hang += hangVel * dt;
+    const off = hipsAhead - back - this.reach - this.hang;
     const digging = E('DG', 1) * clamp(this.ahead - E('DM', 0.05), 0, 0.5) * smoothstep(3, 7, speed);
-    const wantedPress = clamp(0.02 + this.trim * E('WS', 0.16) - E('WT', 0.1) * working - 0.5 * digging - E('PG', 4) * Math.max(0, E('PF', 8) * DEG - pitch), E('PM', -0.36), 0.22);
+    const wantedPress = clamp(0.02 - E('QP', 1) * quickBack + E('HW', 1) * this.hang + this.trim * E('WS', 0.16) - E('WT', 0.1) * working - 0.5 * digging - E('PG', 4) * Math.max(0, E('PF', 8) * DEG * clamp((8 / Math.max(speed, 1)) ** E('PV', 2), 0.4, 1.3) - pitch), E('PM', -0.36), 0.22);
     this.dbgBack = back; this.dbgPress = wantedPress;
-    const noseRoom = clamp(E('NR', 0.4) * (1 - 0.6 * smoothstep(5, 9, speed)) + 7 * Math.min(0, pitch - 2 * DEG), -0.2, 0.4);
-    const pressAhead = clamp(wantedPress + 3 * off + 0.32 * this.aheadVel, E('PM', -0.36) - 0.08, noseRoom);
-    this.reach = clamp(this.reach - E('IF', 3) * (pressAhead - wantedPress) * wetness * dt, -0.35, 0.25);
+    const noseRoom = clamp(E('NR', 0.4) * (1 - 0.6 * smoothstep(5, 9, speed)) + 7 * Math.min(0, pitch - E('NP', 2) * DEG) - E('NA', 0) * clamp(this.further, 0, 0.4), E('NM', -0.2), 0.4);
+    const movingTo = E('TV', 1) * (this.reachVel + hangVel);
+    const pressAhead = clamp(wantedPress + 3 * off + 0.32 * (this.aheadVel - movingTo), E('PM', -0.36) - 0.08, noseRoom);
+    const reach = clamp(this.reach + clamp(-E('IF', 3) * (pressAhead - wantedPress), -E('RR', 0.5), E('RR', 0.5)) * wetness * dt, -E('RL', 0.35), 0.25);
+    this.reachVel += ((reach - this.reach) / dt - this.reachVel) * sense;
+    this.reach = reach;
     const force = clamp(body.legForce, 200, 3500);
     const pressAcross = clamp(rollTorque / force, -0.19, 0.19);
     press[0] = approach(press[0], pressAhead, 9 * dt);
