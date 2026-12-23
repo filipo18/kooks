@@ -559,3 +559,45 @@ test('a crouch, an edge and a weight shift all at once is survivable', () => {
   ride(w, 1.5, () => ({ edge: 1, trim: 1, crouch: true, power: 1 }));
   expect(w.mode).toBe('riding');
 });
+
+test('S brakes a long board without throwing the rider over the tail', () => {
+  for (const boardLength of [1.9, 2.2, 2.4, 2.8]) for (const towSpeed of [6.5, 8, 11, 14]) {
+    const w = ride(world({ tuning: { boardLength, towSpeed } }), 5, (t) => ({ edge: t < 0.2 ? 0.6 : 0, trim: t > 1 ? -1 : 0 }));
+    expect(w.crashCause, `${boardLength} m board at ${towSpeed} m/s`).toBeNull();
+  }
+});
+
+test('S pressed as the board lands from a pop waits until the legs can take it', () => {
+  let falls = 0;
+  for (const towSpeed of [11, 14]) {
+    const next = random(77);
+    for (let i = 0; i < 30; i++) {
+      const [held, wait, every] = [0.15 + 0.4 * next(), 0.7 * next(), 1.4 + next()];
+      const w = ride(world({ seed: i + 1, tuning: { towSpeed } }), 8, (time) => {
+        const t = time % every - held - wait;
+        return { crouch: time % every < held, trim: t > -0.2 && t < 0.6 ? -1 : 0 };
+      });
+      if (w.crashCause || w.restarts) falls++;
+    }
+  }
+  expect(falls).toBeLessThan(6);
+});
+
+test.each([2.75, 3.5, 4.25])('S held behind a slow tow drags steadily, at %f m/s', (towSpeed) => {
+  const w = ride(world({ tuning: { towSpeed } }), 12, () => ({ trim: -1 }));
+  let slowest = Infinity;
+  let fastest = 0;
+  ride(w, 6, () => ({ trim: -1 }), () => {
+    slowest = Math.min(slowest, w.telemetry.speed);
+    fastest = Math.max(fastest, w.telemetry.speed);
+  });
+  expect(fastest - slowest).toBeLessThan(0.1);
+});
+
+test.each([[8, 2], [11, 3.5]])('S held after a turn still lets the rider settle behind the rope, at %i m/s', (towSpeed, most) => {
+  const w = ride(world({ tuning: { towSpeed } }), 1.5, () => ({ edge: 1 }));
+  let past = 0;
+  ride(w, 14, () => ({ trim: -1 }), () => { past = Math.max(past, -w.riderPos[2]); });
+  expect(past).toBeLessThan(most);
+  expect(Math.abs(w.riderPos[2])).toBeLessThan(1);
+});

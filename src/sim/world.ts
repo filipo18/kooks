@@ -211,9 +211,6 @@ const KNEES_SPARE = 0.06;
 const KNEES_FASTEST = 2;
 /** How much less gap a popping rider waits for in heavy water before pulling the board up, m per g. */
 const TUCK_SOONER = 0.3;
-/** Below the first speed S no longer brakes, and from the second it brakes fully, m/s. */
-const BRAKE_FROM = 2.5;
-const BRAKE_FULL = 5;
 /** How fast the rider sits back into a brake and gets up again, 1/s. */
 const BRAKE_IN = 5;
 const BRAKE_OUT = 2;
@@ -229,6 +226,10 @@ const BRAKE_FAST = 10;
 const BRAKE_HIPS_AFTER = 0.15;
 /** How fast the rider leans further back while the nose is too low, m/s for each radian. */
 const BRAKE_LEARN = 0.5;
+/** They stop leaning back, and come forward again, as the feet near this far back, m, at this many radians for each metre.
+ * Past that the feet can't catch them. */
+const BRAKE_FEET = -0.65;
+const BRAKE_FEET_GAIN = 15;
 /** Where a braking rider presses, m from the middle of the stance, and how far past the back foot that can go.
  * Past the back foot, the front foot pulls up on its strap. */
 const BRAKE_PRESS = -0.55;
@@ -241,6 +242,8 @@ const BRAKE_UNWIND = 0.25;
 const BRAKE_WOUND = 0.4;
 /** A rope that pulls them sideways harder than this, N, takes leaning against, and sitting back waits. */
 const BRAKE_SIDEWAYS = 200;
+/** How much of the lean that brings them home behind the rope they give up while braking. With all of it the brake makes them fall. */
+const BRAKE_HOME = 0.5;
 /** A swell that lifts or drops the rider faster than this, m/s, makes them stand up out of a brake to stay over the board. */
 const BRAKE_SWELL = 0.7;
 
@@ -1075,7 +1078,7 @@ export class World {
       const intoFace = tipped * this.edge < 0 ? Math.abs(this.edge) * tipped : 0;
       const turning = kite
         ? stance.steer(this.edge, (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving, boardVel[0], boardVel[2], kite, H)
-        : this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving + this.leanHome(speed) * (1 - this.braking);
+        : this.edge * (steady ? 1 : FREE_LEAN) * t.maxLean * DEG * carving + this.leanHome(speed) * (1 - BRAKE_HOME * this.braking);
       const wantedLean = turning / heavier + intoFace;
       const pace = kite ? stance.pace : 1;
       const eased = 1 - SLIDE_EASE * this.airDown * smoothstep(10 * DEG, 30 * DEG, Math.abs(slip));
@@ -1142,11 +1145,10 @@ export class World {
       // --- Weight back with no edge: sit back over the tail and hold the nose up, so the tail digs in and brakes.
       const wound = this.bodySpin[1] / (t.bodySwing + 1e-6);
       // Legs that load a jump or take a landing are needed right under the hips.
-      const jumping = this.wasCrouched || this.popping > 0 || this.absorbing > 0;
+      const jumping = this.wasCrouched || this.sprung > 0 || this.absorbing > 0;
       const [toX, toZ] = [this.towX - riderPos[0], -riderPos[2]];
       const sideways = (this.telemetry.tension * Math.abs(toX * r0 + toZ * r2)) / Math.hypot(toX, toZ);
       const wantedBrake = (kite || jumping ? 0 : wetness) * smoothstep(0.5, 1, -this.trim * (1 - Math.abs(this.edge)))
-        * smoothstep(BRAKE_FROM, BRAKE_FULL, speed)
         * (1 - smoothstep(BRAKE_WOUND, BRAKE_WOUND + 0.1, Math.abs(wound)))
         * (1 - smoothstep(BRAKE_SIDEWAYS, 2 * BRAKE_SIDEWAYS, sideways))
         * (1 - smoothstep(BRAKE_SWELL, 2 * BRAKE_SWELL, Math.abs(footing[4])));
@@ -1167,7 +1169,7 @@ export class World {
       else if (sat < 0) settle += Math.min(0, BRAKE_HIPS_AFTER - this.reach) * (-sat / before);
       this.brakeHips = sitting;
       const hurry = pressAhead > wantedPress && this.reach < HIPS_FORWARD ? CATCH_UP : 1;
-      const learning = LEAN_LEARNING * (kite ? KITE_LEARNING : 1) * hurry * (pressAhead - wantedPress) * (1 - brake) + BRAKE_LEARN * (nose - pitch) * brake;
+      const learning = LEAN_LEARNING * (kite ? KITE_LEARNING : 1) * hurry * (pressAhead - wantedPress) * (1 - brake) + BRAKE_LEARN * Math.min(nose - pitch, BRAKE_FEET_GAIN * (pressAhead - BRAKE_FEET)) * brake;
       this.reach = clamp(this.reach + settle + learning * wetness * H, -0.3, 0.55 + 0.5 * brake);
       this.reach += (SPIN_BRACE * Math.cos(slip) - this.reach) * round * SPIN_CATCH * H;
       if (this.reach > SLIDE_REACH) this.reach = Math.max(SLIDE_REACH, this.reach - SLIDE_GATHER * sliding * H);
