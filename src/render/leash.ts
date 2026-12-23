@@ -85,6 +85,7 @@ export class Leash {
     const weave = braid();
     weave.repeat.set(18, 3);
     const strap = new MeshStandardMaterial({ color: '#15181a', roughness: 0.72, normalMap: weave });
+    strap.addEventListener('dispose', () => weave.dispose());
     strap.normalScale.setScalar(0.35);
     this.cuff = new Mesh(cuffShape(body), strap);
     this.cuff.castShadow = this.cuff.receiveShadow = true;

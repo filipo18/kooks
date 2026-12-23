@@ -1,18 +1,24 @@
 // Makes the sky the game ships from a photographed one. It takes the photo's sun out, turns the sky so that spot stands
 // where the game's own sun is, and packs it into two small pictures. See docs/look-target.md for where the photo is from.
-// Usage: node scripts/makeSky.ts <photo.hdr> [folder] [quality]
+// Usage: node scripts/makeSky.ts <photo.hdr> [place] [quality]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { SUN } from '../src/render/sun.ts';
+import { BREAK_IDS, type BreakId } from '../src/sim/surf/breaks.ts';
+import { shore } from '../src/render/sky/shore.ts';
+import { daylight } from '../src/render/sun.ts';
 
-const [file, folder = 'src/render/sky', quality = '0.93'] = process.argv.slice(2);
+const [file, name, quality = '0.93'] = process.argv.slice(2);
+const place = (name || null) as BreakId | null;
+if (place && !BREAK_IDS.includes(place)) throw new Error('Unknown break');
+const { sun } = daylight(place);
+const folder = 'src/render/sky' + (place && place !== 'jetty' ? '/' + place : '');
 const WIDE = 4096;
 const TALL = 1024;
 /** The small picture: how bright each part of the sky is, so the large one only has to hold the detail. */
 const GAIN_WIDE = 128;
 const GAIN_TALL = 32;
 /** Mean light of the sky, in the game's units (20 000 cd/m2), straight up being worth the most. */
-const LIGHT = 0.27;
+const LIGHT = place === 'widow' ? 0.16 : place === 'nursery' ? 0.31 : place === 'point' ? 0.225 : 0.27;
 /** Nothing in the sky but the sun is brighter than this many times the mean. */
 const BRIGHTEST = 7;
 /** How far the green of blue sky is brought up towards its blue. */
@@ -58,13 +64,16 @@ let [most, sunX, sunY] = [0, 0, 0];
 for (let y = 4; y < tall / 2; y += 2) {
   for (let x = 4; x < wide - 4; x += 2) {
     let sum = 0;
-    for (let j = -4; j <= 4; j += 2) for (let i = -4; i <= 4; i += 2) sum += bright(...(data.subarray(((y + j) * wide + x + i) * 3, ((y + j) * wide + x + i) * 3 + 3) as unknown as [number, number, number]));
+    for (let j = -4; j <= 4; j += 2) for (let i = -4; i <= 4; i += 2) {
+      const at = ((y + j) * wide + x + i) * 3;
+      sum += bright(data[at], data[at + 1], data[at + 2]);
+    }
     if (sum > most) [most, sunX, sunY] = [sum, x, y];
   }
 }
 const photoUp = Math.PI * (0.5 - sunY / tall);
-const ourUp = Math.asin(SUN[1]);
-const ourRound = Math.atan2(SUN[2], SUN[0]);
+const ourUp = Math.asin(sun[1]);
+const ourRound = Math.atan2(sun[2], sun[0]);
 console.log(`the photo's sun stands ${((photoUp * 180) / Math.PI).toFixed(1)} degrees high, ours ${((ourUp * 180) / Math.PI).toFixed(1)}`);
 
 const sample = (x: number, y: number, k: number) => {
@@ -104,6 +113,16 @@ for (let i = 0; i < sky.length; i += 3) {
   sky[i + 1] += PURPLE * Math.max(0, sky[i + 2] - sky[i + 1]);
 }
 console.log(`${((100 * over) / (WIDE * TALL)).toFixed(2)}% was taken for sun`);
+
+// The break in the storm stays bright while the cloud base darkens. Late sun warms even the shaded clouds.
+if (place && place !== 'jetty') {
+  const warmth = { point: [1.32, 0.88, 0.62], nursery: [1.09, 1, 0.98], shelf: [0.85, 1.03, 1.15], widow: [0.83, 0.96, 1.05] }[place];
+  for (let i = 0; i < sky.length; i += 3) {
+    const contrast = place === 'widow' ? Math.min(1.7, (bright(sky[i], sky[i + 1], sky[i + 2]) / LIGHT) ** 1.35) : 1;
+    for (let k = 0; k < 3; k++) sky[i + k] *= warmth[k] * contrast;
+  }
+  shore(sky, WIDE, TALL, place);
+}
 
 // The brightest colour near each spot, a little wider than one square of the small picture.
 const gain = new Float32Array(GAIN_WIDE * GAIN_TALL);

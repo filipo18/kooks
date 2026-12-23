@@ -149,6 +149,15 @@ export class Panel {
     return label;
   }
 
+  /** Shows the settings as they are now, after another surfer or board has changed them. */
+  refresh(): void {
+    for (const [key, { input, show }] of this.rows) {
+      input.value = String(this.tuning[key]);
+      show();
+    }
+    this.write();
+  }
+
   private write(): void {
     this.text.value = JSON.stringify(this.tuning, null, 1);
   }

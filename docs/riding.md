@@ -1,8 +1,24 @@
-# Riding the first wave
+# Playing the season
 
-Press Enter to ride. **R** repeats the wave, **N** takes the next one and **P** switches to rope practice. To catch the wave yourself, open Settings with **T** and enable **Paddle into the wave**. Hold **W** to paddle and press **Space** once the wave carries you.
+**Begin the season**, pick Maya or Teo, and Mo sends you out. There are five breaks up the coast, each with two sessions and a heat. A session gives you a few waves and three goals, one star each. The first goal is the one that gets you through. Two stars at a break open its heat, and winning the heat opens the next break.
 
-The first wave breaks right. **D** takes you up the face toward the curling lip and **A** brings you back down. Swap those keys on a left.
+In the menus, use the arrow keys or WASD and **Enter**, or the mouse. **Esc** goes back. On the water, **N** takes the next wave, **R** takes the same one again and **Esc** pauses. In a session both keys use up a wave, and in a heat a wave with a score isn’t ridden again.
+
+| Break | What it is like | What it teaches |
+|---|---|---|
+| The Nursery | Small, soft rights | Trim and linked turns |
+| Long Point | Long rights | Cutbacks |
+| The Jetty | Short and steep, both ways | Airs |
+| Razor Shelf | Hollow, mostly lefts | Barrels |
+| The Widow | Up to 3.2 m | All of it |
+
+Noa joins you after the Jetty heat and Sal after the one at Razor Shelf. The Fish turns up at five stars, and Mo lends you the Needle after the Jetty. Noa flies highest, Teo drives the tightest turn, Sal stays in the barrel longest, and Maya does everything well. The Door hardly falls, the Fish turns tightest and is quick on small waves, and the Needle holds on in big ones. The numbers are in [breaks.md](breaks.md).
+
+**Rope practice** on the title screen is the old flat-water ride. To catch waves yourself, open Settings with **T** and turn on **Paddle into the wave**. Hold **W** to paddle and press **Space** once the wave carries you.
+
+# Riding a wave
+
+On a wave that breaks right, **D** takes you up the face toward the curling lip and **A** brings you back down. Swap those keys on a left.
 
 ## Find your line
 
@@ -15,13 +31,13 @@ For speed on a straight run, hold **W** to lean forward. High on the face, a pum
 
 ## Ride the lip
 
-Try each move from a fresh start. Times are approximate seconds from a standing start on the first wave. Watch the lip as your speed and the wave change.
+Try each move from a fresh start. Times are approximate seconds from a standing start. Watch the lip as your speed and the wave change.
 
-**Barrel.** Hold S until the curling lip reaches the board, around 6.63 seconds. Switch to W + Space and stay low until you see open water ahead of the break.
+**Barrel.** Hold S until the curling lip reaches the board. Switch to W + Space and stay low until you see open water ahead of the break.
 
 **Air.** Crouch and climb. Turn back down as you approach the lip and release Space while still rising. In the air, A and D rotate the nose while momentum carries you forward. Line the nose up with your path before landing.
 
-| Seconds | First-wave air |
+| Seconds | An air on a right at the Jetty |
 |---|---|
 | 1.50 | Hold D + Space |
 | 2.15 | Switch D to A, keeping Space held |
@@ -30,6 +46,6 @@ Try each move from a fresh start. Times are approximate seconds from a standing 
 
 **Floater.** Stall until the foam is about a board length away, then carve up onto the breaking lip. The exit takes precise timing. As the board starts gliding across the foam, turn down and lean forward. Straighten out as you reach the open face.
 
-On the first wave, hold S for about six seconds, then switch to D. Watch the crest as you climb. Once the board reaches the height of the crest, hold D for another beat (about 0.2 seconds). Switch to A + W for about 0.62 seconds. Release A and keep holding W.
+Hold S until the foam is close, then switch to D. Watch the crest as you climb. Once the board reaches the height of the crest, hold D for another beat (about 0.2 seconds). Switch to A + W for about 0.62 seconds. Release A and keep holding W.
 
 See the [scripted rides](../tests/surf-moves.test.ts) for more examples and [rendering.md](rendering.md) for graphics settings and performance.

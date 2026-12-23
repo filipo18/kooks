@@ -10,6 +10,10 @@ export const WHITEWATER = /* glsl */ `
 precision highp sampler3D;
 uniform vec3 eye;
 uniform float time;
+uniform float spindrift;
+uniform vec2 shoulder;
+uniform float veilReach;
+uniform vec3 foamTint;
 uniform vec4 waveAt;
 /** half the wave's height, m */
 uniform float unit;
@@ -79,7 +83,7 @@ vec3 foamHere(vec3 p, bool fine, float grainy) {
 float deepIn(float body) { return smoothstep(-0.04, 0.22, body); }
 /** Mist blown back off the top of the lip by wind from the land. */
 float mistHere(vec3 p) {
-  float along = smoothstep(3.5, 0.0, p.z - turns.x) * smoothstep(-9.0, 0.0, p.z - turns.y);
+  float along = smoothstep(2.5 + spindrift, 0.0, p.z - turns.x) * smoothstep(-9.0, 0.0, p.z - turns.y);
   // And the fog a tube blows out as it shuts.
   float fog = 0.0;
   if (p.z < turns.y + 1.6 && p.z > turns.z - 2.0 && p.y < 1.9) {
@@ -91,11 +95,11 @@ float mistHere(vec3 p) {
   float back = -(p.x - 0.4);
   if (back < 0.0) return fog;
   float base = 1.96 - 0.02 * back * back;
-  float up = (p.y - base) / (0.10 + 0.17 * back);
+  float up = (p.y - base) / (0.10 + (0.13 + 0.04 * spindrift) * back);
   if (abs(up - 0.7) > 1.6) return fog;
-  vec3 q = vec3(p.x + crestAt / unit + time * 3.0, p.y, p.z * waveAt.z + waveAt.y / unit);
+  vec3 q = vec3(p.x + crestAt / unit + time * (1.0 + 2.0 * spindrift), p.y, p.z * waveAt.z + waveAt.y / unit);
   float shred = textureLod(heapTile, q * vec3(0.10, 0.45, 0.30), 0.0).b * 0.6 + textureLod(heapTile, q * vec3(0.4, 1.3, 1.1), 0.0).a * 0.4;
-  return fog + along * exp(-back * 0.42) * exp(-(up - 0.7) * (up - 0.7) * 2.2) * smoothstep(0.42, 0.72, shred) * 1.5;
+  return fog + along * exp(-back * 0.42) * exp(-(up - 0.7) * (up - 0.7) * 2.2) * smoothstep(0.42, 0.72, shred) * 1.5 * spindrift;
 }
 void main() {
   float depth = texture(depthMap, vUv).r;
@@ -118,10 +122,32 @@ void main() {
   float t = max(max(low.x, low.y), max(low.z, 0.05));
   float end = min(min(high.x, high.y), min(high.z, reach));
   outFar = vec4(1000.0);
-  if (t >= end) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  // Beyond the breaking lip, the storm strips a thin sheet of spray off the unbroken shoulder.
+  // Three slices behind the crest keep it out of the expensive foam march.
+  float spray = 0.0;
+  float sprayAt = 0.0;
+  if (spindrift > 1.0 && way.x < -0.02) {
+    for (int i = 0; i < 3; i++) {
+      float back = 0.14 + 0.49 * float(i);
+      float at = (-back - from.x) / way.x;
+      if (at >= reach || at <= 0.0) continue;
+      vec3 p = from + way * at;
+      float rise = p.y - mix(shoulder.x, shoulder.y, (p.z - 4.0) / 16.0);
+      if (rise < -0.1 || rise > 0.94 || p.z < 1.0 || p.z > 26.0) continue;
+      vec3 q = vec3(p.z * waveAt.z + waveAt.y / unit, rise - time * 0.8, p.x + 2.4 * time);
+      float torn = textureLod(heapTile, q * vec3(0.38, 0.83, 0.27), 0.0).b;
+      torn += 0.42 * textureLod(heapTile, q * vec3(2.4, 3.2, 0.74), 0.0).a;
+      float amount = smoothstep(1.0, 5.0, p.z) * smoothstep(26.0, 12.0, p.z) * smoothstep(0.55, 1.0, torn);
+      amount *= 0.29 * exp(-max(0.0, rise) * 5.5) * smoothstep(0.9, 0.5, rise);
+      spray += amount;
+      sprayAt += amount * at;
+    }
+  }
+  if (t >= end && spray == 0.0) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
 
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + turn);
   float mistGlow = phase(toSun, 0.72) + 0.12;
+  if (spindrift > 1.0) mistGlow = min(0.21, mistGlow * 0.68);
   // Lit from the front it would burn out, as it does in photographs exposed for the water.
   float whiteness = mix(0.15, 0.20, smoothstep(-0.6, 0.3, toSun));
   vec3 light = vec3(0.0);
@@ -136,7 +162,7 @@ void main() {
     float mist = mistHere(p);
     if (veil > 0.0) {
       float along = dot(p - from, rider) / gap;
-      float seen = 1.0 - veil * (1.0 - smoothstep(1.0, 2.1, length(p - from - rider * (along / gap)) * unit)) * (1.0 - smoothstep(-0.6, 0.3, along - gap));
+      float seen = 1.0 - veil * (1.0 - smoothstep(1.0, 2.1, length(p - from - rider * (along / gap)) * unit)) * (1.0 - smoothstep(-0.6, 0.3, along - gap - veilReach));
       foam.x *= seen * seen;
       mist *= seen;
     }
@@ -171,7 +197,10 @@ void main() {
     }
     t += step;
   }
-  outColour = vec4(light, left);
+  light += left * spray * sunlight * 0.16;
+  sumFar += left * sprayAt;
+  left *= 1.0 - spray;
+  outColour = vec4(light * foamTint, left);
   if (left < 0.999) outFar = vec4(sumFar / (1.0 - left) * unit);
 }
 `;

@@ -3,12 +3,12 @@ import {
   SkinnedMesh, Vector3,
 } from 'three';
 import type { BodyFile } from './bodyFile.ts';
-import { TAIL_LOCKS, TIE } from './ponytail.ts';
+import { TAIL_LOCKS, TIE, WISPS } from './ponytail.ts';
 import { Sway } from './sway.ts';
 
-/** Half the width of a lock at its widest, and how far its middle stands up, m. */
-const WIDE = 0.0105;
-const ROUND = 0.0028;
+/** Half the width of a lock at its widest, m. */
+const WIDE = 0.0052;
+
 /** The parts of the hair that move by themselves: which way from the middle of the head, how often a second, and how calmly. */
 const PARTS: [Vector3, number, number][] = [
   [new Vector3(0.2, 1, 0), 3.4, 0.35], [new Vector3(-1, 0, 0), 2.6, 0.3], [new Vector3(0, 0, -1), 3, 0.32], [new Vector3(0, 0, 1), 2.8, 0.32],
@@ -20,23 +20,33 @@ const BLOWN = 11;
 
 /** Strands with gaps between them that grow towards the tip: slopes across, how bright, and what is there at all. */
 function strands(): DataTexture {
-  const [w, h] = [64, 128];
+  const [w, h] = [128, 256];
   let seed = 5;
   const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const rows = Array.from({ length: w }, () => next());
-  const height = (x: number) => 0.6 * Math.abs(Math.sin(x * 0.42)) + 0.5 * rows[((x % w) + w) % w];
   const data = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const t = y / (h - 1);
-      const from = Math.abs((x + 0.5) / w - 0.5) * 2;
-      const ends = 0.55 + 0.45 * rows[(x >> 2) * 3 % w];
-      const there = from < 1 - 0.55 * t * t && t < ends;
-      const o = (y * w + x) * 4;
-      data[o] = 128 + 90 * Math.max(-1, Math.min(1, height(x - 1) - height(x + 1)));
-      data[o + 1] = 128;
-      data[o + 2] = 90 + 165 * rows[(x * 7) % w];
-      data[o + 3] = there ? 255 : 0;
+  // Paint slightly wandering fibres with independent starts and frayed ends.
+  for (let i = 0; i < 80; i++) {
+    const centre = 0.08 + 0.84 * next();
+    const phase = next() * 6.28;
+    const start = next() ** 2 * 0.19;
+    const end = 0.72 + 0.28 * next() - 0.18 * Math.abs(centre - 0.5);
+    const light = 122 + 126 * next();
+    const width = 0.85 + next() * 1.15;
+    for (let y = Math.floor(start * h); y < end * h; y++) {
+      const t = y / h;
+      const taper = Math.min(1, (end - t) * 9, (t - start) * 15);
+      const x = w * (centre + (0.021 + t * 0.048) * Math.sin(phase + 5.3 * t));
+      for (let u = Math.floor(x) - 2; u <= Math.ceil(x) + 2; u++) {
+        const d = (u - x) / width;
+        if (Math.abs(d) >= 1 || taper <= 0) continue;
+        const alpha = Math.min(1, (1 - Math.abs(d)) * 1.8) * taper;
+        const o = 4 * (y * w + u);
+        if (alpha * 255 <= data[o + 3]) continue;
+        data[o] = 128 + 86 * d;
+        data[o + 1] = 128;
+        data[o + 2] = light;
+        data[o + 3] = 255 * alpha;
+      }
     }
   }
   const texture = new DataTexture(data, w, h, RGBAFormat);
@@ -48,20 +58,51 @@ function strands(): DataTexture {
   return texture;
 }
 
-/** A bent strip for each lock, three points across. Points move more with their part of the hair the nearer the tip they are. */
-function locks({ hair: { knots, places }, joints }: BodyFile): BufferGeometry {
-  const many = places.length / 3 / knots;
-  const middle = joints.head.clone().lerp(joints.crown, 0.5);
-  const position: number[] = [];
-  const normal: number[] = [];
-  const uv: number[] = [];
-  const bone: number[] = [];
-  const weight: number[] = [];
-  const index: number[] = [];
-  const at = (i: number) => new Vector3().fromArray(places, i * 3);
+/** A bent strip for each lock, two points across. Points move more with their part of the hair the nearer the tip they are. */
+function locks({ hair: { knots: count, places }, joints, rider }: BodyFile): BufferGeometry {
+  const sources = places.length / 3 / count;
+  const many = sources + Math.floor((sources - WISPS) * (rider === 'noa' ? 1 : 0.5));
+  const knots = 2 * count - 1;
+  const middle = joints.scalp;
+  const vertices = many * knots * 2;
+  const position = new BufferAttribute(new Float32Array(vertices * 3), 3);
+  const normal = new BufferAttribute(new Float32Array(vertices * 3), 3);
+  const uv = new BufferAttribute(new Float32Array(vertices * 2), 2);
+  const bone = new BufferAttribute(new Uint8Array(vertices * 4), 4);
+  const weight = new BufferAttribute(new Float32Array(vertices * 4), 4);
+  const index = new Uint32Array(many * (knots - 1) * 6);
+  const path = Array.from({ length: sources * count }, (_, i) => new Vector3().fromArray(places, i * 3));
+  // A finer strand separates from the lock as it grows. Wind another curl
+  // around the same axis for the particularly tight coils.
+  for (let l = sources; l < many; l++) {
+    const start = (l - sources) * count;
+    const root = path[start];
+    const axis = root.clone().sub(middle).normalize();
+    const drift = new Vector3(Math.sin(l * 4.13), Math.cos(l), Math.cos(l * 2.71));
+    for (let k = 0; k < count; k++) {
+      const t = k / (count - 1);
+      const p = path[start + k].clone();
+      if (rider === 'noa') p.sub(root).applyAxisAngle(axis, 1.65).multiplyScalar(0.94).add(root);
+      path.push(p.addScaledVector(drift, Math.min(1, t * 3) * (0.002 + 0.004 * Math.sin(t * 4 + l))));
+    }
+  }
+  // A quadratic spline rounds each corner without taking the curl out.
+  const at = (i: number) => {
+    const k = i % knots;
+    const j = Math.floor(i / knots) * count + Math.floor(k / 2);
+    const p = path[j].clone();
+    if (k === 0 || k === knots - 1) return p;
+    if (k % 2) return p.lerp(path[j + 1], 0.5);
+    return p.multiplyScalar(0.75).addScaledVector(path[j - 1], 0.125).addScaledVector(path[j + 1], 0.125);
+  };
+  const edge = new Vector3();
+  let vertex = 0;
   for (let l = 0; l < many; l++) {
-    const tail = l < TAIL_LOCKS;
-    const wide = WIDE * (0.7 + 0.6 * ((l * 0.618) % 1));
+    const fine = l >= sources;
+    const tail = rider === 'maya' && l % sources < TAIL_LOCKS;
+    const wisp = !fine && l >= sources - WISPS;
+    const breadth = wisp ? 0.075 : rider === 'noa' ? 0.44 : tail ? 1.7 : 1;
+    const wide = WIDE * (0.4 + 0.96 * ((l * 0.618) % 1)) * breadth * (fine ? 0.52 : 1);
     const tip = at((l + 1) * knots - 1).sub(middle).normalize();
     // The two nearest parts share the lock.
     const near = PARTS.map(([way], i) => [Math.max(0.01, way.clone().normalize().dot(tip)), i] as const).sort((a, b) => b[0] - a[0]);
@@ -69,56 +110,65 @@ function locks({ hair: { knots, places }, joints }: BodyFile): BufferGeometry {
     for (let k = 0; k < knots; k++) {
       const i = l * knots + k;
       const p = at(i);
+      if (tail) {
+        // Bury the roots under the tie, then arc gently down towards the back.
+        p.x += 0.026 * (1 - Math.min(1, k / 6)) ** 2;
+        p.y -= 0.018 * Math.sin(Math.PI * Math.min(1, k / 10));
+      }
       const along = at(Math.min(i + 1, l * knots + knots - 1)).sub(at(Math.max(i - 1, l * knots))).normalize();
       const out = p.clone().sub(middle).normalize();
       if (tail) out.set(Math.cos(l * 2.4), Math.cos(l * 2.4), Math.sin(l * 2.4));
       out.addScaledVector(along, -out.dot(along)).normalize();
       const across = new Vector3().crossVectors(along, out);
       const t = k / (knots - 1);
-      // Lift each lock clear of the scalp without moving the root.
-      const crest = Math.min(1, Math.max(0, (p.y - middle.y) / 0.06));
-      const lift = 0.003 + 0.005 * crest * (0.5 + 0.5 * ((l * 0.76) % 1));
-      p.addScaledVector(out, lift * Math.sin(t * 2.45));
-      const half = wide * (0.2 + 0.8 * Math.sin(Math.min(1, t * 2) * 1.57)) * (1 - 0.6 * t * t);
-      const loose = 0.85 * t * t;
-      for (const c of [-1, 0, 1]) {
-        position.push(...p.clone().addScaledVector(across, c * half).addScaledVector(out, c === 0 ? ROUND * (1 - 0.6 * t) : 0).toArray());
-        normal.push(...out.clone().addScaledVector(across, 0.75 * c).normalize().toArray());
-        uv.push((c + 1) / 2, t);
+      const half = wide * (tail ? 1 : 0.21 + 0.79 * Math.sin(Math.min(1, t * 3.1) * 1.57)) * (1 - 0.87 * t ** 3);
+      const loose = (rider === 'noa' ? 0.25 : 0.67) * t * t;
+      for (const c of [-1, 1]) {
+        const v = vertex++;
+        edge.copy(p).addScaledVector(across, c * half).toArray(position.array, 3 * v);
+        edge.copy(p).sub(middle).normalize().lerp(out, tail ? 1 : 0.25).addScaledVector(across, 0.28 * c).normalize().toArray(normal.array, 3 * v);
+        uv.setXY(v, (c * (l % 2 ? -1 : 1) + 1) / 2, tail ? 0.18 + 0.82 * t : wisp ? 0.32 * t : t);
         if (tail) {
           const root = Math.max(0, 1 - 2 * t);
           const end = Math.max(0, 2 * t - 1);
-          bone.push(0, PARTS.length + 1, PARTS.length + 2, 0);
-          weight.push(root, 1 - root - end, end, 0);
+          bone.setXYZW(v, 0, PARTS.length + 1, PARTS.length + 2, 0);
+          weight.setXYZW(v, root, 1 - root - end, end, 0);
           continue;
         }
-        bone.push(0, near[0][1] + 1, near[1][1] + 1, 0);
-        weight.push(1 - loose, loose * share, loose * (1 - share), 0);
+        bone.setXYZW(v, 0, near[0][1] + 1, near[1][1] + 1, 0);
+        weight.setXYZW(v, 1 - loose, loose * share, loose * (1 - share), 0);
       }
       if (k === 0) continue;
-      const b = i * 3;
-      for (const c of [0, 1]) index.push(b - 3 + c, b - 2 + c, b + c, b - 2 + c, b + 1 + c, b + c);
+      const b = i * 2;
+      index.set([b - 2, b - 1, b, b - 1, b + 1, b], 6 * (i - l - 1));
     }
   }
   const geometry = new BufferGeometry();
-  for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2], ['skinWeight', weight, 4]] as const) {
-    geometry.setAttribute(name, new BufferAttribute(new Float32Array(list), size));
-  }
-  geometry.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(bone), 4));
-  return geometry.setIndex(index);
+  geometry.setAttribute('position', position);
+  geometry.setAttribute('normal', normal);
+  geometry.setAttribute('uv', uv);
+  geometry.setAttribute('skinWeight', weight);
+  geometry.setAttribute('skinIndex', bone);
+  return geometry.setIndex(new BufferAttribute(index, 1));
 }
 
-let shared: { geometry: BufferGeometry; material: MeshPhysicalMaterial } | null = null;
+const colour = { maya: '#ffe2a1', teo: '#633f2c', noa: '#2d211f', sal: '#b7b2b1' };
 
 function make(body: BodyFile) {
   const picture = strands();
-  const material = new MeshPhysicalMaterial({ color: '#ffdf99', roughness: 0.45, specularIntensity: 0.52, normalMap: picture, map: picture, alphaTest: 0.5, side: DoubleSide });
+  const material = new MeshPhysicalMaterial({
+    color: colour[body.rider], roughness: 0.45, specularIntensity: 0.55, normalMap: picture,
+    map: picture, alphaTest: 0.23, alphaToCoverage: true, side: DoubleSide,
+  });
+  material.addEventListener('dispose', () => picture.dispose());
   // The one picture holds slopes, brightness and gaps, so it has to be read as such.
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <map_fragment>', 'vec4 lock = texture2D(map, vMapUv);\ndiffuseColor.rgb *= (0.35 + 0.95 * lock.b) * mix(vec3(0.36, 0.24, 0.16), vec3(1.0, 1.04, 1.3), smoothstep(0.0, 0.65, vMapUv.y));\ndiffuseColor.a = lock.a;')
+      .replace('#include <map_fragment>', 'vec4 lock = texture2D(map, vMapUv);\ndiffuseColor.rgb *= (0.22 + 1.03 * lock.b * lock.b) * mix(vec3(0.27, 0.205, 0.175), vec3(1.0, 1.0, 1.1), smoothstep(0.05, 0.49, vMapUv.y));\ndiffuseColor.a = lock.a;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mix(0.7, 1.2, lock.b);')
-      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + tbn[0] * (lock.r * 2.0 - 1.0) * 0.8);');
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.2, 0.17, 0.155);`)
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + tbn[0] * (lock.r * 2.0 - 1.0) * 0.46);');
   };
   return { geometry: locks(body), material };
 }
@@ -129,25 +179,45 @@ export class Hair {
   private readonly bones = [new Bone(), ...PARTS.map(() => new Bone()), new Bone(), new Bone()];
   private readonly tail = [new Sway(2.8, 0.65), new Sway(1.9, 0.55)];
   private readonly sways = PARTS.map(([, beats, calm]) => new Sway(beats, calm));
-  private readonly half: BufferGeometry;
+  private readonly portrait: BufferGeometry;
+  private readonly ride = new BufferGeometry();
   private readonly middle: Vector3;
   private readonly last = new Vector3();
   private readonly speed = new Vector3();
 
   constructor(body: BodyFile) {
-    shared ??= make(body);
+    const { geometry, material } = make(body);
+    this.portrait = geometry;
+    // At riding distance keep the whole ponytail and the main locks, joining
+    // alternate knots. Both drawings share the same vertices and bones.
+    for (const [key, attribute] of Object.entries(geometry.attributes)) this.ride.setAttribute(key, attribute);
+    const { knots, places } = body.hair;
+    const locks = places.length / (3 * knots) - WISPS;
+    const index = new Uint16Array(locks * (knots - 1) * 6);
+    for (let l = 0; l < locks; l++) for (let k = 0; k < knots - 1; k++) {
+      const a = 2 * l * (2 * knots - 1) + 4 * k;
+      index.set([a, a + 1, a + 4, a + 1, a + 5, a + 4], (l * (knots - 1) + k) * 6);
+    }
+    this.ride.setIndex(new BufferAttribute(index, 1));
     this.middle = body.joints.head.clone().lerp(body.joints.crown, 0.5);
-    this.mesh = new SkinnedMesh(shared.geometry, shared.material);
-    this.half = shared.geometry.clone();
-    this.half.setDrawRange(0, Math.floor(shared.geometry.index!.count / 6) * 3);
+    this.mesh = new SkinnedMesh(this.ride, material);
     this.mesh.bind(new Skeleton(this.bones, this.bones.map(() => new Matrix4())), new Matrix4());
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
 
+  closeUp(on: boolean): void {
+    this.mesh.geometry = on ? this.portrait : this.ride;
+  }
+
+  dispose(): void {
+    this.portrait.dispose();
+    this.ride.dispose();
+  }
+
   /** Keep the whole ponytail and a random sample of the scalp locks. */
   plain(on: boolean): void {
-    this.mesh.geometry = on ? this.half : shared!.geometry;
+    this.ride.setDrawRange(0, on ? Math.floor(this.ride.index!.count / 6) * 3 : Infinity);
   }
 
   /** `middle` and `place` are the middle of the body in the picture and in the world. */

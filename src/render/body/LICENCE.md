@@ -1,19 +1,19 @@
-# The surfer's body
+# The four surfers
 
-`surfer.bin` is made by `scripts/makeSurfer.ts` from MakeHuman's base mesh, shape targets, skeleton and weights
-(https://github.com/makehumancommunity/makehuman, folder `makehuman/data`). MakeHuman releases these under
-CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): no rights reserved, no credit needed. The body is a mix of
-MakeHuman's general shapes, not a real person. MakeHuman's program code has another licence, and none of it is used here.
+The mesh, weights, joints and shape targets are MakeHuman data, released under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The source is
+[makehuman/data at a8bc2d5](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data).
+No MakeHuman program code is used. The faces are blends of general shapes.
 
-Files needed to make it again, all in one folder:
+Run `node scripts/makeSurfer.ts /path/to/makehuman/data` to make `maya.bin`,
+`teo.bin`, `noa.bin` and `sal.bin`. Keep the original directory layout.
 
-- `3dobjs/base.obj`
-- `rigs/default.mhskel` and `rigs/default_weights.mhw`
-- `targets/macrodetails/`: `caucasian-female-young`, `universal-female-young-averagemuscle-averageweight`,
-  `universal-female-young-maxmuscle-averageweight`, `universal-female-young-averagemuscle-minweight`,
-  `universal-female-young-maxmuscle-minweight`
-- `targets/macrodetails/proportions/`: `female-young-averagemuscle-averageweight-idealproportions`,
-  `female-young-maxmuscle-averageweight-idealproportions`
-- `targets/head/head-oval`, `targets/expression/units/caucasian/eye-left-slit` and `eye-right-slit`
+- `3dobjs/base.obj`, `rigs/default.mhskel` and `rigs/default_weights.mhw`
+- `targets/macrodetails` and its `proportions` folder for the female young,
+  male young and male old shapes, with average or maximum muscle and minimum
+  or average weight
+- `targets/cheek`, `chin`, `eyes`, `head`, `mouth` and `expression/units` for
+  the faces, including lid closure. The exact names and amounts are in
+  `portrait` and `make` in the script.
 
-The suit, the skin and everything on them are drawn in code, in `skin.ts` and `../shaders/suit.ts`.
+The hair paths, lashes, skin, eyes and clothes are drawn in code.

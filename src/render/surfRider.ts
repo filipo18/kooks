@@ -88,9 +88,10 @@ export class SurferFigure extends RiderFigure {
     const [toes, heels] = [clamp(over, 0, 1), clamp(-over, 0, 1)];
 
     // The front foot points part of the way to the nose. The back one is square, and its heel comes up as the knee drops in.
-    this.plant(out, 0, ground, STANCE_CENTRE + FRONT_FOOT, side.clone().multiplyScalar(0.8).addScaledVector(nose, 0.6), (0.18 + 0.12 * drive) * low * low, skeleton);
+    const spread = Math.max(0, skeleton.joints.shoulderR.z - 0.176);
+    this.plant(out, 0, ground, STANCE_CENTRE + FRONT_FOOT + spread * 0.55, side.clone().multiplyScalar(0.8).addScaledVector(nose, 0.6), (0.18 + 0.12 * drive) * low * low, skeleton);
     const lift = (0.1 + 0.32 * low + 0.19 * drive) * (1 - 0.8 * flight) * (1 - 0.8 * heels) * (1 - 0.65 * stall);
-    this.plant(out, 1, ground, STANCE_CENTRE + BACK_FOOT, side.clone().addScaledVector(nose, 0.1), Math.max(0.055, lift), skeleton);
+    this.plant(out, 1, ground, STANCE_CENTRE + BACK_FOOT - spread * 0.35, side.clone().addScaledVector(nose, 0.1), Math.max(0.055, lift), skeleton);
     out.knees[0].copy(side).multiplyScalar(0.75).addScaledVector(nose, 0.6 + 0.32 * drive).addScaledVector(top, 0.25);
     out.knees[1].copy(side).multiplyScalar(0.8).addScaledVector(nose, 0.28 + 0.47 * low + 0.34 * drive + 0.19 * toes).addScaledVector(top, 0.1);
 
@@ -143,10 +144,10 @@ export class SurferFigure extends RiderFigure {
     out.hands[1].addScaledVector(right, 0.08 * fold + 0.12 * opening).addScaledVector(UP, 0.12 * opening - 0.18 * impact);
     ([0, 1] as const).forEach((i) => {
       const away = i === 0 ? -1 : 1;
-      out.hands[i].addScaledVector(UP, 0.18 * pose.flail + 0.05 * pose.flail * Math.sin(this.time * 11 + 2 * i));
+      out.hands[i].addScaledVector(right, away * spread * 1.65).addScaledVector(UP, 0.18 * pose.flail + 0.05 * pose.flail * Math.sin(this.time * 11 + 2 * i));
       out.elbows[i].copy(UP).multiplyScalar(-0.8).addScaledVector(right, 0.38 * away).addScaledVector(level, -0.6).normalize();
       this.easyHand(out, i, shoulders.clone().addScaledVector(right, 0.2 * away), UP.clone().negate().addScaledVector(right, 0.3 * away).normalize(), i === 0 ? 0.18 : 0.3, skeleton);
-      out.grip[i] = i === 0 ? 0.08 : 0.16;
+      out.grip[i] = i === 0 ? 0.045 : 0.092;
     });
     // Keep a little flex in both knees on a loaded rail. Let the legs extend on release.
     // The rounded body mass fractions total 1.01. Solve around the rider so distance

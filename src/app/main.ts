@@ -4,35 +4,47 @@ import { Keyboard } from '../input/keyboard.ts';
 import { View } from '../render/view.ts';
 import { neutralControls } from '../sim/controls.ts';
 import type { Setting } from '../sim/recording.ts';
+import { BREAK_IDS, type BreakId } from '../sim/surf/breaks.ts';
+import { BOARD_IDS, RIDER_IDS, type BoardId, type RiderId } from '../sim/surf/gear.ts';
 import { defaultTuning } from '../sim/tuning.ts';
-import type { Switches } from '../sim/world.ts';
 import { Game } from './game.ts';
 import { Hints, type Hint } from './hints.ts';
 import { KiteReadout } from './kiteReadout.ts';
+import { Menu, type Plan } from './menu.ts';
 import { Meter } from './meter.ts';
+import { h } from './page.ts';
 import { Panel } from './panel.ts';
+import { NAMES } from './season/cast.ts';
+import { Progress } from './season/progress.ts';
+import { Run, standingOf } from './season/run.ts';
+import { asks } from './season/sessions.ts';
+import { rivalOf } from './season/story.ts';
 import { again, called, callout, direction, earned, ended, hinted, paddling, standing } from './words.ts';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = find<HTMLCanvasElement>('view');
-const cover = find('cover');
-const coverAction = find('cover-action');
 const message = find('message');
 const score = find('score');
 const told = find('told');
 const after = find('after');
 const move = find('move');
 const hint = find('hint');
-/** The name of a move stays up this long, ms. */
+const star = find('star');
+const worth = find('worth');
+const panel = find('session');
+/** The name of a move, and a goal that was met, stay up this long, ms. */
 const MOVE_SHOWN = 1500;
-/** What this browser remembers: the hints the player no longer needs. */
+const STAR_SHOWN = 3200;
+/** What this browser remembers: the hints the player no longer needs, and the season. */
 const LEARNED = 'kooks-learned';
+const SEASON = 'kooks-season';
 const panelBox = find('panel');
 const panelButton = find<HTMLButtonElement>('panel-button');
 
 function stopWith(text: string): void {
   document.body.dataset.state = 'broken';
-  coverAction.textContent = text;
+  find('broken').hidden = false;
+  find('broken').textContent = text;
 }
 
 if (!document.createElement('canvas').getContext('webgl2')) {
@@ -41,27 +53,42 @@ if (!document.createElement('canvas').getContext('webgl2')) {
   start();
 }
 
-/** A browser can refuse to remember things. The hints then start over on the next visit. */
-function remembered(): Hint[] {
+/** A browser can refuse to remember things. The game then starts over on the next visit, and nothing breaks. */
+function read(name: string): string | null {
   try {
-    const known: unknown = JSON.parse(localStorage.getItem(LEARNED) ?? '[]');
+    return localStorage.getItem(name);
+  } catch {
+    return null;
+  }
+}
+function keep(name: string, text: string): void {
+  try {
+    localStorage.setItem(name, text);
+  } catch {
+    // Nothing to do about it.
+  }
+}
+
+function hintsLearned(): Hint[] {
+  try {
+    const known: unknown = JSON.parse(read(LEARNED) ?? '[]');
     return Array.isArray(known) ? known : [];
   } catch {
     return [];
   }
 }
 
-function remember(done: Iterable<Hint>): void {
-  try {
-    localStorage.setItem(LEARNED, JSON.stringify([...done]));
-  } catch {
-    // Nothing to do about it, and nothing breaks.
-  }
+/** For trying things out: ?ride=jetty/teo/fish skips the menus and surfs there. */
+function shortcut(): { place: BreakId; rider: RiderId; board: BoardId } | null {
+  const [place, rider = 'maya', board = 'shortboard'] = (new URLSearchParams(location.search).get('ride') ?? '').split('/');
+  const known = BREAK_IDS.includes(place as BreakId) && RIDER_IDS.includes(rider as RiderId) && BOARD_IDS.includes(board as BoardId);
+  return known ? { place: place as BreakId, rider: rider as RiderId, board: board as BoardId } : null;
 }
 
 function start(): void {
   const game = new Game(defaultTuning(), { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true });
-  game.hints = new Hints(remembered(), () => remember(game.hints.done));
+  game.hints = new Hints(hintsLearned(), () => keep(LEARNED, JSON.stringify([...game.hints.done])));
+  const progress = Progress.load(read(SEASON));
   const view = new View(canvas, game.tuning, game.switches.surf);
   const keyboard = new Keyboard();
   const sound = new Sound();
@@ -69,31 +96,32 @@ function start(): void {
   const speed = find('speed');
   const pull = find('pull');
   const kiteReadout = new KiteReadout(pull, find('wind'), find('wind-arrow'), find('kite-marker'));
-  type State = 'waiting' | 'playing' | 'paused' | 'broken';
-  let state: State = 'waiting';
+  type State = 'menu' | 'playing' | 'paused' | 'broken';
+  let state: State = 'menu';
   let last = 0;
+  /** The picture under a pause has to be drawn again. */
+  let stale = false;
+  const quick = shortcut();
 
   function change(key: Setting, value: number): boolean {
     const fresh = game.change(key, value);
     showWhatWorks();
     // A surfboard curves up more at the ends than the one on the rope.
     if (fresh) view.rebuild(game.tuning, game.switches.surf);
-    // Nothing is drawn while paused, so show the new ride now.
-    if (fresh && state === 'paused') view.render(game.pose, 0);
+    stale = true;
     return fresh;
   }
 
-  new Panel(panelBox, game.tuning, game.assists, {
+  const settings = new Panel(panelBox, game.tuning, game.assists, {
     change,
     sound: (on) => (sound.on = on),
     lighter: (on) => view.lighter(on),
     ride: () => JSON.stringify(game.recording),
   });
 
-  /** Shows only the keys, buttons and settings that do something on this kind of ride. */
+  /** Shows only the buttons and settings that do something on this kind of ride. */
   function showWhatWorks(): void {
     const ride = game.switches.surf ? 'surf' : game.switches.kite ? 'kite' : 'rope';
-    find('paddle-keys').hidden = !game.switches.paddle;
     for (const part of document.querySelectorAll<HTMLElement>('[data-for]')) part.hidden = !part.dataset.for!.split(' ').includes(ride);
   }
   showWhatWorks();
@@ -105,18 +133,26 @@ function start(): void {
 
   function go(next: State): void {
     if (state === 'broken') return;
-    // The ride behind the start screen has been going for a while.
-    if (state === 'waiting' && next === 'playing') game.arrive();
     state = next;
+    stale = true;
     document.body.dataset.state = next;
     keyboard.releaseAll();
     keyboard.enabled = next === 'playing';
     game.stepper.reset();
     meter.reset();
     last = 0;
-    if (next === 'playing') sound.start();
-    else sound.update(null);
-    if (next === 'paused') coverAction.textContent = 'Paused. Click or press any key to carry on.';
+    if (next === 'playing') {
+      menu.close();
+      sound.start();
+      // The keys belong to the ride now, not to the button that began it.
+      (document.activeElement as HTMLElement | null)?.blur();
+    } else sound.update(null);
+  }
+
+  function pause(): void {
+    if (state !== 'playing') return;
+    go('paused');
+    menu.pause(game.run?.session ?? null, game.run?.met ?? [], !game.switches.surf);
   }
 
   function toggleSettings(): void {
@@ -124,56 +160,139 @@ function start(): void {
     panelButton.setAttribute('aria-expanded', String(!panelBox.hidden));
   }
 
-  /** Buttons in the corner that are also keys. The rope is what is left with surfing off, so its button shows the opposite. */
-  const switches: { key: keyof Switches; code: string; button: HTMLButtonElement; lit: () => boolean }[] = [
-    { key: 'surf', code: 'KeyP', button: find('rope-button'), lit: () => !game.switches.surf },
-    { key: 'waves', code: 'KeyV', button: find('waves-button'), lit: () => game.switches.waves },
-  ];
-  function flip({ key, button, lit }: (typeof switches)[number]): void {
-    // It does nothing on this kind of ride.
-    if (button.hidden) return;
-    change(key, game.switches[key] ? 0 : 1);
-    button.setAttribute('aria-pressed', String(lit()));
-  }
-  for (const one of switches) {
-    one.button.addEventListener('click', (event) => {
-      flip(one);
-      // After a mouse click, hand the keyboard back to the game.
-      if (event.detail > 0) one.button.blur();
-    });
+  /** What is ready to be ridden, so that reading the goals again doesn't make the wave again. */
+  let ready = '';
+  /** Dresses the ride and gets its first wave going. */
+  function setOut({ place, session }: Plan, again = false): void {
+    const { rider, board } = progress;
+    const wanted = [place, session?.id, rider, board].join();
+    if (!again && wanted === ready) return;
+    ready = wanted;
+    game.switches.surf = true;
+    game.equip(rider, board);
+    settings.refresh();
+    view.dress({ rider, board, place });
+    const first = session?.id.endsWith('-1') ?? true;
+    game.setOut({ place, size: session?.size ?? 0, session: Boolean(session), any: !first }, session && new Run(session));
+    view.rebuild(game.tuning, true);
+    showWhatWorks();
+    announced = undefined;
+    drawn = '';
   }
 
-  cover.addEventListener('click', () => go('playing'));
-  panelButton.addEventListener('click', (event) => {
-    toggleSettings();
-    if (event.detail > 0) panelButton.blur();
-  });
-  window.addEventListener('keydown', (event) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(event.key)) return;
-    const typing = event.target instanceof Element && event.target.closest('input, textarea, button');
-    // Before the rest, so these never start or resume a ride.
-    const one = switches.find(({ code }) => code === event.code);
-    if (one) {
-      if (!typing && !event.repeat && state !== 'broken') flip(one);
-    } else if (event.code === 'KeyT') {
-      if (!typing && !event.repeat && state !== 'broken') toggleSettings();
-    } else if (state === 'playing') {
-      if (event.code === 'Escape') go('paused');
-    } else if (!typing && event.code !== 'Escape' && state !== 'broken') {
-      event.preventDefault();
+  /** A ride from a shortcut isn't part of the season. */
+  const store = (text: string) => {
+    if (!quick) keep(SEASON, text);
+  };
+  const save = () => store(progress.save());
+  /** Goals count from the moment they are met, even if the page is closed before the session is over. */
+  function saveSoFar(): void {
+    const { run } = game;
+    if (!run) return save();
+    const copy = Progress.load(progress.save());
+    copy.finish(run.result);
+    store(copy.save());
+  }
+
+  const menu = new Menu(find('menu'), progress, {
+    prepare: setOut,
+    start(plan) {
+      // A ride that is ready and hasn't begun is the one to take.
+      setOut(plan, game.finished || game.world.time > 0);
       go('playing');
-    }
+    },
+    resume: () => go('playing'),
+    leave() {
+      if (game.run) progress.finish(game.run.result);
+      game.run = null;
+      save();
+      idle();
+      go('menu');
+    },
+    rope() {
+      ready = '';
+      game.run = null;
+      game.finished = false;
+      game.equip('maya', 'shortboard');
+      settings.refresh();
+      view.dress({ rider: 'maya', board: 'shortboard', place: null });
+      change('surf', 0);
+      go('playing');
+    },
+    settings: toggleSettings,
+    picked: save,
+    tick: () => sound.chime('tick'),
   });
-  const pause = () => state === 'playing' && go('paused');
+
+  /** The ride that goes on behind the title. */
+  function idle(): void {
+    setOut({ place: progress.next.place, session: null }, true);
+    ready = '';
+    game.hints.on = false;
+  }
+
+  let starredAt = -Infinity;
+  const rival = () => (game.run?.session.rival ? NAMES[rivalOf(game.run.session.rival.who, progress.rider)] : '');
+  game.onGoals = (goals) => {
+    if (state !== 'playing') return;
+    write(star, `★ ${goals.map((goal) => asks(goal, rival())).join('\n★ ')}`);
+    starredAt = performance.now();
+    sound.chime('goal');
+    saveSoFar();
+  };
+  /** Whether the ride that just ended was the best one here. */
+  let bestHere = false;
+  game.onRide = ({ score: points }) => {
+    bestHere = false;
+    // Every wave of a session is kept, even if the page is closed before the last one.
+    if (state === 'playing' && game.run && points !== null) saveSoFar();
+    if (state !== 'playing' || game.run || !game.place || points === null) return;
+    bestHere = progress.records.has(game.place);
+    bestHere = progress.surfed(game.place, points) && bestHere;
+    save();
+  };
+
+  function endSession(run: Run): void {
+    const news = progress.finish(run.result);
+    save();
+    ready = '';
+    go('menu');
+    sound.chime(run.met[0] ? 'won' : 'lost');
+    menu.result(run, news);
+  }
+
+  const wavesButton = find<HTMLButtonElement>('waves-button');
+  function flipWaves(): void {
+    if (wavesButton.hidden) return;
+    change('waves', game.switches.waves ? 0 : 1);
+    wavesButton.setAttribute('aria-pressed', String(game.switches.waves));
+  }
+  // After a mouse click, hand the keyboard back to the game.
+  const onClick = (button: HTMLButtonElement, run: () => void) => button.addEventListener('click', (event) => {
+    run();
+    if (event.detail > 0) button.blur();
+  });
+  onClick(wavesButton, flipWaves);
+  onClick(panelButton, toggleSettings);
+  onClick(find<HTMLButtonElement>('pause-button'), pause);
+
+  window.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || state === 'broken') return;
+    if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (event.code === 'KeyT') toggleSettings();
+    else if (state === 'playing' && event.code === 'KeyV') flipWaves();
+    else if (state === 'playing' && event.code === 'Escape') pause();
+  });
   window.addEventListener('blur', pause);
   document.addEventListener('visibilitychange', () => document.hidden && pause());
   window.addEventListener('resize', () => {
     view.resize();
-    if (state === 'paused') view.render(game.pose, 0);
+    stale = true;
   });
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
-    if (state === 'playing') go('paused');
+    menu.close();
+    go('paused');
     state = 'broken';
     stopWith('The graphics card stopped responding. Reload the page to carry on.');
   });
@@ -181,38 +300,87 @@ function start(): void {
   const neutral = neutralControls();
   const said = new Map<HTMLElement, string>();
   /** Touches the page only when there is something new to say. */
-  const write = (where: HTMLElement, text: string) => {
+  function write(where: HTMLElement, text: string): void {
     if (said.get(where) === text) return;
     said.set(where, text);
     where.textContent = text;
-  };
+  }
   let announced: ReturnType<typeof callout>;
   let movedAt = -Infinity;
+  /** What the ride was worth before the last move. */
+  let before = 0;
   function callMoves(now: number): void {
     const latest = callout(game.judge.moves);
+    const { soFar } = game.judge;
     if (latest !== announced) {
       announced = latest;
-      if (latest) write(move, called(latest));
+      if (latest) {
+        const more = soFar - before;
+        write(move, `${called(latest)}${more >= 0.1 ? `  +${more.toFixed(1)}` : ''}`);
+        sound.chime('move');
+      }
       movedAt = latest ? now : -Infinity;
     }
+    before = soFar;
     move.classList.toggle('shown', now - movedAt < MOVE_SHOWN && !game.watch.ending);
+    star.classList.toggle('shown', now - starredAt < STAR_SHOWN);
+  }
+
+  /** What the session panel says, so it is only made again when that changes. */
+  let drawn = '';
+  function drawSession(): void {
+    const { run, judge, world } = game;
+    panel.hidden = !run;
+    if (!run) return;
+    const { session, met } = run;
+    const riding = judge.ride ? null : judge;
+    const lines = session.goals.map((goal, i) => {
+      const { have, need } = standingOf(goal, riding?.seconds ?? 0, riding?.moves ?? [], world.wave?.side ?? 1);
+      return { text: asks(goal, rival()), done: met[i], count: met[i] || need < 2 ? '' : goal.kind === 'ride' ? `${have} s` : `${have} of ${need}` };
+    });
+    const heat = session.rival && { mine: run.total.toFixed(1), theirs: run.rivalTotal.toFixed(1), need: run.over ? null : run.needed };
+    const now = JSON.stringify([session.id, run.wave, lines, heat]);
+    if (now === drawn) return;
+    drawn = now;
+    panel.replaceChildren(
+      h('p', { class: 'title' }, h('b', {}, session.name), ` Wave ${run.wave} of ${session.waves}`),
+      ...(heat ? [h('p', { class: 'heat' }, h('span', {}, 'You ', h('b', {}, heat.mine)), h('span', {}, `${rival()} `, h('b', {}, heat.theirs))),
+        h('p', { class: 'need' }, run.over ? (run.tied ? `A tie. ${rival()} keeps it` : run.total > run.rivalTotal ? `You beat ${rival()}` : `${rival()} wins`) : run.scores.length === 0 ? 'Best two waves count' : heat.need === null ? (run.total > run.rivalTotal ? 'You’re ahead' : 'You need two good ones') : `You need ${heat.need.toFixed(1)} to lead`)] : []),
+      h('ul', {}, ...lines.map(({ text, done, count }) => h('li', { class: done ? 'done' : null }, h('span', { class: `star${done ? ' done' : ''}`, 'aria-hidden': 'true' }, '★'), text, count && h('small', {}, count)))),
+    );
   }
 
   function frame(now: number): void {
     requestAnimationFrame(frame);
-    if (state === 'paused' || state === 'broken') return;
+    if (state === 'broken') return;
     const took = last ? now - last : 0;
     last = now;
-    game.frame(took / 1000, () => (state === 'playing' ? keyboard.read() : neutral));
+    const dt = Math.min(0.1, took / 1000);
     for (const sheet of game.waves.ready) view.prepare(sheet);
-    view.render(game.pose, Math.min(0.1, took / 1000));
+    if (state !== 'playing' && menu.behind !== 'ride') {
+      if (menu.behind !== 'nothing') view.show(menu.behind, dt);
+      return;
+    }
+    if (state === 'paused') {
+      // Nothing moves, so one picture is enough until something changes.
+      if (stale) view.render(game.pose, 0);
+      stale = false;
+      return;
+    }
+    game.frame(took / 1000, () => (state === 'playing' ? keyboard.read() : neutral));
+    if (state === 'playing' && game.finished && game.run) {
+      endSession(game.run);
+      return;
+    }
+    view.render(game.pose, dt);
     if (state === 'playing') sound.update(game.pose);
     if (took) meter.add(took, game.physicsTime, game.physicsSteps, game.stepper.dropped);
 
-    const { pose, world, watch, visit } = game;
+    const { pose, world, watch, visit, run } = game;
     write(speed, String(Math.round(pose.speed * 3.6)));
+    write(worth, pose.wave && game.judge.seconds > 2 ? `This ride ${game.judge.soFar.toFixed(1)}` : '');
     if (!pose.kite) {
-      const text = pose.wave ? standing(world, visit) : pose.roped ? `Tow ${world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
+      const text = pose.wave ? (run ? '' : standing(world, visit)) : pose.roped ? `Tow ${world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
       // The kite writes here too, so this looks at the page itself.
       if (pull.textContent !== text) pull.textContent = text;
     }
@@ -222,11 +390,22 @@ function start(): void {
     const text = watch.ending ? ended(watch.ending, world) : paddling(world, watch.caught) || direction(world, game.judge.seconds) || kiteReadout.advice(game);
     write(score, points && `${points} out of 10`);
     write(told, text);
-    write(after, watch.ending ? [points && ride && `${earned(ride)}${visit.improved ? '. Your best yet' : ''}`, again(world, visit)].filter(Boolean).join('\n') : '');
+    const better = !run && (bestHere ? '. Your best here yet' : '');
+    write(after, watch.ending ? [points && ride && `${earned(ride)}${better || ''}`, again(world, visit, run, rival())].filter(Boolean).join('\n') : '');
     message.hidden = !text;
     write(hint, !text && game.hints.now ? hinted(game.hints.now, world) : '');
     callMoves(now);
+    drawSession();
   }
-  document.body.dataset.state = 'waiting';
+
+  if (quick) {
+    Object.assign(progress, { rider: quick.rider, board: quick.board });
+    setOut({ place: quick.place, session: null });
+    go('playing');
+  } else {
+    idle();
+    document.body.dataset.state = 'menu';
+    menu.title();
+  }
   requestAnimationFrame(frame);
 }

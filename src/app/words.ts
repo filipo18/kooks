@@ -2,6 +2,9 @@ import type { CrashCause, World } from '../sim/world.ts';
 import type { Ending } from '../sim/surf/rideWatch.ts';
 import { LIMITS, type Move, type Ride } from '../sim/surf/score.ts';
 import type { Hint } from './hints.ts';
+import type { Run } from './season/run.ts';
+import { PLACES } from './season/cast.ts';
+import { breakOf } from '../sim/surf/breaks.ts';
 import { SET, type Visit } from './visit.ts';
 
 const FELL: Record<CrashCause, string> = {
@@ -37,17 +40,25 @@ export function paddling({ paddler }: World, caught: boolean): string {
 /** Which way to go, for the first moments of a wave that isn't the usual way round. */
 export const direction = ({ wave, mode }: World, riding: number) => (mode === 'riding' && wave?.side === -1 && riding < 2.5 ? 'This one is a left. A goes up the wave, D comes down it' : '');
 
-/** How to go again, or what comes by itself. */
-export function again({ wave }: World, visit: Visit): string {
+/** How to go again, or what comes by itself. In a session, `rival` is who the heat is against. */
+export function again({ wave }: World, visit: Visit, run: Run | null = null, rival = ''): string {
   if (!wave) return 'R to go again, or wait a moment';
+  if (run) {
+    const theirs = run.rivalScores.at(-1);
+    const answer = run.scores.length && theirs !== undefined ? `${rival} answers with ${theirs.toFixed(1)}. ` : '';
+    if (run.over) return run.met.every(Boolean) ? 'That’s all three' : `${answer}That was the last wave`;
+    return `${answer}Wave ${run.wave} of ${run.session.waves} is coming`;
+  }
   if (!visit.movesOn) return 'R for the same wave, N for the next one';
   return `${visit.easier ? 'An easier set is coming' : 'The next wave is coming'}. R for the same one again`;
 }
 
 /** Which wave of the set this is, and the best ride so far. */
-export function standing({ wave }: World, { wave: number, best }: Visit): string {
+export function standing({ wave }: World, visit: Visit): string {
+  const { wave: number, best } = visit;
   if (!wave) return '';
-  return `Wave ${number} of ${SET}, ${wave.height.toFixed(1)} m${best === null ? '' : `\nBest ${best.toFixed(1)}`}`;
+  const place = breakOf(visit.seed);
+  return `${place ? `${PLACES[place].name}, wave` : 'Wave'} ${number} of ${SET}, ${wave.height.toFixed(1)} m${best === null ? '' : `\nBest ${best.toFixed(1)}`}`;
 }
 
 /** Keep a confirmed landing readable through the bottom turn that follows it. */

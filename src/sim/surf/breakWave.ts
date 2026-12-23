@@ -1,6 +1,7 @@
 import { clamp, smoothstep } from '../math.ts';
 import type { WaterSample } from '../water.ts';
 import { drawBreak, REACH_BACK, REACH_FRONT, type BreakLook, type BreakTable } from './breakShape.ts';
+import { BREAKS, breakOf, waveSeed, type BreakId } from './breaks.ts';
 import type { SurfWave } from './wave.ts';
 
 const GRAVITY = 9.81;
@@ -16,6 +17,8 @@ const TICK = 1 / 20;
 /** Seconds the closing section takes to get going, and how fast it runs, next to the wave. */
 const CLOSING = 3;
 const CLOSE_OUT = 1.35;
+/** A tucked rider in a small barrel can keep up with the old beach closeout. Minimum for the season, m/s. */
+const CLOSING_SPEED = 12;
 /** Water drawn up the face also drifts towards the break, by this share. */
 const DRAWN_IN = 0.12;
 /** How hard whitewater churns, next to the wave's speed. */
@@ -53,8 +56,43 @@ const FRIENDLY: Character = {
 /** How fast a wave of this height runs at the beach, m/s. */
 const speedOf = (height: number) => Math.sqrt(GRAVITY * height * (1 + DEPTH));
 
+/** Peel in m/s along the crest. Each run alternates slower and faster sections. */
+const COAST: Record<BreakId, { first: number; length: number; reach: number; peel: number; swing: number; seconds: number; runs: number }> = {
+  nursery: { first: 1.5, length: 1.15, reach: 0, peel: 3.5, swing: 0.1, seconds: 48, runs: 7 },
+  point: { first: 2, length: 1.04, reach: 0.9, peel: 3.75, swing: 0.28, seconds: 78, runs: 9 },
+  jetty: { first: 1.85, length: 0.92, reach: 1.02, peel: 4.2, swing: 0.2, seconds: 32, runs: 7 },
+  shelf: { first: 2.25, length: 0.94, reach: 1.19, peel: 3.85, swing: 0.18, seconds: 45, runs: 7 },
+  widow: { first: 2.6, length: 0.97, reach: 1.13, peel: 4.45, swing: 0.25, seconds: 53, runs: 8 },
+};
+
+function atBreak(id: BreakId, seed: number, next: () => number) {
+  const { sizes, lefts } = BREAKS[id];
+  const first = seed === waveSeed(id, 0);
+  const side: 1 | -1 = (first ? lefts > 0.5 : next() < lefts) ? -1 : 1;
+  const height = first ? COAST[id].first : clamp(sizes[Math.floor(next() * sizes.length)] + (next() - 0.5) * 0.1, sizes[0], sizes[sizes.length - 1]);
+  return { height, side };
+}
+
+function coastWave(id: BreakId, seed: number): Character {
+  const next = random(seed);
+  const { height, side } = atBreak(id, seed, next);
+  const { length, reach, peel, swing, seconds, runs } = COAST[id];
+  const first = seed === waveSeed(id, 0);
+  const steep = first ? 0 : next() - 0.5;
+  const pace = peel * (first ? 0.93 : 0.96 + 0.08 * next()) / speedOf(height);
+  const sections = [];
+  for (let i = 0; i < runs; i++) {
+    const lasts = (seconds / runs) * (first ? 1 : 0.75 + 0.5 * next());
+    const change = swing * (first ? 0.65 : 0.7 + 0.6 * next());
+    sections.push({ lasts, peel: pace * (1 + (i % 2 ? change : -change)) });
+  }
+  return { height, side, sections, length: length - 0.06 * steep, throw: reach + 0.1 * steep, spilling: id === 'nursery' };
+}
+
 function characterOf(seed: number): Character {
   if (seed === 0) return FRIENDLY;
+  const id = breakOf(seed);
+  if (id) return coastWave(id, seed);
   const next = random(seed);
   const between = (lo: number, hi: number) => lo + (hi - lo) * next();
   const side = next() < 0.3 ? -1 : 1;
@@ -80,6 +118,8 @@ function characterOf(seed: number): Character {
 
 /** What the wave of a seed is like, without the work of making it. */
 export function waveLike(seed: number): { height: number; side: 1 | -1 } {
+  const id = breakOf(seed);
+  if (id) return atBreak(id, seed, random(seed));
   const { height, side } = characterOf(seed);
   return { height, side };
 }
@@ -165,6 +205,7 @@ export class BreakingWave implements SurfWave {
     this.speed = speedOf(height);
     this.lasts = sections.reduce((sum, section) => sum + section.lasts, 0);
     this.table = drawBreak(character);
+    const closeOut = breakOf(seed) ? Math.max(CLOSE_OUT, CLOSING_SPEED / this.speed) : CLOSE_OUT;
     const count = Math.round((this.lasts + CLOSING) / TICK) + 1;
     this.peels = new Float64Array(count);
     this.run = new Float64Array(count);
@@ -176,7 +217,7 @@ export class BreakingWave implements SurfWave {
       // The break never changes its speed at once.
       if (t < this.lasts) peel += (sections[section].peel - peel) * TICK * 1.1;
       const closing = smoothstep(this.lasts, this.lasts + CLOSING, t);
-      this.peels[i] = this.speed * (peel + (CLOSE_OUT - peel) * closing);
+      this.peels[i] = this.speed * (peel + (closeOut - peel) * closing);
       if (i) this.run[i] = this.run[i - 1] + ((this.peels[i - 1] + this.peels[i]) / 2) * TICK;
     }
     const { rows, columns, from, spacing, data, start } = this.table;
@@ -184,7 +225,7 @@ export class BreakingWave implements SurfWave {
     this.alongPeel = new Float32Array(rows * columns);
     this.surge = new Float32Array(rows * columns);
     this.drawFlow();
-    this.folds = [(FOLDS_FROM * height - from) / spacing, (FOLDS_TO * height - from) / spacing];
+    this.folds = character.spilling ? [-1, -1] : [(FOLDS_FROM * height - from) / spacing, (FOLDS_TO * height - from) / spacing];
     this.wall = start.face + 45;
     this.edge = start.edge + 8;
     const cells = (REACH_FRONT + REACH_BACK) * GUESSES;

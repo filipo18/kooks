@@ -27,7 +27,7 @@ export function partsOf(sheet: SurfSheet): ArrayBuffer[] {
 /** The same, with its light worked out as well. That takes a fifth of a second, so it belongs on another thread. */
 export function lightWave(seed: number): SurfSheet {
   const sheet = drawWave(seed);
-  sheet.baked = bake({ ...sheet.table, data: sheet.drawn, height: sheet.wave.height });
+  sheet.baked = bake({ ...sheet.table, data: sheet.drawn, height: sheet.wave.height }, seed);
   return sheet;
 }
 
@@ -72,6 +72,12 @@ export class Waves {
     this.tidy();
     this.ask(seed);
     return wave;
+  }
+
+  /** Nothing is known yet about what comes after the current wave, as at the start of a visit. */
+  forget(): void {
+    this.asked = null;
+    this.tidy();
   }
 
   /** Has this wave ready soon. Asking again for the same one does nothing. */

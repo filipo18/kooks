@@ -20,6 +20,22 @@ Each row shows milliseconds per pass, measured over 96 frames after 48 warmup fr
 
 The barrel test places the rider inside the moving tube on wave 0 and checks coverage every frame. This measures a demanding camera view independently of player skill. The other two scenes use the simulation with neutral controls. These measurements cover a short sample on one desktop GPU. They give no frame-rate guarantee on phones, Macs or under sustained load.
 
+### The five breaks at 1080p
+
+These are GPU milliseconds on the same GTX 1050 Ti at high quality, with Maya on the Shortboard. Each cell is the median of three runs of the 48 warmup and 96 measured frames described above. A temporary version of the profiling scene loaded the season waves from `c6125f0`. It dressed the view for each break, waited for the sky, then ran `lightWave(waveSeed(place, 0))` with neutral controls and again with the barrel camera. The Nursery spills instead of forming a tube, so the second camera sees whitewater there.
+
+| Break | Open face | Inside the break | Packed sky, kB |
+|---|---:|---:|---:|
+| Nursery | 6.90 | 9.77 | 133 |
+| Point | 7.47 | 12.05 | 350 |
+| Jetty | 7.33 | 11.76 | 315 |
+| Shelf | 7.88 | 12.99 | 220 |
+| Widow | 8.33 | 13.04 | 358 |
+
+The sky sizes include the brightness maps. The Jetty shares the original beach photograph. A separate check on the 3.2 m Widow (wave 3), scaling the barrel camera offsets by wave height divided by 2 m, took 13.32 ms inside the tube.
+
+Changing the sky every 14 frames while riding kept the renderer at 40 textures. The longest frame intervals in three runs were 33.4, 16.8 and 33.4 ms. Other rendering jobs can push both timings beyond budget. With other Chromium sessions drawing at once, one Point barrel run reached 18.46 ms and one sky change took 133 ms between frames.
+
 ## What changes with quality
 
 The renderer starts at full resolution, capped at 1080p worth of pixels. Sustained late frames reduce scene resolution to 85%, then 70% per axis. The next step removes fine ripple detail and motion blur. The lowest setting draws at 60% per axis with simplified figures and surface foam in place of volumetric foam. Bloom is disabled there. Temporal reconstruction still runs at the output resolution. **Lighter picture** selects the lowest setting directly.

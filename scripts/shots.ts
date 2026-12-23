@@ -1,5 +1,6 @@
 // Plays the built game in Chromium with a plan of keys and takes pictures. Build first: npx vite build
-// Usage: node scripts/shots.ts <folder> "<plan>" [--rope] [--small]
+// Usage: node scripts/shots.ts <folder> "<plan>" [--ride=jetty/teo/fish] [--rope] [--small] [--from=dist]
+// It surfs at The Nursery unless told otherwise. --rope is rope practice, and --from another folder with a build.
 // The plan is a list of moments: seconds, then +key to press, -key to let go, or a name for a picture.
 //   node scripts/shots.ts test-output/surf "0.5 start; 1 +d; 1.6 -d; 2 climbing"
 import { createServer } from 'node:http';
@@ -8,7 +9,9 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
 const [folder, plan] = process.argv.slice(2);
-const root = new URL('../dist/', import.meta.url).pathname;
+const given = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.split('=')[1];
+const root = `${resolve(given('from') ?? new URL('../dist', import.meta.url).pathname)}/`;
+const rope = process.argv.includes('--rope');
 const out = resolve(folder);
 mkdirSync(out, { recursive: true });
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -28,10 +31,9 @@ const page = await browser.newPage({ viewport: size });
 const problems: string[] = [];
 page.on('pageerror', (e) => problems.push(e.message));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/ReadPixels/.test(m.text()) && problems.push(m.text()));
-await page.goto(`http://127.0.0.1:${(server.address() as { port: number }).port}/`);
+await page.goto(`http://127.0.0.1:${(server.address() as { port: number }).port}/${rope ? '' : `?ride=${given('ride') ?? 'nursery'}`}`);
 await page.waitForTimeout(1000);
-await page.keyboard.press('Enter');
-if (process.argv.includes('--rope')) await page.keyboard.press('p');
+if (rope) await page.getByRole('button', { name: 'Rope practice' }).click();
 const from = Date.now();
 for (const moment of plan.split(';').map((part) => part.trim()).filter(Boolean)) {
   const [when, what] = moment.split(/\s+/);

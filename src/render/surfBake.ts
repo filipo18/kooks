@@ -1,4 +1,5 @@
-import { SUN } from './sun.ts';
+import { breakOf } from '../sim/surf/breaks.ts';
+import { daylight } from './sun.ts';
 
 /** The sheet to light: rows along the wave, and four numbers a point: metres ahead of the crest, height, foam, and one spare. */
 export interface BakeJob {
@@ -44,7 +45,8 @@ function pick(first: number, last: number, step: number, gap: (s: number) => num
   return rows;
 }
 
-export function bake({ data: metres, rows, columns, from, spacing, height }: BakeJob): Baked {
+export function bake({ data: metres, rows, columns, from, spacing, height }: BakeJob, seed = 0): Baked {
+  const { sun } = daylight(breakOf(seed));
   const unit = height / 2;
   const data = metres.map((v, i) => (i % 4 < 2 ? v / unit : v));
   const step = spacing / unit;
@@ -123,9 +125,9 @@ export function bake({ data: metres, rows, columns, from, spacing, height }: Bak
       while (thick < 3 && at(x - nx * (thick + 0.03), y - ny * (thick + 0.03), row - (nz * thick) / step)) thick += 0.05;
       let crossed = 0;
       for (let d = 0.05; d < 9; d += 0.06) {
-        const h = y + ny * 0.04 + SUN[1] * d;
+        const h = y + ny * 0.04 + sun[1] * d;
         if (h > TOP) break;
-        const cell = at(x + nx * 0.04 + SUN[0] * d, h, row + (SUN[2] * d) / step);
+        const cell = at(x + nx * 0.04 + sun[0] * d, h, row + (sun[2] * d) / step);
         crossed += cell === 2 ? 0.45 : cell ? 0.06 : 0;
       }
       // Look round in the cut for the widest opening to the sky.
