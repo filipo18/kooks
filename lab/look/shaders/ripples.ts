@@ -21,7 +21,7 @@ vec3 ripples(vec2 water, float steep, float far) {
   sum += oneRipple(water, 6.1, 1.9, vec2(-0.55, 0.40), 0.10 * calm);
   #ifdef FINE_RIPPLES
   sum += oneRipple(water, 1.7, -0.7, vec2(0.25, 0.31), 0.10 * calm);
-  if (far < 16.0) sum += oneRipple(water, 0.47, 2.3, vec2(-0.14, 0.11), 0.10 * calm * smoothstep(16.0, 6.0, far));
+  if (far < 16.0) sum += oneRipple(water, 0.47, 2.3, vec2(-0.14, 0.11), 0.10 * calm * mix(1.0, 0.45, steep) * smoothstep(16.0, 6.0, far));
   // Threads drawn up the face by the water: short across, long along the flow.
   // They come in bands, with smooth glass between.
   float band = smoothstep(0.35, 0.75, texture(foamTile, water * vec2(0.13, 0.03)).a);

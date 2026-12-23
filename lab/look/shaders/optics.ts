@@ -21,7 +21,7 @@ float glitter(vec3 n, vec3 toEye, vec3 toSun, float rough, float shine) {
 }
 /** Light coming up out of deep water, for the light going in. */
 vec3 deepLight(vec3 lightIn, float milk) {
-  vec3 back = scatter * 0.012 + milk * vec3(0.14, 0.15, 0.15);
+  vec3 back = scatter * 0.008 + milk * vec3(0.14, 0.15, 0.15);
   return 0.33 * back / (absorb + back) * lightIn / PI;
 }
 /**
@@ -33,7 +33,7 @@ vec3 glowLight(vec3 into, float crossed, float deep, float milk) {
   // Sunlight bends steeply down as it enters, so only steep water sends it on to the eye.
   vec3 sunInside = vec3(sun.x * 0.75, sqrt(1.0 - 0.5625 * (1.0 - sun.y * sun.y)), sun.z * 0.75);
   float turned = dot(into, sunInside);
-  float lobe = 0.75 * phase(turned, 0.62) + 0.25 * phase(turned, 0.0) ;
+  float lobe = 0.92 * phase(turned, 0.72) + 0.08 * phase(turned, 0.0);
   vec3 kept = exp(-lose * crossed);
   vec3 seen = (1.0 - exp(-(lose + 0.35) * deep)) / (lose + 0.35);
   return glowSize * sunlight * 0.95 * kept * seen * (scatter + milk * 1.5) * lobe;

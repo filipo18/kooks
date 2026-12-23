@@ -13,7 +13,7 @@ Foam foamAt(vec2 water, float amount, float steep, float ahead, float s, float f
   vec4 wide = texture(foamTile, b + 0.37);
   float patches = texture(foamTile, water / 61.0).a * 0.6 + wide.a * 0.4;
   // Left over from the waves before: rafts and trails on the flat, thinned out where the face stretches them.
-  float raft = smoothstep(0.36, 0.60, patches);
+  float raft = smoothstep(0.30, 0.56, patches);
   float left = oldFoam * raft * mix(1.0, 1.45, steep) * (1.0 - 0.85 * smoothstep(-0.2, -3.0, ahead));
   float much = max(amount, left);
   // Evened out, so that a third of the water is above two thirds, and the amount asked for is the amount seen.

@@ -57,8 +57,8 @@ const shared = {
   waveAt: { value: new Vector4(0, 0, 1, 0) }, waveSize: { value: new Vector4(table.rows, table.columns, table.from, table.spacing) },
   roofMap: { value: roof }, roofSpan: { value: new Vector2(...ROOF) }, depthMap: { value: null as Texture | null }, unproject: { value: new Matrix4() },
   speeds: { value: new Vector2(real?.speed ?? SPEED, PEEL) }, turns: { value: new Vector3(...lit.turns) }, lipAt: { value: new Vector2(...lip) }, screen: { value: new Vector2() },
-  absorb: { value: new Color(0.80, 0.13, 0.17) }, scatter: { value: new Color(0.8, 1.0, 0.85) },
-  glowSize: { value: Number(ask.get('glow') ?? 0.85) }, rippleSize: { value: 1 }, oldFoam: { value: 0.4 }, exposure: { value: 0.62 },
+  absorb: { value: new Color(0.80, 0.12, 0.135) }, scatter: { value: new Color(0.8, 1.0, 0.85) },
+  glowSize: { value: Number(ask.get('glow') ?? 1.25) }, rippleSize: { value: 1 }, oldFoam: { value: 0.4 }, exposure: { value: 0.62 },
 };
 
 /** The sheet's corners as column and metres from the break: fine by the lip, wider further off, out to the horizon. */

@@ -198,18 +198,23 @@ export function light(table: WaveTable, tip: number, sun: readonly [number, numb
     // Just past the edge of the lip the top falls away at once. Foam there would be smeared down the drop.
     const hollow = Array.from(tops, (top, i) => {
       const x = ROOF[0] + ((i + 0.5) / roofColumns) * (ROOF[1] - ROOF[0]);
-      // Steep slopes leave a little air under their top in cells this size. A tube leaves much more.
+      // Air counts only once there has been water above it. Beside a steep front there is air from the start.
       let air = 0;
-      for (let y = top - 0.03; y > 0.05 && air < 0.4; y -= 0.03) air = at(x, y, row) ? 0 : air + 0.03;
-      return air >= 0.4;
+      let wet = false;
+      for (let y = top; y > 0.05 && air < 0.3; y -= 0.02) {
+        if (at(x, y, row)) [wet, air] = [true, 0];
+        else if (wet) air += 0.02;
+      }
+      return air >= 0.3;
     });
     for (let i = 0; i < roofColumns; i++) {
       if (tops[i] === -1) [tops[i], foams[i]] = i ? [tops[i - 1], foams[i - 1]] : [0, 0];
       const x = ROOF[0] + ((i + 0.5) / roofColumns) * (ROOF[1] - ROOF[0]);
+      const s = table.from + row * spacing;
       // A lip with air under it keeps its foam on its own surface. Only what lies on water heaps up.
       if (hollow[i] || hollow[i - 1] || hollow[i + 1]) foams[i] = 0;
+      foams[i] *= Math.max(0, Math.min(1, (lands - s) / (lands - shuts) - 0.35) / 0.65);
       // Where the lip lands, water jumps up again: ahead of the lip, a little way behind the break.
-      const s = table.from + row * spacing;
       const since = lands + 0.5 - s;
       const jump = Math.max(0, Math.min(1, since / 1.6)) * Math.max(0, Math.min(1, (11 - since) / 8.5));
       const foot = data[(tipRow(Math.max(lands, s)) * columns + tip) * 4] + 0.35 - 0.04 * since;
