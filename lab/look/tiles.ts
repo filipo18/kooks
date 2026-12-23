@@ -29,7 +29,7 @@ export function makeTiles(renderer: WebGLRenderer, sun: Vector3) {
   const tile = (size: number, type: typeof HalfFloatType | typeof UnsignedByteType) => {
     const target = new WebGLRenderTarget(size, size, {
       format: RGBAFormat, type, wrapS: RepeatWrapping, wrapT: RepeatWrapping, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter,
-      generateMipmaps: true, depthBuffer: false, anisotropy: 8,
+      generateMipmaps: true, depthBuffer: false, anisotropy: 4,
     });
     return target;
   };

@@ -11,7 +11,7 @@ export interface Lit {
   readonly light: Float32Array;
   /** Where the water here came from, in metres along the flat; how far it is stretched; two spare. */
   readonly flow: Float32Array;
-  /** Seen from above, for every step ahead and row: top of the water, foam, how deep the water under it is, and splash. */
+  /** Seen from above, for every step ahead and row: top of the water, foam, how flat it is (1 level, 0 upright), and splash. */
   readonly roof: Float32Array;
   readonly roofSize: readonly [columns: number, rows: number];
   /** Metres from the break where the lip starts to throw, where it lands and where the tube has shut. All below about 1. */
@@ -206,9 +206,6 @@ export function light(table: WaveTable, tip: number, sun: readonly [number, numb
     for (let i = 0; i < roofColumns; i++) {
       if (tops[i] === -1) [tops[i], foams[i]] = i ? [tops[i - 1], foams[i - 1]] : [0, 0];
       const x = ROOF[0] + ((i + 0.5) / roofColumns) * (ROOF[1] - ROOF[0]);
-      let shell = 0.03;
-      while (shell < 0.4 && !at(x, tops[i] - shell, row)) shell += 0.03;
-      while (shell < 1.5 && at(x, tops[i] - shell, row)) shell += 0.03;
       // A lip with air under it keeps its foam on its own surface. Only what lies on water heaps up.
       if (hollow[i] || hollow[i - 1] || hollow[i + 1]) foams[i] = 0;
       // Where the lip lands, water jumps up again: ahead of the lip, a little way behind the break.
@@ -217,7 +214,24 @@ export function light(table: WaveTable, tip: number, sun: readonly [number, numb
       const jump = Math.max(0, Math.min(1, since / 1.6)) * Math.max(0, Math.min(1, (11 - since) / 8.5));
       const foot = data[(tipRow(Math.max(lands, s)) * columns + tip) * 4] + 0.35 - 0.04 * since;
       const across = (x - foot) / (x > foot ? 0.75 : 1.2);
-      roof.set([tops[i], foams[i], shell, 1.15 * jump * Math.exp(-across * across)], (row * roofColumns + i) * 4);
+      roof.set([tops[i], foams[i], 0, 1.15 * jump * Math.exp(-across * across)], (row * roofColumns + i) * 4);
+    }
+  }
+  // Softened, and with the slope added, so lumps stand straight out from steep places too.
+  const sharp = roof.slice();
+  const cell = (r: number, i: number, k: number) => sharp[(Math.min(rows - 1, Math.max(0, r)) * roofColumns + Math.min(roofColumns - 1, Math.max(0, i))) * 4 + k];
+  const wideCell = (ROOF[1] - ROOF[0]) / roofColumns;
+  for (let row = 0; row < rows; row++) {
+    for (let i = 0; i < roofColumns; i++) {
+      const to = (row * roofColumns + i) * 4;
+      for (const k of [0, 1, 3]) {
+        let sum = 0;
+        for (let r = -1; r <= 1; r++) for (let q = -1; q <= 1; q++) sum += cell(row + r, i + q, k) * (2 - Math.abs(r)) * (2 - Math.abs(q));
+        roof[to + k] = sum / 16;
+      }
+      const across = (cell(row, i + 1, 0) - cell(row, i - 1, 0)) / (2 * wideCell);
+      const along = (cell(row + 1, i, 0) - cell(row - 1, i, 0)) / (2 * spacing);
+      roof[to + 2] = 1 / Math.hypot(1, across, along);
     }
   }
   return { normal, light: lit, flow, roof, roofSize: [roofColumns, rows], turns: [throws, lands, shuts], took: performance.now() - began };

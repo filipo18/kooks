@@ -38,6 +38,33 @@ void main() {
   outColour = vec4(colour, 1.0);
 }
 `;
+/**
+ * Smooths the stairs on edges in the finished picture. It finds which way an edge runs from the brightness of the
+ * corners round a pixel, and averages along it. The idea is Timothy Lottes' FXAA, written afresh and much shorter.
+ */
+export const SMOOTH_EDGES = /* glsl */ `
+uniform sampler2D picture;
+uniform vec2 pixel;
+in vec2 vUv;
+out vec4 outColour;
+float bright(vec3 c) { return dot(c, vec3(0.3, 0.6, 0.1)); }
+void main() {
+  vec3 here = texture(picture, vUv).rgb;
+  float a = bright(textureOffset(picture, vUv, ivec2(-1, -1)).rgb), b = bright(textureOffset(picture, vUv, ivec2(1, -1)).rgb);
+  float c = bright(textureOffset(picture, vUv, ivec2(-1, 1)).rgb), d = bright(textureOffset(picture, vUv, ivec2(1, 1)).rgb);
+  float m = bright(here);
+  float low = min(m, min(min(a, b), min(c, d))), high = max(m, max(max(a, b), max(c, d)));
+  outColour = vec4(here, 1.0);
+  if (high - low < max(0.045, high * 0.12)) return;
+  vec2 way = vec2((c + d) - (a + b), (a + c) - (b + d));
+  way = vec2(-way.x, way.y) * vec2(-1.0, 1.0);
+  way = clamp(way / (min(abs(way.x), abs(way.y)) + 0.03 * (a + b + c + d) + 0.004), -8.0, 8.0) * pixel;
+  vec3 near = 0.5 * (texture(picture, vUv + way * -0.1667).rgb + texture(picture, vUv + way * 0.1667).rgb);
+  vec3 wide = 0.5 * near + 0.25 * (texture(picture, vUv - way * 0.5).rgb + texture(picture, vUv + way * 0.5).rgb);
+  float w = bright(wide);
+  outColour = vec4(w < low || w > high ? near : wide, 1.0);
+}
+`;
 /** Halves a picture, for the spill of light. The first step holds back what only sparkles. */
 export const SHRINK = /* glsl */ `
 uniform sampler2D picture;

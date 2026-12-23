@@ -59,7 +59,8 @@ void main() {
   whole = smoothstep(-0.10, 0.10, foam.net + 0.12 - 0.95 * edge * thrown);
   bodyMilk = foam.milk;
   #endif
-  vec3 lightIn = sunHere * max(0.25, sun.y) + skyHere;
+  // Light also spreads sideways in water, so no shadow on it is black.
+  vec3 lightIn = (sunHere + 0.12 * sunlight) * max(0.25, sun.y) + skyHere;
   vec3 deepColour = deepLight(lightIn, bodyMilk);
 
   vec3 into = refract(-toEye, n, 0.75);
@@ -107,6 +108,7 @@ void main() {
   vec3 froth = foamLight(frothOut, toEye, sunHere, open, foam.thick);
   colour = mix(colour, froth, foam.cover * (0.72 + 0.28 * foam.thick));
   #endif
-  outColour = vec4(clamp(haze(colour, -toEye, far), 0.0, 60.0), whole);
+  if (whole < 0.5) discard;
+  outColour = vec4(clamp(haze(colour, -toEye, far), 0.0, 60.0), 1.0);
 }
 `;

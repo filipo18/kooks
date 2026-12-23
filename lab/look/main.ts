@@ -3,7 +3,7 @@ import {
   RGBAFormat, Scene, ShaderMaterial, SphereGeometry, SrcAlphaFactor, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type Texture,
 } from 'three';
 import { light, ROOF } from './bake.ts';
-import { FINISH, GROW, SHRINK } from './shaders/camera.ts';
+import { FINISH, GROW, SHRINK, SMOOTH_EDGES } from './shaders/camera.ts';
 import { COMMON } from './shaders/common.ts';
 import { DROPS_FRAGMENT, DROPS_VERTEX } from './shaders/drops.ts';
 import { SHEET_VERTEX } from './shaders/sheet.ts';
@@ -85,7 +85,7 @@ function sheetGeometry(): BufferGeometry {
 }
 
 const defines = Object.fromEntries(PARTS.filter((p) => !off.has(p)).map((p) => [p, '']));
-const water = new Mesh(sheetGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: SHEET_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: shared, defines: { ...defines }, side: 2, alphaToCoverage: true }));
+const water = new Mesh(sheetGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: SHEET_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: shared, defines: { ...defines }, side: 2 }));
 water.frustumCulled = false;
 const dome = new Mesh(new SphereGeometry(1, 32, 24), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: SKY_VERTEX, fragmentShader: COMMON + SKY_LOOKUP + SKY_FRAGMENT, uniforms: shared, side: 1, depthWrite: false }));
 dome.frustumCulled = false;
@@ -121,17 +121,19 @@ let view = VIEWS[ask.get('view') ?? 'surfer'] ?? VIEWS.surfer;
 
 const size = new Vector2();
 const target = (type: typeof HalfFloatType, w: number, h: number, samples = 0) =>
-  new WebGLRenderTarget(w, h, { type, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, samples, depthBuffer: samples > 0 });
+  new WebGLRenderTarget(w, h, { type, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, samples, depthBuffer: false });
 let picture: WebGLRenderTarget;
 let steps: WebGLRenderTarget[] = [];
 let cloud: WebGLRenderTarget;
-const samples = Number(ask.get('samples') ?? 4);
+let developed: WebGLRenderTarget;
+const samples = Number(ask.get('samples') ?? 0);
 const pixel = { value: new Vector2() };
 const from = { value: null as Texture | null };
 const first = { value: 0 };
 const shrink = fullscreen(SHRINK, { picture: from, pixel, first });
 const grow = fullscreen(GROW, { picture: from, pixel });
 grow.blending = 2;
+const smoothEdges = fullscreen(SMOOTH_EDGES, { picture: from, pixel });
 const finish = fullscreen(FINISH, {
   picture: { value: null }, spill: { value: null }, volume: { value: null }, exposure: shared.exposure, time: shared.time, pixel,
 }, { ...defines });
@@ -144,11 +146,13 @@ function resize(): void {
   shared.screen.value.copy(size);
   picture?.dispose();
   cloud?.dispose();
+  developed?.dispose();
   steps.forEach((s) => s.dispose());
   picture = target(HalfFloatType, size.x, size.y, samples);
   picture.depthTexture = new DepthTexture(size.x, size.y, UnsignedIntType);
   picture.depthBuffer = true;
   shared.depthMap.value = picture.depthTexture;
+  developed = new WebGLRenderTarget(size.x, size.y, { depthBuffer: false });
   cloud = target(HalfFloatType, Math.ceil(size.x / 2), Math.ceil(size.y / 2));
   steps = [1, 2, 3, 4, 5].map((n) => target(HalfFloatType, Math.max(1, size.x >> n), Math.max(1, size.y >> n)));
   camera.aspect = w / h;
@@ -209,7 +213,12 @@ function draw(): void {
   finish.uniforms.picture.value = picture.texture;
   finish.uniforms.volume.value = cloud.texture;
   finish.uniforms.spill.value = steps[0].texture;
-  timer.run('camera', () => paint(renderer, finish, null));
+  timer.run('camera', () => {
+    paint(renderer, finish, developed);
+    from.value = developed.texture;
+    pixel.value.set(1 / size.x, 1 / size.y);
+    paint(renderer, smoothEdges, null);
+  });
   timer.collect();
 }
 
