@@ -154,7 +154,7 @@ export class KeySurfer {
       if (this.way > 0 && angle > plan.angle) press(0);
       else if (this.way < 0 && angle < -plan.angle) press(0);
       else if (this.way >= 0 && this.last > 0 && height > plan.high) press(-1);
-      else if (this.way <= 0 && height < plan.low && (this.last < 0 || this.turns.length === 0 || then.climb < 0.1)) press(1);
+      else if (this.way <= 0 && height < plan.low && (this.last < 0 || this.turns.length === 0 || (then.climb < 0.1 && angle < 0))) press(1);
     }
     while (coming.length > 0 && coming[0].at <= now) this.keys = coming.shift()!.keys;
     return { ...neutralControls(), ...this.keys };

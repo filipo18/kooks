@@ -284,7 +284,7 @@ export class Surfer {
     this.hang += hangVel * dt;
     const off = hipsAhead - back - this.reach - this.hang;
     const digging = E('DG', 1) * clamp(this.ahead - E('DM', 0.05), 0, 0.5) * smoothstep(3, 7, speed);
-    const wantedPress = clamp(0.02 - E('QP', 1) * quickBack + E('HW', 1) * this.hang + this.trim * E('WS', 0.16) - E('WT', 0.1) * working - 0.5 * digging - E('PG', 4) * Math.max(0, E('PF', 8) * DEG * clamp((8 / Math.max(speed, 1)) ** E('PV', 2), 0.4, 1.3) - pitch), E('PM', -0.36), 0.22);
+    const wantedPress = clamp(0.02 - E('QP', 1) * quickBack + E('HW', 1) * this.hang + this.trim * E('WS', 0.16) - E('WT', 0.1) * working - 0.5 * digging - E('PG', 4) * Math.max(0, E('PF', 8) * DEG * clamp((8 / Math.max(speed, 1)) ** E('PV', 1), 0.4, 1.3) - pitch), E('PM', -0.36), 0.22);
     this.dbgBack = back; this.dbgPress = wantedPress;
     const noseRoom = clamp(E('NR', 0.4) * (1 - 0.6 * smoothstep(5, 9, speed)) + 7 * Math.min(0, pitch - E('NP', 2) * DEG) - E('NA', 0) * clamp(this.further, 0, 0.4), E('NM', -0.2), 0.4);
     const movingTo = E('TV', 1) * (this.reachVel + hangVel);
