@@ -1,5 +1,5 @@
 import type { CrashCause, World } from '../sim/world.ts';
-import type { Ending } from './rideWatch.ts';
+import type { Ending } from '../sim/surf/rideWatch.ts';
 
 const FELL: Record<CrashCause, string> = {
   'fell in': 'You fell in',

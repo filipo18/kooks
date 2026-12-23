@@ -4,7 +4,7 @@ import { applySetting, record, recordedSteps, startRecording, type Recording, ty
 import { makeWave, type SurfWave } from '../sim/surf/wave.ts';
 import { TUNING, type Tuning } from '../sim/tuning.ts';
 import { STEP, World, type Assists, type Switches } from '../sim/world.ts';
-import { intact, RideWatch } from './rideWatch.ts';
+import { intact, RideWatch } from '../sim/surf/rideWatch.ts';
 import { Stepper } from './stepper.ts';
 
 /** These shape the board or the rope, or change how a ride begins, so changing one starts a new ride. */
