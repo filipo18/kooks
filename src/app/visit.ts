@@ -1,6 +1,7 @@
 import { waveLike } from '../sim/surf/breakWave.ts';
+import { BREAKS, waveSeed, type BreakId } from '../sim/surf/breaks.ts';
 
-/** Heights of the waves in a set, from the smallest to the biggest, m. A visit begins on the third. */
+/** Heights of the waves in a set on the open beach, from the smallest to the biggest, m. A visit there begins on the third. */
 const SIZES = [1.5, 1.75, 2, 2.2, 2.4, 2.55];
 const FIRST = 2;
 /** Waves in one set differ by up to this much, m. */
@@ -20,16 +21,30 @@ const LEFTS = 0.3;
 /** How many seeds to look through for a wave that fits. About one in ten does, and one in thirty for a left. */
 const TRIES = 2000;
 
+/** Where to surf, and how the waves come. */
+export interface Trip {
+  /** Null is the open beach. */
+  place: BreakId | null;
+  /** Which of the sizes of this place to begin with. */
+  size?: number;
+  /** In a session every wave is another one of the same size, however the last one went. */
+  session?: boolean;
+  /** Begins with any wave of that size, and not with the friendliest. */
+  any?: boolean;
+}
+
 /** One visit to the beach: which waves come, how big, and how it has been going. */
 export class Visit {
-  /** Seed of the wave being ridden. 0 is a friendly one, and every visit starts on it. */
+  /** Seed of the wave being ridden. The first of a place is a friendly one. */
   seed = 0;
+  readonly trip: Trip;
   /** Which wave of the set it is, from 1. */
   wave = 1;
   /** Best score so far, or null. And whether the last ride beat an earlier one. */
   best: number | null = null;
   improved = false;
-  private size = FIRST;
+  private size: number;
+  private readonly sizes: readonly number[];
   private good = 0;
   /** Short rides in a row. */
   private short = 0;
@@ -43,8 +58,14 @@ export class Visit {
   private coming: { seed: number; wanted: string } | null = null;
   private readonly chance: () => number;
 
-  constructor(chance: () => number = Math.random) {
+  constructor(chance: () => number = Math.random, trip: Trip = { place: null }) {
+    const { place } = trip;
     this.chance = chance;
+    this.trip = trip;
+    this.sizes = place ? BREAKS[place].sizes : SIZES;
+    this.size = trip.size ?? (place ? 0 : FIRST);
+    if (trip.any) this.seed = this.pick(this.sizes[this.size], true, 1);
+    else if (place) this.seed = waveSeed(place, 0);
   }
 
   /** A ride is over. Without a fall or a lost wave the rider has just gone for another one. */
@@ -62,32 +83,33 @@ export class Visit {
 
   /** The next wave starts an easier set. */
   get easier(): boolean {
-    return this.short >= TOO_MANY && this.size > 0;
+    return !this.trip.session && this.short >= TOO_MANY && this.size > 0;
   }
 
   /** After a good ride, or too many short ones, the next wave comes by itself. Otherwise the same one comes again. */
   get movesOn(): boolean {
-    return this.last >= GOOD || this.short >= TOO_MANY;
+    return Boolean(this.trip.session) || this.last >= GOOD || this.short >= TOO_MANY;
   }
 
   /** What the next wave is, as things stand now. */
   private next(): { size: number; wave: number } {
     const { size, wave, lengths } = this;
+    if (this.trip.session) return { size, wave: wave + 1 };
     const longest = Math.max(this.longest, this.now);
     if (this.short >= TOO_MANY && this.now < SHORT) return { size: Math.max(0, size - 1), wave: 1 };
     if (wave < SET) return { size, wave: wave + 1 };
     const all = longest ? [...lengths, longest] : lengths;
     const mean = all.reduce((sum, length) => sum + length, 0) / (all.length || 1);
-    return { size: mean >= GROWS ? Math.min(SIZES.length - 1, size + 1) : size, wave: 1 };
+    return { size: mean >= GROWS ? Math.min(this.sizes.length - 1, size + 1) : size, wave: 1 };
   }
 
   /** The seed of the next wave, so it can be made in good time. Say how long the ride has been going, s, or 0 if it is over. */
   peek(now = 0): number {
     this.now = now;
-    const { size } = this.next();
-    const lefts = this.good + (now >= GOOD ? 1 : 0) >= RIGHTS;
+    const { size, wave } = this.next();
+    const lefts = this.trip.place !== null || this.good + (now >= GOOD ? 1 : 0) >= RIGHTS;
     const wanted = `${size} ${lefts}`;
-    if (this.coming?.wanted !== wanted) this.coming = { seed: this.pick(SIZES[size], lefts), wanted };
+    if (this.coming?.wanted !== wanted) this.coming = { seed: this.pick(this.sizes[size], lefts, wave), wanted };
     return this.coming.seed;
   }
 
@@ -103,11 +125,16 @@ export class Visit {
     this.coming = null;
   }
 
-  private pick(height: number, lefts: boolean): number {
-    const side = lefts && this.chance() < LEFTS ? -1 : 1;
+  /** A session spreads its lefts evenly, so nobody waits all day for one. Elsewhere they come by chance. */
+  private pick(height: number, lefts: boolean, wave: number): number {
+    const { place, session } = this.trip;
+    const share = place ? BREAKS[place].lefts : LEFTS;
+    const left = session ? Math.floor(wave * share + 1e-9) > Math.floor((wave - 1) * share + 1e-9) : lefts && this.chance() < share;
+    const side = left ? -1 : 1;
     let seed = 1;
     for (let i = 0; i < TRIES; i++) {
-      seed = 1 + Math.floor(this.chance() * (2 ** 31 - 1));
+      const n = 1 + Math.floor(this.chance() * (2 ** 31 - 1));
+      seed = place ? waveSeed(place, n) : n;
       const wave = waveLike(seed);
       if (wave.side === side && Math.abs(wave.height - height) <= SPREAD) break;
     }

@@ -14,6 +14,15 @@ export function roar({ wave, time, riderPos: [x, y, z] }: Pose): number {
   return Math.max(wave.foamAt(x, y, z, time), Math.min(1, ROAR_NEAR / (away + 1e-6)));
 }
 
+/** Notes by their number on a keyboard, how far apart they come, s, how loud, and how long each rings, s. */
+const CHIMES = {
+  tick: { notes: [81], apart: 0, loud: 0.025, long: 0.09 },
+  move: { notes: [76, 81], apart: 0.06, loud: 0.06, long: 0.5 },
+  goal: { notes: [69, 73, 76, 81], apart: 0.075, loud: 0.1, long: 0.9 },
+  won: { notes: [57, 64, 69, 73, 76, 81, 85], apart: 0.1, loud: 0.1, long: 1.6 },
+  lost: { notes: [64, 60, 57], apart: 0.18, loud: 0.07, long: 1 },
+};
+
 /** Wind and water, made from filtered noise. Nothing to download. */
 export class Sound {
   private context: AudioContext | null = null;
@@ -66,6 +75,28 @@ export class Sound {
     this.hiss = voice('highpass', 2600, 0.3, 2.1);
     this.roar = voice('lowpass', 500, 0.3, 2.9);
     this.rumble = voice('lowpass', 90, 0.8, 0.6);
+  }
+
+  /** A few soft notes for something that went well. They play over the water, and in the menu too. */
+  chime(which: keyof typeof CHIMES): void {
+    const { context } = this;
+    if (!context || !this.on) return;
+    const { notes, apart, loud, long } = CHIMES[which];
+    notes.forEach((note, i) => {
+      const at = context.currentTime + 0.01 + i * apart;
+      // A struck bar: one clean tone, and a high one that dies at once.
+      for (const [times, share, lasts] of [[1, 1, long], [2.76, 0.28, long * 0.28]] as const) {
+        const tone = context.createOscillator();
+        const gain = context.createGain();
+        tone.frequency.value = 440 * 2 ** ((note - 69) / 12) * times;
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(loud * share, at + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + lasts);
+        tone.connect(gain).connect(context.destination);
+        tone.start(at);
+        tone.stop(at + lasts + 0.05);
+      }
+    });
   }
 
   /** Pass null to fade out, for pauses. */

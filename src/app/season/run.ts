@@ -87,7 +87,7 @@ export class Run {
 
   /** A wave is over. One too short to have a score wasn't really ridden, and doesn't count. */
   rode({ score, seconds, moves }: Ride, side: 1 | -1): Goal[] {
-    if (score === null || this.over) return [];
+    if (score === null || this.scores.length >= this.session.waves) return [];
     const now = this.look(seconds, moves, side);
     this.scores.push(score);
     now.push(...this.meet((goal) => (goal.kind === 'score' && this.best >= goal.points) || (goal.kind === 'total' && this.total >= goal.points)));

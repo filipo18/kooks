@@ -205,6 +205,11 @@ export class Judge {
     this.float(onTop);
   }
 
+  /** What the ride would score if it ended now, on their feet. */
+  get soFar(): number {
+    return this.ride?.score ?? outOfTen(this.moves, this.line);
+  }
+
   private start(world: World): void {
     if (this.restarts >= 0) this.finish(null, false);
     this.restarts = world.restarts;

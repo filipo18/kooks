@@ -1,13 +1,17 @@
 import { blendPose, emptyPose, readPose } from '../render/pose.ts';
 import type { Controls } from '../sim/controls.ts';
 import { applySetting, record, recordedSteps, startRecording, type Recording, type Setting } from '../sim/recording.ts';
-import { Judge } from '../sim/surf/score.ts';
-import { TUNING, type Tuning } from '../sim/tuning.ts';
+import { Judge, type Ride } from '../sim/surf/score.ts';
+import { breakOf } from '../sim/surf/breaks.ts';
+import { geared, type BoardId, type RiderId } from '../sim/surf/gear.ts';
+import { defaultTuning, TUNING, type Tuning } from '../sim/tuning.ts';
 import { STEP, World, type Assists, type Switches } from '../sim/world.ts';
 import { intact, RideWatch } from '../sim/surf/rideWatch.ts';
 import { Hints } from './hints.ts';
+import type { Run } from './season/run.ts';
+import type { Goal } from './season/sessions.ts';
 import { Stepper } from './stepper.ts';
-import { Visit } from './visit.ts';
+import { Visit, type Trip } from './visit.ts';
 import { Waves } from './waves.ts';
 
 /** These shape the board or the rope, or change how a ride begins, so changing one starts a new ride. */
@@ -29,6 +33,13 @@ export class Game {
   visit = new Visit();
   readonly waves = new Waves();
   hints = new Hints();
+  /** The session being surfed, or null for surfing freely. */
+  run: Run | null = null;
+  /** The last wave of the session has been ridden and read. Nothing moves until the next setOut(). */
+  finished = false;
+  /** Called with every goal of the session the moment it is met, and with every ride the moment it is over. */
+  onGoals: (goals: Goal[]) => void = () => {};
+  onRide: (ride: Ride) => void = () => {};
   /** Time the last frame spent on physics, ms, and how many steps it ran. */
   physicsTime = 0;
   physicsSteps = 0;
@@ -39,6 +50,11 @@ export class Game {
     this.tuning = tuning;
     this.assists = assists;
     [this.world, this.recording] = this.begin();
+  }
+
+  /** Which break this is, or null for the open beach. */
+  get place() {
+    return breakOf(this.seed);
   }
 
   /** Which wave this is. */
@@ -60,17 +76,29 @@ export class Game {
     return [world, startRecording(this.tuning, this.assists, seed, this.switches)];
   }
 
-  /** The first wave of a new visit, with nothing ridden yet. */
-  arrive(): void {
-    this.leave();
-    this.visit = new Visit();
+  /** The first wave somewhere, with nothing ridden yet. With a run it is a session, and otherwise it goes on for ever. */
+  setOut(trip: Trip = { place: null }, run: Run | null = null): void {
+    // Whatever was being ridden is left without a word: it belongs to nothing any more.
+    this.judge = new Judge();
+    this.visit = new Visit(undefined, trip);
+    this.run = run;
+    this.finished = false;
     this.hints.on = true;
     this.newRide();
+  }
+
+  /** Who rides, and on what. Settings changed by hand go back to normal. It takes a new ride to notice. */
+  equip(rider: RiderId, board: BoardId): void {
+    Object.assign(this.tuning, geared(defaultTuning(), rider, board));
   }
 
   /** The same wave from the start, with the settings as they are now. */
   newRide(): void {
     this.leave();
+    if (this.run?.over) {
+      this.finished = true;
+      return;
+    }
     [this.world, this.recording] = this.begin(this.world.restarts + 1);
     this.stepper.reset();
   }
@@ -78,7 +106,7 @@ export class Game {
   /** The next wave of the set. The recording keeps its seed, so the ride can still be repeated. */
   nextWave(): void {
     this.leave();
-    this.visit.moveOn();
+    if (!this.run?.over) this.visit.moveOn();
     this.newRide();
   }
 
@@ -91,7 +119,19 @@ export class Game {
 
   /** Tells the visit about every ride that was judged since there were this many. */
   private tell(before: number): void {
-    for (const { seconds, score, ending } of this.judge.rides.slice(before)) this.visit.rode(seconds, score, ending !== null);
+    for (const ride of this.judge.rides.slice(before)) {
+      this.visit.rode(ride.seconds, ride.score, ride.ending !== null);
+      this.meet(this.run?.rode(ride, this.side));
+      this.onRide(ride);
+    }
+  }
+
+  private get side(): 1 | -1 {
+    return this.world.wave?.side ?? 1;
+  }
+
+  private meet(goals: Goal[] = []): void {
+    if (goals.length) this.onGoals(goals);
   }
 
   /** Returns whether it started a new ride. */
@@ -113,8 +153,14 @@ export class Game {
     const start = performance.now();
     for (let i = 0; i < steps; i++) {
       const controls = { ...read() };
+      if (this.finished) break;
       if (controls.next) {
         this.nextWave();
+        break;
+      }
+      // R in a session is a wave used up like any other, and goes the same way as in the world itself.
+      if (this.run && controls.restart) {
+        this.newRide();
         break;
       }
       if (!controls.restart && this.world.wave && (this.watch.again || this.world.restartDue) && this.visit.movesOn) {
@@ -133,6 +179,7 @@ export class Game {
       this.watch.look(this.world, STEP);
       this.judge.look(this.world, this.watch.ending);
       this.tell(before);
+      if (this.run && !this.judge.ride) this.meet(this.run.look(this.judge.seconds, this.judge.moves, this.side));
       this.hints.look(this.world, controls, this.judge);
       [this.before, this.now] = [this.now, this.before];
       readPose(this.world, this.now);
