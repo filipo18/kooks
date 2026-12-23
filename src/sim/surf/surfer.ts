@@ -279,19 +279,21 @@ export class Surfer {
     // --- Front to back.
     const working = Math.min(1.5, Math.abs(this.turn) / GRAVITY);
     const quickBack = E('QB', 0) * smoothstep(E('Q0', 8), E('Q1', 12), speed);
-    const weight = this.trim * (this.trim > 0 ? E('WW', 0.12) : E('WB', 0.2) + (E('WS', 0.05) - E('WB', 0.2)) * Math.abs(this.edge));
+    const weight = this.trim * (this.trim > 0 ? E('WW', 0.12) : E('WB', 0.5) + (E('WS', 0.05) - E('WB', 0.5)) * Math.abs(this.edge));
+    /** The feet only go right to the tail to stall. */
+    const tail = E('PM', -0.36) - E('PS', 0.3) * Math.max(0, -this.trim) * (1 - Math.abs(this.edge));
     const back = -E('HB', 0.08) - 0.06 * working - quickBack + E('WF2', 1) * weight;
     const hang = -E('DH', 0) * clamp(this.further - 0.05, 0, 0.4) * smoothstep(3, 7, speed);
     const hangVel = clamp(8 * (hang - this.hang), -E('HR', 0.6), 0.3);
     this.hang += hangVel * dt;
     const off = hipsAhead - back - this.reach - this.hang;
     const digging = E('DG', 1) * clamp(this.ahead - E('DM', 0.05), 0, 0.5) * smoothstep(3, 7, speed);
-    const wantedPress = clamp(0.02 - E('QP', 1) * quickBack + E('HW', 1) * this.hang + weight - E('WT', 0.1) * working - 0.5 * digging - E('PG', 4) * Math.max(0, E('PF', 8) * DEG * clamp((8 / Math.max(speed, 1)) ** E('PV', 1), 0.4, 1.3) - pitch), E('PM', -0.36), 0.22);
+    const wantedPress = clamp(0.02 - E('QP', 1) * quickBack + E('HW', 1) * this.hang + weight - E('WT', 0.1) * working - 0.5 * digging - E('PG', 4) * Math.max(0, E('PF', 8) * DEG * clamp((8 / Math.max(speed, 1)) ** E('PV', 1), 0.4, 1.3) - pitch), tail, 0.22);
     this.dbgBack = back; this.dbgPress = wantedPress;
     const noseRoom = clamp(E('NR', 0.4) * (1 - 0.6 * smoothstep(5, 9, speed)) + 7 * Math.min(0, pitch - E('NP', 2) * DEG) - E('NA', 0) * clamp(this.further, 0, 0.4), E('NM', -0.2), 0.4);
     const movingTo = E('TV', 1) * (this.reachVel + hangVel);
-    const pressAhead = clamp(wantedPress + 3 * off + 0.32 * (this.aheadVel - movingTo), E('PM', -0.36) - 0.08, noseRoom);
-    const reach = clamp(this.reach + clamp(-E('IF', 1.5) * (pressAhead - wantedPress), -E('RR', 0.5), E('RR', 0.5)) * wetness * dt, -E('RL', 0.2), 0.25);
+    const pressAhead = clamp(wantedPress + 3 * off + 0.32 * (this.aheadVel - movingTo), tail - 0.08, noseRoom);
+    const reach = clamp(this.reach + clamp(-E('IF', 1.5) * (pressAhead - wantedPress), -E('RR', 0.5), E('RR', 0.5)) * wetness * dt, -E('RL', 0.3), 0.25);
     this.reachVel += ((reach - this.reach) / dt - this.reachVel) * sense;
     this.reach = reach;
     const force = clamp(body.legForce, 200, 3500);
@@ -337,7 +339,7 @@ export class Surfer {
     const { r } = this;
     const steep = r[1];
     const slope = Math.acos(clamp(this.n[1], -1, 1));
-    const wish = E('CR', 0.8) * clamp(this.low / 0.25, -1, 1) * (E('CF', 0.1) + (1 - E('CF', 0.1)) * smoothstep(E('C0', 0.1), E('C1', 0.4), slope));
+    const wish = E('CR', 0.8) * (1 + E('WC', 0.6) * Math.max(0, this.trim)) * clamp(E('WE', 0) * Math.max(0, this.trim) + this.low / 0.25, -1, 1) * (E('CF', 0.1) + (1 - E('CF', 0.1)) * smoothstep(E('C0', 0.1), E('C1', 0.4), slope));
     const climb = vel[1] - wish;
     const level = (-E('TG', 3) * climb * steep) / (steep * steep + 0.05);
     const most = E('TM', 0.6) * GRAVITY * smoothstep(2, 5, speed);
