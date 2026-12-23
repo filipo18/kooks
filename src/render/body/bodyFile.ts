@@ -5,13 +5,15 @@ export interface BodyFile {
   joints: Record<string, Vector3>;
   full: BufferGeometry;
   simple: BufferGeometry;
+  /** The middles of the locks of hair, root to tip, m. */
+  hair: { knots: number; places: Float32Array };
 }
 
 /** Reads what scripts/makeSurfer.ts wrote. */
 export function readBody(file: ArrayBuffer): BodyFile {
   const size = new DataView(file).getUint32(0, true);
   const about = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))) as {
-    points: number; triangles: number; simple: number; joints: Record<string, [number, number, number]>;
+    points: number; triangles: number; simple: number; locks: number; knots: number; joints: Record<string, [number, number, number]>;
   };
   let at = 4 + size;
   const take = <T extends ArrayBufferView>(kind: { new (buffer: ArrayBuffer, offset: number, length: number): T; BYTES_PER_ELEMENT: number }, length: number): T => {
@@ -35,10 +37,11 @@ export function readBody(file: ArrayBuffer): BodyFile {
   };
   const full = shape(take(Uint16Array, about.triangles * 3));
   const simple = shape(take(Uint16Array, about.simple * 3));
+  const hair = { knots: about.knots, places: Float32Array.from(take(Int16Array, about.locks * about.knots * 3), (x) => x / 16000) };
   full.computeVertexNormals();
   joinSeams(full);
   simple.setAttribute('normal', full.getAttribute('normal'));
-  return { joints: Object.fromEntries(Object.entries(about.joints).map(([name, p]) => [name, new Vector3(...p)])), full, simple };
+  return { joints: Object.fromEntries(Object.entries(about.joints).map(([name, p]) => [name, new Vector3(...p)])), full, simple, hair };
 }
 
 /** The body's picture is cut open down the back. Points on both sides of a cut need the same normal, or it shows. */

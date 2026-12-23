@@ -1,9 +1,6 @@
-import {
-  DoubleSide, GLSL3, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoBlending, OrthographicCamera, RGBAFormat, Scene, ShaderMaterial,
-  Vector3, WebGLRenderTarget, type Texture, type WebGLRenderer,
-} from 'three';
-import { fullscreen, paint } from '../passes.ts';
-import { GROW_EDGES, SUIT_FRAGMENT, SUIT_VERTEX } from '../shaders/suit.ts';
+import { MeshStandardMaterial, Vector3, type Texture, type WebGLRenderer } from 'three';
+import { drawOnto } from '../drawOnto.ts';
+import { SUIT_FRAGMENT, SUIT_VERTEX } from '../shaders/suit.ts';
 import { BONES } from './bones.ts';
 import type { BodyFile } from './bodyFile.ts';
 
@@ -13,42 +10,10 @@ const WIDE = 2048;
 const EYE = new Vector3(0.9, 0.9, 0.07);
 
 /** Draws the body's two pictures once: colour with roughness, and the slopes of seams and drops with the slopes of folds. */
-function draw(renderer: WebGLRenderer, { joints: J, full }: BodyFile, wide: number): Texture[] {
-  const target = (last: boolean) => new WebGLRenderTarget(wide, wide, {
-    count: 2, format: RGBAFormat, depthBuffer: false, magFilter: LinearFilter, minFilter: last ? LinearMipmapLinearFilter : LinearFilter, generateMipmaps: last, anisotropy: last ? 4 : 1,
-  });
-  const [first, second] = [target(true), target(false)];
-  const material = new ShaderMaterial({
-    glslVersion: GLSL3, vertexShader: SUIT_VERTEX, fragmentShader: SUIT_FRAGMENT, side: DoubleSide, depthTest: false, depthWrite: false, blending: NoBlending,
-    uniforms: {
-      ...Object.fromEntries(['shoulder', 'elbow', 'hand', 'hip', 'knee', 'foot', 'toes', 'eye'].map((name) => [name, { value: J[`${name}R`] }])),
-      head: { value: J.head }, neck: { value: J.neck1 }, tips: { value: [1, 2, 3, 4, 5].map((f) => J[`finger${f}4R`]) }, middleOfEye: { value: EYE },
-    },
-  });
-  const flat = new Mesh(full, material);
-  flat.frustumCulled = false;
-  const stage = new Scene();
-  stage.add(flat);
-  const clear = renderer.getClearAlpha();
-  renderer.setClearAlpha(0);
-  renderer.setRenderTarget(first);
-  renderer.render(stage, new OrthographicCamera());
-  const pictures = { look: { value: null as Texture | null }, slopes: { value: null as Texture | null }, far: { value: 1 } };
-  const grow = fullscreen(GROW_EDGES, pictures);
-  let [from, to] = [first, second];
-  for (const far of [1, 2, 4, 8]) {
-    [pictures.look.value, pictures.slopes.value] = from.textures;
-    pictures.far.value = far;
-    paint(renderer, grow, to);
-    [from, to] = [to, from];
-  }
-  renderer.setRenderTarget(null);
-  renderer.setClearAlpha(clear);
-  material.dispose();
-  grow.dispose();
-  second.dispose();
-  return first.textures;
-}
+const draw = (renderer: WebGLRenderer, { joints: J, full }: BodyFile) => drawOnto(renderer, full, SUIT_VERTEX, SUIT_FRAGMENT, {
+  ...Object.fromEntries(['shoulder', 'elbow', 'hand', 'hip', 'knee', 'foot', 'toes', 'eye'].map((name) => [name, { value: J[`${name}R`] }])),
+  head: { value: J.head }, neck: { value: J.neck1 }, tips: { value: [1, 2, 3, 4, 5].map((f) => J[`finger${f}4R`]) }, middleOfEye: { value: EYE },
+}, WIDE, WIDE);
 
 const made = new WeakMap<WebGLRenderer, { look: Texture; slopes: Texture }>();
 
@@ -59,7 +24,7 @@ export type Bends = { value: Float32Array };
 export function suitMaterial(renderer: WebGLRenderer, body: BodyFile, bends: Bends): MeshStandardMaterial {
   let maps = made.get(renderer);
   if (!maps) {
-    const [look, slopes] = draw(renderer, body, WIDE);
+    const [look, slopes] = draw(renderer, body);
     maps = { look, slopes };
     made.set(renderer, maps);
   }

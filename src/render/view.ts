@@ -59,12 +59,14 @@ export class View {
   private ropeLength: number;
   private readonly tuning: Tuning;
   private restarts = -1;
+  /** Whether the surfer is drawn with fewer triangles. */
+  private plain = false;
   private readonly fog = new Fog(new Color(SKY.horizon), 60, 520);
 
   constructor(canvas: HTMLCanvasElement, tuning: Tuning, surfing: boolean) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
-    this.surfer = new SurferFigure(this.renderer);
+    this.surfer = new SurferFigure(this.renderer, true);
     this.rider = new RiderFigure(this.renderer);
 
     const { scene, sun } = this;
@@ -94,7 +96,7 @@ export class View {
     const shape = buildBoard(surfing ? surfBoard(tuning) : tuning);
     this.ropeLength = tuning.ropeLength;
     this.tuning = tuning;
-    this.board = boardMesh(shape, tuning.boardLength);
+    this.board = boardMesh(shape, tuning.boardLength, this.renderer);
     this.spray = new Spray(shape, tuning.boardLength);
     scene.add(this.kite.group, this.streaks.lines);
     scene.add(this.surfWave.mesh, this.water.mesh, this.wake.mesh, this.towWake.mesh, this.board, this.rider.group, this.surfer.group, this.surfSpray.drops, this.tow.group, this.spray.points);
@@ -108,7 +110,7 @@ export class View {
     this.scene.remove(this.board, this.spray.points);
     this.board.traverse((part) => part instanceof Mesh && part.geometry.dispose());
     this.spray.points.geometry.dispose();
-    this.board = boardMesh(shape, tuning.boardLength);
+    this.board = boardMesh(shape, tuning.boardLength, this.renderer);
     this.spray = new Spray(shape, tuning.boardLength);
     this.scene.add(this.board, this.spray.points);
   }
@@ -207,6 +209,7 @@ export class View {
       const { pixels, fine, whitewater } = this.quality.step;
       this.film.scale = pixels;
       this.film.spills = whitewater;
+      if (this.plain === whitewater) this.surfer.plain((this.plain = !whitewater));
       this.surfWave.detail(fine, whitewater);
       this.surfWave.look(camera, this.board.position);
       this.surfSpray.look(camera.position);
