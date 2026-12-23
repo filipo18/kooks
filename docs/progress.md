@@ -6,9 +6,9 @@
 |---|---|
 | 1. Board behind a tow rope | feels right to the player, physics still being polished |
 | 2. Look test | put off, physics first |
-| 3. Kite | first version in, awaiting playtest |
+| 3. Kite | second version in, awaiting playtest |
 | 4. Swell | first version in, awaiting playtest |
-| 5. Jumps | small ones only, on the kite |
+| 5. Jumps | about 1 m high on the kite, awaiting playtest |
 | 6. Surfing | not started, needs breaking waves |
 | 7. Looks | not started |
 
@@ -58,7 +58,8 @@ The ride was also compared with footage and published measurements of surfing, w
 
 K turns the kite on, V the waves. Each works without the other, and with both off the ride is exactly what it was.
 
-- **Kite:** 12 m², 24 m lines, 18 knots of wind. With no keys the rider crosses the wind at 8.9 m/s. Holding the edge away from the kite takes them 27 m upwind in 20 s. Turning round and back works with assists on.
+- **Kite:** 12 m², 24 m lines, 18 knots of wind. With no keys the rider crosses the wind at 8.9 m/s. Holding the edge away from the kite takes them 27 m upwind in 20 s, and works up to about 55% power. Turning round and back works with assists on. An arrow with the edge on the same side turns the rider and the kite together. The bar stays where you leave it. A kite in the water drifts to the edge of the wind and climbs off there. The camera moves back when the kite is overhead.
+- **Kite jump, riding right:** hold A for 3 s, with Space for the last second of it, then press → as well. One second later let go of A and Space and hold ↑ for 0.7 s. Let go of → 2 s after pressing it. Press ↓ on landing, then ↑ to get the power back. That gives about 1.1 m and 2 s of air, and 1 fall in 60 with the timing off by up to 0.2 s. Riding left, use D and ← instead. Speed sets the height: about 1.8 m from 9 m/s, 0.3 m from 6 m/s after a long time on the edge.
 - **Waves:** two swells and six short chop waves, 1 m high at the start. The tuning panel sets height, length, direction and chop. The board gains speed down a face and loses it going up one.
 
 ### Differences from the build prompt
@@ -82,8 +83,9 @@ K turns the kite on, V the waves. Each works without the other, and with both of
 - Turning after letting go of the rope with assists off nearly always ends in a fall.
 - Jumping again and again while turning on the rope falls more since the pull tips the body: 259 of 2,400 rides of 12 s, against 200 with the tipping off.
 - At 8 m/s a hop is short, so the feet end up behind the hips in only about 1 jump in 4.
-- On the kite, jumps throw the rider about 1 time in 4 even when timed well. Turning round fails with assists off, and often from 40% power up. Pulling the bar past 75% throws the rider, and relaunching from the water usually ends the ride.
-- The kite leaves the picture while overhead. A marker shows where it is.
+- On the kite, jumps have a narrow window: pulling the bar 1.35 s or more after the arrow flips the rider. On the 1 m swell 2 jumps in 3 end the ride.
+- On the kite, one arrow press of 1.9 s or more against the edge can end the ride. With the arrows and edges pressed at random, 23 rides of 40 end within 30 s, against 16 with the first version.
+- Turning the kite rider round fails with assists off. Above about 60% power the edge no longer holds, and relaunching works in about half of the crashes.
 - On 2 m swell, 1 ride in 3 with jumps out of turns ends in a fall. The same swell straight at the rider at an 11 m/s tow throws them with no keys held.
 - On swell, turns after letting go of the rope come round less. Tapping S in them falls about 1 time in 40 on the 1 m swell, and 1 in 8 at 2 m.
 - Letting go at a 5 m/s tow with assists off, S in a turn always ends in a fall.
