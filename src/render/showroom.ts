@@ -137,7 +137,7 @@ export class Showroom {
         model.leash.group.visible = false;
         model.plain(false);
       }
-      model.skeleton.solve(resting(model.skeleton, t));
+      model.skeleton.solve(resting(model.skeleton, model.body.rider, t));
       // The eyes settle on a point before the head finishes turning. One degree of gaze
       // occupies 1/180 of the half-turn in the eye texture.
       const glance = Math.tanh(5 * Math.sin(1.34 * t)) - Math.sin(t * 0.73);
