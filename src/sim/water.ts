@@ -3,7 +3,7 @@ import type { Vec3 } from './math.ts';
 export interface WaterSample {
   /** Metres below the nearest surface. Negative above the water. */
   depth: number;
-  /** The way out of the water. */
+  /** The way out of the water. Length 1, or shorter in the middle of a thin sheet, where both sides push alike. */
   normal: Vec3;
   /** How fast the water itself moves here, not the shape of a wave. */
   velocity: Vec3;

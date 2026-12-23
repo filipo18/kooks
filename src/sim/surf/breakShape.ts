@@ -10,23 +10,26 @@ import type { WaveTable } from './wave.ts';
 
 /** Guide points, in order: how many belong to each part, and how many columns are drawn between two of them. */
 const PARTS = [
-  { name: 'flat', points: 2, columns: 4 },
+  { name: 'flat', points: 3, columns: 4 },
   { name: 'face', points: 8, columns: 9 },
   { name: 'roof', points: 3, columns: 6 },
-  { name: 'edge', points: 3, columns: 6 },
+  { name: 'edge', points: 3, columns: 8 },
   { name: 'top', points: 4, columns: 6 },
-  { name: 'back', points: 8, columns: 6 },
+  { name: 'back', points: 9, columns: 6 },
 ] as const;
 const POINTS = PARTS.reduce((sum, part) => sum + part.points, 0);
 type Part = (typeof PARTS)[number]['name'];
 
 /** How far the drawing reaches in front of the crest and behind it. */
-const REACH_FRONT = 11;
-const REACH_BACK = 18;
+export const REACH_FRONT = 11;
+export const REACH_BACK = 15;
+/** Three level points at each end, so the sheet joins the sea flat. */
+const FRONT_END = [REACH_FRONT + 1, 0, REACH_FRONT, 0, REACH_FRONT - 1, 0];
+const BACK_END = [-REACH_BACK + 3, 0, -REACH_BACK, 0, -REACH_BACK - 3, 0];
 /** The first and last row, and the space between rows. */
-const FIRST = -30;
-const LAST = 45;
-const SPACING = 0.125;
+const FIRST = -27;
+const LAST = 40;
+const SPACING = 0.0625;
 
 /** One cross-section, `at` heights ahead of the break. */
 interface Section {
@@ -46,17 +49,17 @@ const CLEAN = [
 
 /** A wave that hasn't broken. `front` and `back` are how long its slopes are, and `skew` makes the top of the face steeper than the bottom. */
 function clean(at: number, height: number, front: number, back: number, skew: number): Section {
-  const points = [REACH_FRONT + 1, 0, REACH_FRONT, 0];
+  const points = [...FRONT_END];
   for (const low of CLEAN) {
     const y = 1 - low * low;
     points.push((low > 0 ? front * (1 - skew * y ** 1.5) : back) * Math.atanh(low), height * y);
   }
-  return { at, points: [...points, -REACH_BACK, 0, -REACH_BACK - 1, 0], foam: [0, 0, 0, 0, 0, 0, 0] };
+  return { at, points: [...points, ...BACK_END], foam: [0, 0, 0, 0, 0, 0, 0] };
 }
 
 /** A section drawn point by point. */
 function drawn(at: number, foam: number[], ...parts: number[][]): Section {
-  return { at, foam, points: [REACH_FRONT + 1, 0, REACH_FRONT, 0, ...parts.flat(), -REACH_BACK, 0, -REACH_BACK - 1, 0] };
+  return { at, foam, points: [...FRONT_END, ...parts.flat(), ...BACK_END] };
 }
 
 /** From the open shoulder, through the break, to the whitewater. */
@@ -71,38 +74,38 @@ const SECTIONS: Section[] = [
   // The top stands upright.
   drawn(0, [0, 0, 0, 0.1, 0, 0, 0],
     [2.75, 0.012, 1.85, 0.045, 1.17, 0.13, 0.74, 0.28, 0.465, 0.47, 0.305, 0.67, 0.22, 0.86, 0.195, 0.99],
-    [0.195, 1.05, 0.2, 1.085, 0.203, 1.108], [0.197, 1.127, 0.178, 1.142, 0.148, 1.152],
+    [0.197, 1.045, 0.205, 1.075, 0.212, 1.1], [0.208, 1.125, 0.185, 1.145, 0.148, 1.155],
     [0.105, 1.158, 0.05, 1.16, -0.03, 1.157, -0.13, 1.148],
     [-0.32, 1.11, -0.72, 0.98, -1.3, 0.75, -2.1, 0.47, -3.3, 0.22, -5.2, 0.07]),
   // The lip throws.
-  drawn(-0.35, [0, 0, 0, 0.6, 0.12, 0, 0],
+  drawn(-0.4, [0, 0, 0, 0.6, 0.12, 0, 0],
     [2.7, 0.01, 1.8, 0.04, 1.1, 0.11, 0.65, 0.24, 0.36, 0.43, 0.19, 0.64, 0.125, 0.84, 0.15, 0.99],
-    [0.25, 1.05, 0.36, 1.055, 0.45, 1.03], [0.52, 0.985, 0.565, 0.99, 0.55, 1.045],
-    [0.47, 1.11, 0.34, 1.15, 0.18, 1.165, 0, 1.155],
+    [0.25, 1.045, 0.36, 1.045, 0.45, 1.005], [0.53, 0.945, 0.6, 0.965, 0.58, 1.045],
+    [0.49, 1.11, 0.34, 1.15, 0.18, 1.165, 0, 1.155],
     [-0.28, 1.11, -0.72, 0.97, -1.3, 0.74, -2.1, 0.46, -3.3, 0.21, -5.2, 0.065]),
-  drawn(-0.75, [0, 0, 0, 0.9, 0.3, 0.05, 0],
+  drawn(-0.88, [0, 0, 0, 0.9, 0.3, 0.05, 0],
     [2.65, 0.01, 1.77, 0.035, 1.05, 0.09, 0.55, 0.2, 0.21, 0.38, 0.05, 0.6, 0, 0.82, 0.1, 0.98],
     [0.29, 1.035, 0.48, 1, 0.65, 0.89], [0.78, 0.7, 0.85, 0.665, 0.87, 0.75],
     [0.79, 0.93, 0.62, 1.08, 0.38, 1.15, 0.08, 1.16],
     [-0.25, 1.1, -0.72, 0.95, -1.3, 0.72, -2.1, 0.45, -3.3, 0.2, -5.2, 0.06]),
   // It lands, and the barrel is open.
-  drawn(-1.2, [0.1, 0, 0, 1, 0.6, 0.2, 0.05],
+  drawn(-1.45, [0.1, 0, 0, 1, 0.6, 0.2, 0.05],
     [2.7, 0.01, 1.85, 0.02, 1.15, 0.04, 0.53, 0.13, 0.1, 0.32, -0.09, 0.56, -0.07, 0.8, 0.07, 0.96],
-    [0.31, 1.02, 0.59, 0.94, 0.85, 0.69], [1.04, 0.24, 1.12, 0.035, 1.21, 0.11],
+    [0.31, 1.02, 0.59, 0.94, 0.85, 0.69], [1.04, 0.24, 1.12, -0.04, 1.21, 0.05],
     [1.18, 0.49, 1, 0.83, 0.68, 1.06, 0.25, 1.13],
     [-0.2, 1.07, -0.7, 0.92, -1.3, 0.7, -2.1, 0.43, -3.3, 0.19, -5.2, 0.055]),
-  drawn(-2.3, [0.3, 0, 0, 1, 1, 0.7, 0.2],
+  drawn(-2.5, [0.3, 0, 0, 1, 1, 0.7, 0.2],
     [2.7, 0.01, 1.9, 0.02, 1.2, 0.04, 0.6, 0.12, 0.17, 0.29, -0.02, 0.52, 0, 0.75, 0.14, 0.9],
-    [0.38, 0.94, 0.65, 0.86, 0.9, 0.62], [1.09, 0.24, 1.2, 0.045, 1.34, 0.1],
+    [0.38, 0.94, 0.65, 0.86, 0.9, 0.62], [1.09, 0.24, 1.2, -0.05, 1.34, 0.02],
     [1.38, 0.43, 1.18, 0.78, 0.8, 1, 0.32, 1.07],
     [-0.17, 1.01, -0.7, 0.87, -1.3, 0.66, -2.1, 0.41, -3.3, 0.18, -5.2, 0.05]),
   // It fills up from behind,
-  drawn(-3.4, [0.5, 0.35, 0.5, 1, 1, 0.9, 0.35],
+  drawn(-3.55, [0.5, 0.35, 0.5, 1, 1, 0.9, 0.35],
     [2.7, 0.01, 1.95, 0.02, 1.4, 0.04, 0.98, 0.1, 0.68, 0.21, 0.55, 0.37, 0.59, 0.52, 0.72, 0.6],
-    [0.87, 0.6, 1.02, 0.52, 1.16, 0.37], [1.28, 0.18, 1.38, 0.085, 1.48, 0.15],
+    [0.87, 0.6, 1.02, 0.52, 1.16, 0.37], [1.28, 0.18, 1.38, 0.0, 1.48, 0.07],
     [1.47, 0.43, 1.25, 0.7, 0.86, 0.87, 0.36, 0.93],
     [-0.15, 0.89, -0.7, 0.78, -1.3, 0.6, -2.1, 0.37, -3.3, 0.17, -5.2, 0.045]),
-  drawn(-4.6, [0.5, 1, 1, 1, 1, 1, 0.45],
+  drawn(-4.7, [0.5, 1, 1, 1, 1, 1, 0.45],
     [2.8, 0.01, 2.15, 0.02, 1.78, 0.035, 1.53, 0.075, 1.38, 0.14, 1.33, 0.21, 1.33, 0.27, 1.35, 0.315],
     [1.365, 0.35, 1.37, 0.385, 1.365, 0.42], [1.35, 0.46, 1.32, 0.5, 1.28, 0.545],
     [1.19, 0.61, 1.03, 0.68, 0.76, 0.74, 0.34, 0.765],
@@ -166,9 +169,9 @@ export function drawBreak(look: BreakLook): BreakTable {
   const foamOf = (section: Section): number[] => {
     const { foam } = section;
     return [
-      0, 0, 0, foam[0] / 3, foam[0], foam[1], foam[1], foam[1], foam[1], foam[1],
+      0, 0, 0, 0, foam[0] / 3, foam[0], foam[1], foam[1], foam[1], foam[1], foam[1],
       foam[2], foam[2], (foam[2] + foam[3]) / 2, foam[3], foam[3], foam[3], foam[4], foam[4], foam[4], foam[4],
-      foam[5], foam[5], (foam[5] + foam[6]) / 2, foam[6], foam[6], foam[6] / 2, 0, 0,
+      foam[5], foam[5], (foam[5] + foam[6]) / 2, foam[6], foam[6], foam[6] / 2, 0, 0, 0,
     ];
   };
   const guides = sections.map((section) => {
@@ -176,14 +179,11 @@ export function drawBreak(look: BreakLook): BreakTable {
     return Array.from({ length: POINTS }, (_, i) => {
       let x = section.points[i * 2];
       // A steeper wave has a shorter face, and can throw its lip further. All whitewater is alike.
-      if (section.at > -3 && i >= 2 && x > 0) {
-        if (i < 10 || section.at > 0) x *= look.length;
-        else if (section.at < 0 && i < 20) x *= look.throw;
+      if (section.at > -3 && i >= 3 && x > 0) {
+        if (i < 11 || section.at > 0) x *= look.length;
+        else if (section.at < 0 && i < 21) x *= look.throw;
       }
-      let y = section.points[i * 2 + 1];
-      // The floor is higher closer in. The lip stops just above it, or there would be air under the water.
-      if (i >= 12 && i < 17 && section.at < -1 && section.at > -4) y += Math.max(0, 0.11 * (look.length - look.throw));
-      return [x, y, foam[i]];
+      return [x, section.points[i * 2 + 1], foam[i]];
     });
   });
   const lines = Array.from({ length: POINTS }, (_, i) => [0, 1, 2].map((k) => {
