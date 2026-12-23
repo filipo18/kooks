@@ -10,11 +10,11 @@ export interface BreakSpec {
 }
 
 export const BREAKS: Record<BreakId, BreakSpec> = {
-  nursery: { sizes: [1.45, 1.5, 1.6], lefts: 0 },
+  nursery: { sizes: [1.2, 1.4, 1.5, 1.6], lefts: 0 },
   point: { sizes: [1.6, 1.8, 2, 2.1], lefts: 0 },
   jetty: { sizes: [1.5, 1.7, 1.85, 2], lefts: 0.5 },
   shelf: { sizes: [1.9, 2.1, 2.25, 2.4], lefts: 0.8 },
-  widow: { sizes: [2.4, 2.5, 2.55], lefts: 0 },
+  widow: { sizes: [2.6, 2.8, 3, 3.2], lefts: 0 },
 };
 
 /** A seed says which break its wave comes from, so everything that keeps a seed can bring the same wave back. */
