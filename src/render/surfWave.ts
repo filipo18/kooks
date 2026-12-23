@@ -155,7 +155,7 @@ export class SurfWaveSurface {
       roughness: 1, side: 2, envMapIntensity: 0.8,
       // A planing board presses a hollow into the water. The water here has none, so it is drawn slightly
       // further away than it is, which keeps it from covering the deck.
-      polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 5000,
+      polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 9000,
     });
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
@@ -222,7 +222,7 @@ export class SurfWaveSurface {
     const crest = sheet.wave.crestX(time);
     const near = sheet.nearest(x - crest, y, z, time);
     const row = sheet.row(z, time);
-    const wet = pose.mode === 'riding' && pose.clearance < 0.02 ? Math.min(1, pose.speed / 4) : 0;
+    const wet = (pose.mode === 'riding' || pose.mode === 'paddling') && pose.clearance < 0.02 ? Math.min(1, pose.speed / 4) : 0;
     const hard = Math.min(1, Math.abs(pose.bank) * 0.9 + Math.abs(pose.slide) * 0.8);
     // A thin line on both sides, and a torn white edge on the outside of a turn.
     const over = Math.max(-1, Math.min(1, pose.bank * 2.5));

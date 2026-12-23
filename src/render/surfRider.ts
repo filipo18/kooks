@@ -1,5 +1,6 @@
 import { Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { STANCE_CENTRE } from '../sim/world.ts';
+import { lieDown } from './paddler.ts';
 import type { Pose } from './pose.ts';
 import { FOREARM, joint, RiderFigure, SHIN, THIGH, UP, UPPER_ARM } from './rider.ts';
 
@@ -38,7 +39,7 @@ export class SurferFigure extends RiderFigure {
   }
 
   override update(pose: Pose, originX: number, tow: Vector3, dt: number): void {
-    if (pose.mode !== 'riding') {
+    if (pose.mode !== 'riding' && pose.mode !== 'paddling') {
       this.sunk.multiplyScalar(Math.exp(-6 * dt));
       this.head.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), new Vector3(1, 0, 0).applyQuaternion(new Quaternion(...pose.bodyRot)));
       super.update(pose, originX, tow, dt);
@@ -134,5 +135,6 @@ export class SurferFigure extends RiderFigure {
     this.stretch('waist', hips.clone().addScaledVector(spine, -0.02), hips.clone().addScaledVector(spine, 0.16));
     this.stretch('neck', hips.clone().addScaledVector(spine, 0.44), this.head.position);
     this.stretch('torso', hips.clone().addScaledVector(spine, 0.2), hips.clone().addScaledVector(spine, 0.42));
+    if (pose.mode === 'paddling') lieDown(this, pose, originX);
   }
 }

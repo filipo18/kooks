@@ -52,7 +52,7 @@ const hold = async (keys: string[], ms: number, during?: string) => {
   if (during) await shot(during);
   for (const key of keys) await page.keyboard.up(key);
 };
-const note = async (what: string) => console.log(what.padEnd(26), `${await text('#speed')} km/h`, '|', (await text('#tow-speed')).trim(), '|', await text('#message') || '-');
+const note = async (what: string) => console.log(what.padEnd(26), `${await text('#speed')} km/h`, '|', (await text('#pull')).trim(), '|', await text('#message') || '-');
 
 await page.goto(`http://127.0.0.1:${port}/games/kooks/`);
 await wait(1500);

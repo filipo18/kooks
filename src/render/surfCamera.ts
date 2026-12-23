@@ -8,8 +8,8 @@ const UP = 2.9;
 const ROUND = 0.9;
 /** How far round it goes when the rider heads back to the break, and the speeds along the wave where that starts and ends, m/s. */
 const ROUND_BACK = 1.45;
-const DOWN_THE_LINE = 3.5;
-const BACK_TO_BREAK = -1;
+const DOWN_THE_LINE = 2;
+const BACK_TO_BREAK = -2;
 /** Looks this far past the rider along the wave, m, and past the other way when they head back to the break. */
 const PAST = 2.8;
 const PAST_BACK = -2;
@@ -64,9 +64,11 @@ export class SurfCamera {
     this.z = fresh ? r[2] : this.z + v[2] * dt;
     this.z = ease(this.z, r[2], 5);
 
-    this.along = ease(this.along, v[2] * wave.side, 2.2);
+    // Someone paddling, or falling, isn't turning back.
+    const up = pose.mode === 'riding';
+    this.along = ease(this.along, up ? v[2] * wave.side : DOWN_THE_LINE, 2.2);
     const back = clamp((DOWN_THE_LINE - this.along) / (DOWN_THE_LINE - BACK_TO_BREAK), 0, 1);
-    const wanted = pose.mode === 'riding' ? ROUND + (ROUND_BACK - ROUND) * back * back * (3 - 2 * back) : ROUND_BACK;
+    const wanted = ROUND + (ROUND_BACK - ROUND) * back * back * (3 - 2 * back);
     if (fresh) [this.round, this.roundSpeed] = [ROUND, 0];
     else {
       // A soft spring, so turning starts and ends gently.
@@ -111,6 +113,12 @@ export class SurfCamera {
       wet = sheet.nearest(front + (x - front) * t, r[1] + 0.3 + (y - r[1] - 0.3) * t, r[2] + (z - r[2]) * t, time).depth > 0;
     }
     this.covered = ease(this.covered, wet ? 1 : 0, 7);
+  }
+
+  /** Lifts the camera clear of the wave, wherever another camera may have moved it. */
+  keepDry(camera: PerspectiveCamera, pose: Pose, sheet: SurfSheet, originX: number): void {
+    const { x, z } = camera.position;
+    camera.position.y = Math.max(camera.position.y, sheet.top(x + originX - sheet.wave.crestX(pose.time), z, pose.time) + DRY);
   }
 
   /** The rider as the camera sees them, for clearing the water in front of them. */
