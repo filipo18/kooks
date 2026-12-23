@@ -145,7 +145,7 @@ void main() {
   gl_Position = projectionMatrix * seen;
   // A planing board presses a hollow into the water. The water here has none, so near the board it counts as slightly
   // further away than it is, which keeps it from covering the deck.
-  float back = seen.z - 0.35 * (1.0 - smoothstep(1.5, 4.0, distance(world, boardAt)));
+  float back = seen.z - 0.9 * (1.0 - smoothstep(1.2, 3.5, distance(world, boardAt)));
   gl_Position.z = (projectionMatrix[2][2] * back + projectionMatrix[3][2]) / -back * gl_Position.w;
 }
 `;
@@ -278,7 +278,11 @@ void main() {
   wall = mix(wall, vec3(0.42, 0.46, 0.48), smoothstep(turns.y + 1.0, turns.z, s + away.z * skySide * 2.0) * smoothstep(0.0, 1.0, ahead));
   mirrored = mix(wall, mirrored, clear);
   vec3 colour = mix(body, mirrored, shine);
-  colour += sunHere * step(crossed, 3.0) * min(60.0, glitter(n, toEye, sun, rough + 0.0009, shine));
+  // As bright as it really is, the glitter would be as white as foam and hide where the wave is broken. Near the
+  // rider only a glint of it is left.
+  float glint = glitter(n, toEye, sun, rough + 0.0009, shine);
+  float known = smoothstep(25.0, 90.0, far);
+  colour += sunHere * step(crossed, 3.0) * mix(0.6 * glint * glint / (glint * glint + 12.0), min(60.0, 0.6 * glint), known);
 
   vec3 frothOut = normalize(plain - alongZ * (foam.slope.x + r.x * 0.5) - upFlow * (foam.slope.y + r.y * 0.5));
   vec3 frothSun = mix(sunHere, vec3(dot(sunHere, vec3(0.33))), 0.5);
