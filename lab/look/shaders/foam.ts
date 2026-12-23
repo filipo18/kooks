@@ -1,7 +1,7 @@
 /** Foam lying on the water: how much of each spot it covers, its relief, and how milky the bubbles make the water under it. */
 export const FOAM = /* glsl */ `
 uniform float oldFoam;
-struct Foam { float cover; float net; float thick; float milk; vec2 slope; };
+struct Foam { float cover; float net; float thick; float milk; float tone; vec2 slope; };
 Foam foamAt(vec2 water, float amount, float steep, float ahead, float s, float far) {
   float level = max(0.0, log2(far * 0.18));
   // Never the same tile twice at the same size and angle, so its repeat stays hidden.
@@ -34,11 +34,13 @@ Foam foamAt(vec2 water, float amount, float steep, float ahead, float s, float f
   Foam f;
   f.net = net;
   f.cover = body * mix(holes, 1.0, sat(much * 1.4 - 0.5)) * smoothstep(0.02, 0.10, much);
-  f.cover = max(f.cover, smoothstep(0.72, 0.95, much));
+  f.cover = max(f.cover, smoothstep(0.80, 1.0, much));
   f.thick = sat(body * (0.25 + 0.9 * much));
   f.milk = sat(amount * 1.15 + left * 0.25) * (0.35 + 0.65 * smoothstep(edge - 0.32, edge + 0.1, net));
   // Relief from how the froth rises and falls between neighbouring pixels of the tile.
   vec2 step = vec2(0.006, 0.0);
+  // Bubbles of every size leave darker gaps, also where foam covers everything.
+  f.tone = 0.55 + 0.38 * smoothstep(0.25, 0.85, near.g) + 0.30 * smoothstep(0.35, 0.9, high - 0.35);
   f.slope = vec2(0.0);
   if (f.cover > 0.01) {
     vec4 right = textureLod(foamTile, a + step.xy, level), over = textureLod(foamTile, a + step.yx, level);

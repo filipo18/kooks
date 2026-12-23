@@ -114,6 +114,7 @@ const VIEWS: Record<string, { at: [number, number, number]; to: [number, number,
   surfer: { at: [3.3, 0.95, 5.2], to: [0.75, 0.95, -1.5], fov: 58 },
   barrel: { at: [0.95, 0.75, -2.6], to: [1.35, 0.95, 4], fov: 78 },
   beach: { at: [46, 2.4, 9], to: [0, 1.0, -1.5], fov: 17 },
+  line: { at: [3.4, 1.5, 3.5], to: [0.9, 0.9, 11], fov: 66 },
   ride: { at: [4.2, 2.2, -4.5], to: [0.6, 0.7, 6], fov: 62 },
   wide: { at: [16, 3.0, 12], to: [0, 0.8, -2], fov: 45 },
 };

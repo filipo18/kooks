@@ -50,7 +50,7 @@ void main() {
   vec3 skyHere = skylight(plain) * open;
   float bodyMilk = 0.0;
   float whole = 1.0;
-  Foam foam = Foam(0.0, 0.0, 0.0, 0.0, vec2(0.0));
+  Foam foam = Foam(0.0, 0.0, 0.0, 0.0, 1.0, vec2(0.0));
   #ifdef SURFACE_FOAM
   foam = foamAt(vWater.xy, vWater.z, steep, ahead, s, far);
   // The edge of the lip is torn into fingers and holes, thinner towards the tip.
@@ -81,7 +81,8 @@ void main() {
   away = normalize(away + plain * max(0.0, 0.02 - dot(away, plain)));
   vec3 mirrored;
   #ifdef REFLECTIONS
-  float level = 0.5 * log2(1.0 + rough * 900.0) + 1.0;
+  // There are always ripples too small to draw, so no cloud is mirrored sharply.
+  float level = 0.5 * log2(1.0 + rough * 900.0) + 2.8;
   mirrored = sky(normalize(vec3(away.x, sqrt(away.y * away.y + 0.004), away.z)), level + 1.5 * smoothstep(0.35, 0.0, abs(away.y)));
   // A ray sent down by a ripple meets another ripple, and mostly goes up from there.
   float up = sqrt(away.y * away.y + 0.004);
@@ -105,7 +106,8 @@ void main() {
 
   #ifdef SURFACE_FOAM
   vec3 frothOut = normalize(plain - alongZ * (foam.slope.x + r.x * 0.5) - upFlow * (foam.slope.y + r.y * 0.5));
-  vec3 froth = foamLight(frothOut, toEye, sunHere, open, foam.thick);
+  // Thin foam on glowing water glows with it.
+  vec3 froth = foamLight(frothOut, toEye, sunHere, open, foam.thick) * foam.tone + body * 0.55;
   colour = mix(colour, froth, foam.cover * (0.72 + 0.28 * foam.thick));
   #endif
   if (whole < 0.5) discard;
