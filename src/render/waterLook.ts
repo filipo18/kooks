@@ -1,4 +1,5 @@
 import { Color, Matrix4, Vector3, type DirectionalLight, type PerspectiveCamera, type Texture, type WebGLRenderer } from 'three';
+import type { Motion } from './motion.ts';
 import type { Sky } from './sky.ts';
 import { surfTiles } from './surfTiles.ts';
 
@@ -7,11 +8,11 @@ export class WaterLook {
   readonly uniforms;
   private readonly sun: DirectionalLight;
 
-  constructor(renderer: WebGLRenderer, sky: Sky, sun: DirectionalLight) {
+  constructor(renderer: WebGLRenderer, sky: Sky, motion: Motion, sun: DirectionalLight) {
     const tiles = surfTiles(renderer);
     this.sun = sun;
     this.uniforms = {
-      ...sky.uniforms, rippleTile: { value: tiles.ripple }, foamTile: { value: tiles.foam }, heapTile: { value: tiles.heap },
+      ...sky.uniforms, ...motion.uniforms, rippleTile: { value: tiles.ripple }, foamTile: { value: tiles.foam }, heapTile: { value: tiles.heap },
       time: { value: 0 }, eye: { value: new Vector3() }, boardAt: { value: new Vector3() }, fine: { value: 1 },
       absorb: { value: new Color(0.80, 0.12, 0.135) }, scatter: { value: new Color(0.8, 1, 0.85) }, glowSize: { value: 1.25 },
       shadowMap: { value: null as Texture | null }, shadowPlace: { value: new Matrix4() }, shadows: { value: 0 },

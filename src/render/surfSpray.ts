@@ -1,4 +1,6 @@
 import { BufferAttribute, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3 } from 'three';
+import { LAID_OVER, type Film } from './film.ts';
+import type { Motion } from './motion.ts';
 import type { Pose } from './pose.ts';
 import { DROPS_FRAGMENT, DROPS_VERTEX } from './shaders/drops.ts';
 import type { SurfSheet } from './surfSheet.ts';
@@ -21,7 +23,7 @@ export class SurfSpray {
   private owedByBoard = 0;
   private owedByWave = 0;
 
-  constructor(sky: Sky) {
+  constructor(sky: Sky, motion: Motion, film: Film) {
     const geometry = new InstancedBufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
@@ -30,12 +32,11 @@ export class SurfSpray {
       attribute.setUsage(DynamicDrawUsage);
       geometry.setAttribute(name, attribute);
     }
-    this.uniforms = { ...sky.uniforms, clock: { value: 0 }, originX: { value: 0 }, tall: { value: 1000 }, eye: { value: new Vector3() }, going: { value: new Vector3() } };
+    this.uniforms = { ...sky.uniforms, ...motion.uniforms, ...film.behind, clock: { value: 0 }, originX: { value: 0 }, tall: { value: 1000 }, eye: { value: new Vector3() }, going: { value: new Vector3() } };
     this.drops = new Mesh(geometry, new ShaderMaterial({
-      glslVersion: GLSL3, vertexShader: DROPS_VERTEX, fragmentShader: DROPS_FRAGMENT, uniforms: this.uniforms, transparent: true, depthWrite: false,
+      glslVersion: GLSL3, vertexShader: DROPS_VERTEX, fragmentShader: DROPS_FRAGMENT, uniforms: this.uniforms, ...LAID_OVER,
     }));
     this.drops.frustumCulled = false;
-    this.drops.renderOrder = 2;
   }
 
   /** Where the drops are seen from. */

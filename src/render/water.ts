@@ -28,17 +28,24 @@ function swap(code: string, spot: string, lines: string): string {
 /** The waves as the graphics card gets them, counted from a spot near the camera so its short numbers stay exact. */
 export class SeaUniforms {
   readonly seaWaves = { value: Array.from({ length: WAVE_COUNT }, () => new Vector4()) };
+  /** The same waves one picture earlier, counted from the same spot. */
+  readonly seaWavesBefore = { value: Array.from({ length: WAVE_COUNT }, () => new Vector4()) };
   /** The spot they are counted from, in picture space. */
   readonly seaCentre = { value: new Vector2() };
+  private last: { anchor: number[]; size: number[]; phase: number[] } | null = null;
 
   /** x and z are in the world, and originX is where the picture's zero is. */
   set(waves: WaveList, x: number, z: number, originX: number): void {
-    const { anchor, kx, kz, size, phase } = waves;
+    const { kx, kz } = waves;
+    const now = { anchor: [...waves.anchor], size: [...waves.size], phase: [...waves.phase] };
     this.seaCentre.value.set(x - originX, z);
-    this.seaWaves.value.forEach((wave, i) => {
-      const at = kx[i] * (x - anchor[0]) + kz[i] * (z - anchor[1]) + phase[i];
-      wave.set(kx[i], kz[i], size[i], at % (2 * Math.PI));
-    });
+    for (const [list, { anchor, size, phase }] of [[this.seaWaves, now], [this.seaWavesBefore, this.last ?? now]] as const) {
+      list.value.forEach((wave, i) => {
+        const at = kx[i] * (x - anchor[0]) + kz[i] * (z - anchor[1]) + phase[i];
+        wave.set(kx[i], kz[i], size[i], at % (2 * Math.PI));
+      });
+    }
+    this.last = now;
   }
 
   /** Makes a flat thing drawn with this material lie on the sea and rock with it. Its corners are in picture space. */
@@ -110,9 +117,9 @@ export class WaterSurface {
   private readonly uniforms;
 
   constructor(look: WaterLook, wakes: WakeMap) {
-    const { seaWaves, seaCentre } = this.sea;
+    const { seaWaves, seaWavesBefore, seaCentre } = this.sea;
     this.uniforms = {
-      ...look.uniforms, ...wakes.uniforms, seaWaves, seaCentre, seaFrom: { value: new Vector2() },
+      ...look.uniforms, ...wakes.uniforms, seaWaves, seaWavesBefore, seaCentre, seaFrom: { value: new Vector2() },
       // There is no wave, so nothing stands in its shade, and the break is far away.
       unit: { value: 1 }, baked: { value: 0 }, heaps: { value: 1 }, turns: { value: new Vector3(...TURNS) }, veil: { value: 0 }, veilAt: { value: new Vector3() },
     };

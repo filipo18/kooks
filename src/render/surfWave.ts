@@ -86,6 +86,7 @@ export class SurfWaveSurface implements Cloud {
   /** Reads the same table for the camera and the spray. Null when not surfing. */
   sheet: SurfSheet | null = null;
   readonly track = new SurfTrack();
+  readonly rolls = new Vector3();
   private tables: Partial<Tables> = {};
   /** The corners for a right and for a left, by columns and side. Most waves share them. */
   private readonly laidOut = new Map<string, BufferGeometry>();
@@ -101,7 +102,7 @@ export class SurfWaveSurface implements Cloud {
       ...look.uniforms,
       waveTable: { value: null as Texture | null }, waveDrift: { value: null as Texture | null }, waveLight: { value: null as Texture | null }, roofMap: { value: null as Texture | null },
       surfTrack: { value: this.track.target.texture }, trackSize: { value: REPEAT }, trackFrom: { value: new Vector2() },
-      waveAt: { value: new Vector4() }, waveSize: { value: new Vector4() }, unit: { value: 1 }, crestAt: { value: 0 }, baked: { value: 0 },
+      waveAt: { value: new Vector4() }, pace: { value: new Vector2() }, waveSize: { value: new Vector4() }, unit: { value: 1 }, crestAt: { value: 0 }, baked: { value: 0 },
       turns: { value: new Vector3(...TURNS) }, roofSpan: { value: new Vector4(ROOF.back, ROOF.front, ROOF.first, ROOF.last) },
       veil: { value: 0 }, veilAt: { value: new Vector3() }, heaps: { value: 0 },
       depthMap: { value: null as Texture | null }, unproject: { value: new Matrix4() }, pixelAngle: { value: 0.001 },
@@ -192,6 +193,9 @@ export class SurfWaveSurface implements Cloud {
     const broken = wave.breakZ(time);
     uniforms.waveAt.value.set(crest - originX, broken, wave.side, Math.abs(z - broken) < OUT_OF_SIGHT ? broken : Math.round(z / COARSE) * COARSE);
     uniforms.crestAt.value = crest;
+    // Broken water falls back through the wave, and boils up a little. The whitewater's shader moves its lumps like this.
+    this.rolls.set(0.65 * wave.speed, 0.35 * uniforms.unit.value, 0);
+    uniforms.pace.value.set(wave.speed, wave.peelSpeed(time));
   }
 
   /** Draws the whitewater for the film. */

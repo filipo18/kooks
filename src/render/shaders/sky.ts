@@ -1,3 +1,5 @@
+import { MOVED, MOVED_FROM } from './motion.ts';
+
 /**
  * The sky above the horizon, a photograph with land added, read from one wide picture. Rows are squeezed towards the
  * horizon, where the eye looks. One unit of light is about 20 000 cd/m2, so white foam in full sun comes out near 1.
@@ -70,16 +72,21 @@ void main() {
 `;
 
 export const SKY_VERTEX = /* glsl */ `
+${MOVED_FROM}
 out vec3 vWay;
 void main() {
   vWay = position;
   gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+  // So far away that only turning the camera moves it.
+  vBefore = before * vec4(position, 0.0);
   gl_Position.z = gl_Position.w * 0.999999;
 }
 `;
 export const SKY_FRAGMENT = /* glsl */ `
+${MOVED}
 in vec3 vWay;
-out vec4 outColour;
+layout(location = 0) out vec4 outColour;
+layout(location = 1) out vec4 outMoved;
 void main() {
   vec3 d = normalize(vWay);
   float c = dot(d, sun);
@@ -87,5 +94,6 @@ void main() {
   // The sun is half a degree wide and far brighter than a camera can hold.
   colour += sunlight * (smoothstep(0.99997, 0.99999, c) * 400.0 + 0.9 * exp((c - 1.0) * 2600.0));
   outColour = vec4(colour, 1.0);
+  outMoved = vec4(moved(), 0.0, 1.0);
 }
 `;

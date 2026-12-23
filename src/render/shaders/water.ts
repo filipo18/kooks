@@ -1,5 +1,6 @@
 import { COMMON } from './common.ts';
 import { FOAM } from './foam.ts';
+import { MOVED, MOVED_FROM } from './motion.ts';
 import { OPTICS } from './optics.ts';
 import { RIPPLES } from './ripples.ts';
 import { SKY_LOOKUP } from './sky.ts';
@@ -58,6 +59,9 @@ uniform vec3 boardAt;
 /** 1 when no whitewater is drawn on top, so the sheet has to heap up itself. */
 uniform float heaps;
 uniform sampler2D foamTile;
+/** How fast the wave comes in, and how fast it breaks along its own side, m/s. */
+uniform vec2 pace;
+${MOVED_FROM}
 ${BETWEEN('out')}
 /** Chop too small for the table and too big for the ripple textures. Height and slope. */
 vec3 chop(vec2 p, float far, float time) {
@@ -79,11 +83,10 @@ vec2 lumps(float z) {
   LUMP(0.83, 0.050, 0.4) LUMP(1.94, 0.030, 2.2) LUMP(4.7, 0.011, 1.0) LUMP(9.1, 0.0055, 4.0)
   return sum;
 }
-/**
- * Where this corner of the water is at a moment, with everything the pixels need to know about it. For another moment,
- * such as the picture before, ask it first with that moment's numbers and then again with the present ones.
- */
-vec3 waterAt(vec4 waveAt, float crestAt, float time) {
+/** How the water at this corner moves, m/s, as opposed to the wave, which only passes through it. */
+vec3 flow;
+/** Where this corner of the water is, with everything the pixels need to know about it. */
+vec3 waterAt() {
   float z = position.z + waveAt.w;
   float row = waveRow(z, waveAt);
   float column = position.x;
@@ -96,6 +99,22 @@ vec3 waterAt(vec4 waveAt, float crestAt, float time) {
   float reach = max(0.25, 0.5 * waveSize.w);
   vec4 up = waveRead(waveTable, column, waveRow(z + reach, waveAt));
   vec4 down = waveRead(waveTable, column, waveRow(z - reach, waveAt));
+  // Water keeps its place in the pattern it had before the wave came. That says how it slides through the wave's shape:
+  // along the sheet by q columns a second, and along the wave by w metres.
+  vec4 driftAhead = waveRead(waveDrift, column - 1.0, row), driftBehind = waveRead(waveDrift, column + 1.0, row);
+  float side = waveAt.z;
+  vec4 shapeQ = (behind - ahead) * 0.5, shapeS = (up - down) * side / (2.0 * reach);
+  vec2 driftQ = (driftBehind.xy - driftAhead.xy) * 0.5;
+  vec2 driftS = (waveRead(waveDrift, column, waveRow(z + reach, waveAt)).xy - waveRead(waveDrift, column, waveRow(z - reach, waveAt)).xy) * side / (2.0 * reach);
+  float restQ = shapeQ.x - driftQ.x, restS = shapeS.x - driftS.x;
+  mat2 pattern = mat2(restQ, -driftQ.y, restS * side, 1.0 - driftS.y * side);
+  float room = determinant(pattern);
+  flow = vec3(0.0);
+  if (past == 0.0 && abs(room) > 1e-4) {
+    vec2 qw = inverse(pattern) * vec2(restS * pace.y - pace.x, -driftS.y * pace.y);
+    float s1 = side * qw.y - pace.y;
+    flow = clamp(vec3(pace.x + shapeQ.x * qw.x + shapeS.x * s1, shapeQ.y * qw.x + shapeS.y * s1, qw.y), -15.0, 15.0);
+  }
   vec3 across = past == 0.0 ? vec3(ahead.xy - behind.xy, 0.0) : vec3(1.0, 0.0, 0.0);
   float wide = length(across);
   across = wide > 1e-5 ? across / wide : vec3(1.0, 0.0, 0.0);
@@ -142,13 +161,14 @@ vec3 waterAt(vec4 waveAt, float crestAt, float time) {
   vLight = mix(guess, waveRead(waveLight, column, row), baked);
   vLight = mix(vec4(0.0, 0.0, PI, 3.0), vLight, settle);
   float squeeze = 1.0;
-  if (past == 0.0 && wide > 1e-4) squeeze = clamp(abs((ahead.x - waveRead(waveDrift, column - 1.0, row).x) - (behind.x - waveRead(waveDrift, column + 1.0, row).x)) / wide, 0.5, 5.0);
+  if (past == 0.0 && wide > 1e-4) squeeze = clamp(abs((ahead.x - driftAhead.x) - (behind.x - driftBehind.x)) / wide, 0.5, 5.0);
   vWater = vec4(z - drift.y, crestAt + spot.x - drift.x, here.z * settle, here.w);
   vPlace = vec4(spot.x / unit, s / unit, squeeze, high);
   return world;
 }
 void main() {
-  vec3 world = waterAt(waveAt, crestAt, time);
+  vec3 world = waterAt();
+  vBefore = before * vec4(world - flow * since, 1.0);
   vec4 seen = viewMatrix * vec4(world, 1.0);
   gl_Position = projectionMatrix * seen;
   // A planing board presses a hollow into the water. The water here has none, so near the board it counts as slightly
@@ -188,7 +208,9 @@ ${RIPPLES}
 ${FOAM}
 ${OPTICS}
 ${BETWEEN('in')}
-out vec4 outColour;
+${MOVED}
+layout(location = 0) out vec4 outColour;
+layout(location = 1) out vec4 outMoved;
 
 float shadowHere() {
   if (shadows < 0.5) return 1.0;
@@ -311,5 +333,6 @@ void main() {
   froth = mix(froth, (sunlight * vec3(0.075, 0.084, 0.095) + skylight(vec3(0.0, 1.0, 0.0)) * 0.2) * (0.7 + 0.5 * tone), white);
   colour = mix(colour, froth, foam.cover * (0.72 + 0.28 * foam.thick));
   outColour = vec4(clamp(haze(colour, -toEye, far), 0.0, 60.0), 1.0);
+  outMoved = vec4(moved(), 0.0, 1.0);
 }
 `;

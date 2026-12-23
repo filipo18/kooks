@@ -1,8 +1,12 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, Group, Line,
+  GLSL3, ShaderMaterial,  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, Group, Line,
   LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshStandardMaterial, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
+import { LAID_OVER, type Film } from './film.ts';
+import type { Motion } from './motion.ts';
 import type { Pose } from './pose.ts';
+import { OVER } from './shaders/drops.ts';
+import { MOVED, MOVED_FROM } from './shaders/motion.ts';
 
 const SEGMENTS = 14;
 const UP = new Vector3(0, 1, 0);
@@ -103,7 +107,7 @@ export class KiteFigure {
     for (const colour of ['#fff6dc', '#fff6dc', '#ff9d7d', '#9ad7ff']) {
       const geometry = new BufferGeometry();
       geometry.setAttribute('position', new BufferAttribute(new Float32Array((SEGMENTS + 1) * 3), 3));
-      const line = new Line(geometry, new LineBasicMaterial({ color: colour, transparent: true, opacity: 0.8 }));
+      const line = new Line(geometry, new LineBasicMaterial({ color: colour }));
       line.frustumCulled = false;
       this.lines.push(line);
       this.group.add(line);
@@ -171,10 +175,15 @@ export class WindStreaks {
   private readonly spots = Array.from({ length: STREAKS }, () => ({ x: Math.random() * FIELD, z: Math.random() * FIELD, long: 1.2 + 2.4 * Math.random(), pace: 0.35 + 0.35 * Math.random() }));
   private readonly points = new BufferAttribute(new Float32Array(STREAKS * 6), 3);
 
-  constructor() {
+  constructor(motion: Motion, film: Film) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', this.points);
-    this.lines = new LineSegments(geometry, new LineBasicMaterial({ color: '#e9fbff', transparent: true, opacity: 0.3, depthWrite: false }));
+    this.lines = new LineSegments(geometry, new ShaderMaterial({
+      glslVersion: GLSL3, uniforms: { ...motion.uniforms, ...film.behind }, ...LAID_OVER,
+      vertexShader: `${MOVED_FROM} out float vDeep;
+        void main() { vBefore = before * vec4(position, 1.0); vec4 at = viewMatrix * vec4(position, 1.0); vDeep = -at.z; gl_Position = projectionMatrix * at; }`,
+      fragmentShader: `${MOVED}${OVER} in float vDeep; void main() { layOver(vec3(0.9, 1.0, 1.05), 0.22 * inFront(vDeep, 0.02), moved()); }`,
+    }));
     this.lines.frustumCulled = false;
   }
 

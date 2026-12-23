@@ -2,6 +2,7 @@ import {
   BackSide, Color, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Mesh, PMREMGenerator, RepeatWrapping, RGBAFormat, Scene,
   ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
+import type { Motion } from './motion.ts';
 import { fullscreen, paint } from './passes.ts';
 import { COMMON } from './shaders/common.ts';
 import { SKY_BAKE, SKY_FRAGMENT, SKY_LOOKUP, SKY_VERTEX } from './shaders/sky.ts';
@@ -49,13 +50,13 @@ export class Sky {
   /** Light from all round for things with ordinary materials. */
   private readonly around = new Map<Facing, WebGLRenderTarget>();
 
-  constructor(renderer: WebGLRenderer) {
+  constructor(renderer: WebGLRenderer, motion: Motion) {
     this.renderer = renderer;
     const { uniforms } = this;
     uniforms.skyMap.value = this.map.texture;
     this.draw(null, null);
     this.dome = new Mesh(new SphereGeometry(1, 32, 24), new ShaderMaterial({
-      glslVersion: GLSL3, vertexShader: SKY_VERTEX, fragmentShader: COMMON + SKY_LOOKUP + SKY_FRAGMENT, uniforms, side: BackSide, depthWrite: false,
+      glslVersion: GLSL3, vertexShader: SKY_VERTEX, fragmentShader: COMMON + SKY_LOOKUP + SKY_FRAGMENT, uniforms: { ...uniforms, ...motion.uniforms }, side: BackSide, depthWrite: false,
     }));
     this.dome.frustumCulled = false;
     // After the water, so the card only draws the part that shows.

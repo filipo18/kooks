@@ -28,8 +28,11 @@ uniform mat4 unproject;
 uniform vec3 turns;
 /** How wide one pixel of this pass is, as an angle. */
 uniform float pixelAngle;
+/** Changes with every picture, so the noise of one is evened out by the next. */
+uniform float turn;
 in vec2 vUv;
-out vec4 outColour;
+layout(location = 0) out vec4 outColour;
+layout(location = 1) out vec4 outFar;
 ${COMMON}
 ${SKY_LOOKUP}
 const vec3 LOWEST = vec3(-9.0, -0.25, -40.0);
@@ -114,14 +117,15 @@ void main() {
   vec3 low = min(a, b), high = max(a, b);
   float t = max(max(low.x, low.y), max(low.z, 0.05));
   float end = min(min(high.x, high.y), min(high.z, reach));
+  outFar = vec4(1000.0);
   if (t >= end) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
 
-  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + turn);
   float mistGlow = phase(toSun, 0.72) + 0.12;
   // Lit from the front it would burn out, as it does in photographs exposed for the water.
   float whiteness = mix(0.17, 0.23, smoothstep(-0.6, 0.3, toSun));
   vec3 light = vec3(0.0);
-  float left = 1.0, shade = 0.0;
+  float left = 1.0, shade = 0.0, sumFar = 0.0;
   t += grain * 0.05;
   for (int i = 0; i < 72; i++) {
     if (t > end || left < 0.02) break;
@@ -156,15 +160,18 @@ void main() {
       colour *= mix(vec3(0.84, 0.95, 0.96), vec3(1.0), edge);
       float gone = 1.0 - exp(-foam.x * step);
       light += left * gone * colour;
+      sumFar += left * gone * t;
       left *= 1.0 - gone;
     }
     if (mist > 0.0) {
       float gone = 1.0 - exp(-mist * step);
+      sumFar += left * gone * t;
       light += left * gone * (sunlight * mistGlow * 0.9 + skylight(vec3(0.0, 1.0, 0.0)) / PI);
       left *= 1.0 - gone;
     }
     t += step;
   }
   outColour = vec4(light, left);
+  if (left < 0.999) outFar = vec4(sumFar / (1.0 - left) * unit);
 }
 `;

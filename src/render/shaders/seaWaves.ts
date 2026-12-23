@@ -17,12 +17,10 @@ export const WAVE_LINES = `
   movedZ -= size * s * kz / k;
 `;
 
-export const SEA_CODE = `
-uniform vec4 seaWaves[${WAVE_COUNT}];
-uniform vec2 seaCentre;
-struct Sea { float height; vec2 slope; vec2 moved; };
+const sea = (name: string, waves: string) => `
+uniform vec4 ${waves}[${WAVE_COUNT}];
 /** The sea at a spot counted from seaCentre. Short waves melt away in the distance, where a pixel can't hold them. */
-Sea seaAt(vec2 spot) {
+Sea ${name}(vec2 spot) {
   float x = spot.x;
   float z = spot.y;
   float far = length(spot);
@@ -33,13 +31,20 @@ Sea seaAt(vec2 spot) {
   float movedX = 0.0;
   float movedZ = 0.0;
   for (int i = 0; i < ${WAVE_COUNT}; i++) {
-    float kx = seaWaves[i].x;
-    float kz = seaWaves[i].y;
-    float phase = seaWaves[i].w;
+    float kx = ${waves}[i].x;
+    float kz = ${waves}[i].y;
+    float phase = ${waves}[i].w;
     float reach = 80.0 / length(vec2(kx, kz) + 0.000001);
-    float size = seaWaves[i].z * (1.0 - smoothstep(0.5 * reach, reach, far));
+    float size = ${waves}[i].z * (1.0 - smoothstep(0.5 * reach, reach, far));
     ${WAVE_LINES}
   }
   return Sea(height, vec2(slopeX, slopeZ), vec2(movedX, movedZ));
 }
 `;
+
+export const SEA_CODE = `
+uniform vec2 seaCentre;
+struct Sea { float height; vec2 slope; vec2 moved; };
+${sea('seaAt', 'seaWaves')}`;
+/** The same for the picture before. */
+export const SEA_BEFORE = sea('seaBefore', 'seaWavesBefore');
