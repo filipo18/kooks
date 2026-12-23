@@ -7,7 +7,7 @@ import { GEAR, NAMES, PLACES, SURFERS, TRAITS, type Traits, type Voice } from '.
 import { FOR_FISH, FOR_HEAT, type News, type Progress } from './season/progress.ts';
 import type { Run } from './season/run.ts';
 import { asks, SESSIONS, sessionsAt, type Session } from './season/sessions.ts';
-import { GIFTS, rivalOf, STORY, type Line } from './season/story.ts';
+import { GIFTS, rivalOf, SAL_WINS, STORY, type Line } from './season/story.ts';
 
 /** Where the player wants to go. Without a session they surf there freely. */
 export interface Plan {
@@ -106,7 +106,8 @@ export class Menu {
     if (!this.open || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target instanceof Element && event.target.closest('#panel, #corner')) return;
     const presses = code === 'Enter' || code === 'Space';
-    if (presses && (held || event.repeat || this.stale.has(code) || performance.now() - this.since < this.grace)) {
+    const again = held || event.repeat || this.stale.has(code);
+    if ((presses && (again || performance.now() - this.since < this.grace)) || (code === 'Escape' && again)) {
       this.stale.add(code);
       event.preventDefault();
       event.stopPropagation();
@@ -119,8 +120,13 @@ export class Menu {
     }
     const step = ['ArrowDown', 'ArrowRight', 'KeyS', 'KeyD'].includes(code) ? 1 : ['ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA'].includes(code) ? -1 : 0;
     if (step) {
-      const all = [...this.root.querySelectorAll<HTMLElement>('button, summary')].filter((one) => one.offsetParent !== null);
-      const at = all.indexOf(document.activeElement as HTMLElement);
+      const { activeElement } = document;
+      const sideways = ['ArrowRight', 'ArrowLeft', 'KeyD', 'KeyA'].includes(code);
+      // Sideways goes along a row of choices and chooses. Up and down goes past it, by way of the one that is chosen.
+      const row = sideways ? activeElement?.closest('.row') : null;
+      const which = row ? 'button' : 'button:not(:disabled, [aria-checked="false"]), summary';
+      const all = [...(row ?? this.root).querySelectorAll<HTMLElement>(which)].filter((one) => one.offsetParent !== null);
+      const at = all.indexOf(activeElement as HTMLElement);
       all[at < 0 ? 0 : (at + step + all.length) % all.length]?.focus();
       this.act.tick();
       event.preventDefault();
@@ -150,8 +156,15 @@ export class Menu {
       this.keys());
   }
 
-  private keys(open = false): HTMLElement {
+  private keys(open = false, roped = false): HTMLElement {
     const row = (keys: string[], text: string) => h('div', {}, h('dt', {}, ...keys.map((key) => h('kbd', {}, key))), h('dd', {}, text));
+    if (roped) {
+      return h('details', { open }, h('summary', {}, 'Keys'), h('dl', {},
+        row(['A', 'D'], 'Lean on an edge to carve'), row(['W', 'S'], 'Weight forward, or back to brake'),
+        row(['S', 'D'], 'Hold both to slide. S and A for the other side'), row(['Space'], 'Hold to crouch, let go to pop'),
+        row(['↑', '↓'], 'Faster or slower tow'), row(['X'], 'Let go of the rope'),
+        row(['V'], 'Waves on or off'), row(['R'], 'Start again'), row(['Esc'], 'Pause')));
+    }
     return h('details', { open }, h('summary', {}, 'Keys'), h('dl', {},
       row(['A', 'D'], 'Carve. D up the wave, A down. The other way round on a left'),
       row(['W'], 'Lean forward for speed. Pump with a short S, then W'),
@@ -184,17 +197,27 @@ export class Menu {
   }
 
   private row<T extends string>(label: string, ids: readonly T[], owned: readonly T[], chosen: T, name: (id: T) => string, wait: Partial<Record<T, string>>, choose: (id: T) => void, sure: () => void): HTMLElement {
-    const row = h('div', { class: 'row', role: 'group', 'aria-label': label });
+    const row = h('div', { class: 'row', role: 'radiogroup', 'aria-label': label });
     for (const id of ids) {
       if (!owned.includes(id)) {
         row.append(h('span', { class: 'locked' }, h('span', {}, name(id)), h('small', {}, wait[id] ?? '')));
         continue;
       }
       const pick = () => {
-        for (const one of row.querySelectorAll('button')) one.setAttribute('aria-pressed', String(one === button));
+        for (const one of row.querySelectorAll('button')) {
+          one.setAttribute('aria-checked', String(one === button));
+          one.tabIndex = one === button ? 0 : -1;
+        }
         choose(id);
       };
-      const button: HTMLButtonElement = h('button', { type: 'button', 'aria-pressed': String(id === chosen), 'data-first': id === chosen, onfocus: pick, onclick: sure }, name(id));
+      // A click made with a key has no detail. Then this was the answer, and the next thing is to go on.
+      const press = (event: Event) => {
+        pick();
+        if ((event as MouseEvent).detail === 0) sure();
+      };
+      const button: HTMLButtonElement = h('button', {
+        type: 'button', role: 'radio', 'aria-checked': String(id === chosen), 'data-first': id === chosen, tabindex: id === chosen ? '0' : '-1', onfocus: pick, onclick: press,
+      }, name(id));
       row.append(button);
     }
     return row;
@@ -320,6 +343,7 @@ export class Menu {
       h('h2', {}, session.name),
       h('p', {}, session.rival ? `${session.waves} waves each. The best two count.` : `${session.waves} waves. Do the first to get through.`),
       this.goalList(session, progress.goals(session.id)),
+      session.tip ? h('p', { class: 'tip' }, session.tip, session.tip.includes(' D') ? ' On a left, A and D swap.' : null) : null,
       h('div', { class: 'choices' },
         this.button('Paddle out', () => this.act.start(plan), { 'data-first': true, class: 'main' }),
         this.button(`${NAMES[progress.rider]}, ${GEAR[progress.board].name.replace('The', 'the')}`, () => this.gear(() => {
@@ -336,32 +360,37 @@ export class Menu {
     const { progress } = this;
     const won = run.met[0];
     const name = this.rivalName(session);
-    const headline = session.rival ? (won ? `You beat ${name}` : `${name} wins`) : won ? 'You did it' : 'Not today';
+    const headline = session.rival ? (won ? `You beat ${name}` : run.tied ? 'A tie' : `${name} wins`) : won ? 'You did it' : 'Not today';
     const gifts: string[] = [...news.boards, ...news.riders].map((id) => GIFTS[id as keyof typeof GIFTS]).filter(Boolean);
     if (news.places.length) gifts.push(`${PLACES[news.places[0]].name} is open.`);
     else if (news.heats.length) gifts.push(`The heat at ${PLACES[news.heats[0].place].name} is on.`);
     const plan = { place: session.place, session };
     const { next } = progress;
     const leave = () => this.coast(won ? next.place : session.place);
+    const onwards = won && next !== session && !progress.finished;
+    const last = session === SESSIONS[SESSIONS.length - 1];
     const done = () => {
       this.put('result', this.me, leave,
         h('p', { class: 'lead' }, session.name),
         h('h2', {}, headline),
         session.rival ? this.board(run, name) : h('p', {}, `Best wave ${run.best.toFixed(1)} of 10`),
+        Boolean(session.rival) && !won && run.tied && h('p', {}, `That’s not enough. ${name} keeps it until you score more.`),
         this.goalList(session, progress.goals(session.id), news.stars),
+        !won && Boolean(session.tip) && h('p', { class: 'tip' }, session.tip),
         gifts.length > 0 && h('ul', { class: 'gifts' }, ...gifts.map((gift) => h('li', {}, gift))),
         h('div', { class: 'choices' },
-          won && next !== session && this.button(`Next: ${next.name}`, () => this.briefing({ place: next.place, session: next }), { 'data-first': true, class: 'main' }),
-          this.button(won ? 'Again' : 'Try again', () => this.act.start(plan), won && next !== session ? {} : { 'data-first': true, class: 'main' }),
-          this.button('The coast', leave)));
+          onwards && this.button(`Next: ${next.name}`, () => this.briefing({ place: next.place, session: next }), { 'data-first': true, class: 'main' }),
+          !won && this.button('Try again', () => this.act.start(plan), { 'data-first': true, class: 'main' }),
+          this.button('The coast', leave, won && !onwards ? { 'data-first': true, class: 'main' } : {}),
+          won && this.button('Again', () => this.act.start(plan)),
+          won && last && this.button('The wall', () => this.wall(done))));
       this.grace = GRACE;
     };
-    const lines = news.passed ? STORY[session.id].passed : won ? [] : STORY[session.id].failed.slice(0, 1);
-    const last = news.passed && session === SESSIONS[SESSIONS.length - 1];
+    const lines = news.passed ? (last && progress.rider === 'sal' ? SAL_WINS : STORY[session.id].passed) : won ? [] : STORY[session.id].failed.slice(0, 1);
     // Losing is quick: the line is read once, and then it is one key to try again.
     if (!news.passed && this.told.has(`${session.id} lost`)) return done();
     if (!won) this.told.add(`${session.id} lost`);
-    this.say(lines, session, last ? () => this.wall(done) : done);
+    this.say(lines, session, last && news.passed ? () => this.wall(done) : done);
     this.grace = GRACE;
   }
 
@@ -384,7 +413,7 @@ export class Menu {
     const { progress } = this;
     this.put('wall', 'nothing', then,
       h('h2', {}, 'Everyone who ever rode The Widow'),
-      h('ol', { class: 'names' }, ...WALL.map((name) => h('li', {}, name)), h('li', { class: 'new' }, NAMES[progress.rider]), h('li', { class: 'new' }, 'Mo')),
+      h('ol', { class: 'names' }, ...WALL.map((name) => h('li', {}, name)), h('li', { class: 'new' }, NAMES[progress.winner ?? progress.rider]), h('li', { class: 'new' }, 'Mo')),
       h('p', {}, 'The season is over. The coast stays open, and so do the stars you left behind.'),
       h('div', { class: 'choices' }, this.button('Go on', then, { 'data-first': true, class: 'main' })));
   }
@@ -401,6 +430,6 @@ export class Menu {
           else this.coast();
         }),
         this.button('Settings', () => this.act.settings())),
-      !roped && this.keys());
+      this.keys(false, roped));
   }
 }

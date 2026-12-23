@@ -36,6 +36,8 @@ export class Progress {
   readonly records = new Map<BreakId, number>();
   rider: RiderId = 'maya';
   board: BoardId = 'shortboard';
+  /** Who was the first to win on the Widow. That name is on the wall for good. */
+  winner: RiderId | null = null;
   /** Whether the player has said who they are. Until then the season hasn't begun. */
   begun = false;
 
@@ -50,8 +52,11 @@ export class Progress {
     }
     if (!isObject(saved) || saved.version !== 1) return progress;
     if (isObject(saved.met)) {
-      for (const { id } of SESSIONS) {
+      for (const session of SESSIONS) {
+        const { id } = session;
         const bits = saved.met[id];
+        // They are in order, so a session that isn't open by now was never surfed.
+        if (!progress.isReady(session)) continue;
         if (typeof bits === 'number' && Number.isInteger(bits) && bits > 0 && bits < 8) progress.met.set(id, bits);
       }
     }
@@ -62,14 +67,15 @@ export class Progress {
       }
     }
     progress.begun = saved.begun === true;
+    if (progress.finished) progress.winner = isOneOf(RIDER_IDS, saved.winner) ? saved.winner : null;
     if (isOneOf(progress.riders, saved.rider)) progress.rider = saved.rider;
     if (isOneOf(progress.boards, saved.board)) progress.board = saved.board;
     return progress;
   }
 
   save(): string {
-    const { rider, board, begun } = this;
-    return JSON.stringify({ version: 1, begun, rider, board, met: Object.fromEntries(this.met), records: Object.fromEntries(this.records) });
+    const { rider, board, begun, winner } = this;
+    return JSON.stringify({ version: 1, begun, rider, board, winner, met: Object.fromEntries(this.met), records: Object.fromEntries(this.records) });
   }
 
   /** Which goals of a session were ever met. */
@@ -115,9 +121,10 @@ export class Progress {
     return this.passed(SESSIONS[SESSIONS.length - 1].id);
   }
 
-  /** The first session that is open and not yet got through, or the last one of all. */
+  /** What there is to do at the furthest break that is open, or the last session of all. Anything skipped on the way there can wait. */
   get next(): Session {
-    return SESSIONS.find((session) => !this.passed(session.id) && this.isReady(session)) ?? SESSIONS[SESSIONS.length - 1];
+    const furthest = BREAK_IDS.filter((place) => this.isOpen(place)).at(-1)!;
+    return sessionsAt(furthest).find((session) => !this.passed(session.id) && this.isReady(session)) ?? SESSIONS[SESSIONS.length - 1];
   }
 
   /** Remembers the best wave at a break. */
@@ -133,6 +140,7 @@ export class Progress {
     const before = { goals: this.goals(id), places: BREAK_IDS.filter((place) => this.isOpen(place)), heats: this.heats, riders: this.riders, boards: this.boards };
     this.met.set(id, (this.met.get(id) ?? 0) | met.reduce((bits, done, i) => (done ? bits | (1 << i) : bits), 0));
     this.surfed(session.place, best);
+    if (this.finished) this.winner ??= this.rider;
     const fresh = <T>(now: readonly T[], then: readonly T[]) => now.filter((one) => !then.includes(one));
     return {
       stars: this.goals(id).map((done, i) => done && !before.goals[i]),

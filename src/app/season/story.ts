@@ -139,6 +139,12 @@ export const STORY: Record<string, Chapter> = {
   },
 };
 
+/** What Mo says instead when it is Sal who wins, whose name is up there already. */
+export const SAL_WINS: Line[] = [
+  mo('Did you see me? Did you SEE me? Oh, you won, yes, well done. But did you see me?'),
+  mo('Number thirty, Sal. And number forty-two, Sal. Nobody was ever on there twice. Forty-three: Mo. Hold the ladder, old man.'),
+];
+
 /** Said when a board or a surfer comes along. */
 export const GIFTS = {
   fish: 'Mo leaves a board on your step: the Fish. “It was in the way,” says the note.',

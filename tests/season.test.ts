@@ -41,6 +41,24 @@ test('stars add up over several goes, and a worse one takes nothing away', () =>
   expect(progress.records.get('nursery')).toBe(5);
 });
 
+test('winning a heat leads on, past anything that was skipped', () => {
+  const progress = new Progress();
+  progress.finish(result('nursery-1', [true, true, false]));
+  progress.finish(result('nursery-3'));
+  expect(progress.next.id).toBe('point-1');
+});
+
+test('the name on the wall is that of the first to win, whoever is played later', () => {
+  const progress = new Progress();
+  for (const { id } of SESSIONS) progress.finish(result(id));
+  expect(progress.winner).toBe('maya');
+  progress.rider = 'sal';
+  progress.finish(result('widow-3'));
+  const back = Progress.load(progress.save());
+  expect(back.rider).toBe('sal');
+  expect(back.winner).toBe('maya');
+});
+
 test('it comes back from what was saved', () => {
   const progress = new Progress();
   for (const { id } of [...sessionsAt('nursery'), ...sessionsAt('point')]) progress.finish(result(id, [true, true, false]));
@@ -59,6 +77,10 @@ test('broken or cheated saves start fresh or keep only what makes sense', () => 
   expect(back.rider).toBe('maya');
   expect(back.board).toBe('shortboard');
   expect([...back.records]).toEqual([['point', 4]]);
+  // Nobody wins on the Widow without having got there.
+  const cheat = Progress.load('{"version":1,"begun":true,"met":{"widow-3":1,"jetty-3":1}}');
+  expect(cheat.finished).toBe(false);
+  expect(cheat.riders).toEqual(['maya', 'teo']);
 });
 
 test('every session has something said before it, after getting through and after not', () => {

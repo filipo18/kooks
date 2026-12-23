@@ -2,7 +2,7 @@
 
 **Begin the season**, pick Maya or Teo, and Mo sends you out. There are five breaks up the coast, each with two sessions and a heat. A session gives you a few waves and three goals, one star each. The first goal is the one that gets you through. Two stars at a break open its heat, and winning the heat opens the next break.
 
-In the menus, use the arrow keys or WASD and **Enter**, or the mouse. **Esc** goes back. On the water, **N** takes the next wave, **R** takes the same one again and **Esc** pauses. In a session both keys use up a wave.
+In the menus, use the arrow keys or WASD and **Enter**, or the mouse. **Esc** goes back. On the water, **N** takes the next wave, **R** takes the same one again and **Esc** pauses. In a session both keys use up a wave, and in a heat a wave with a score isn’t ridden again.
 
 | Break | What it is like | What it teaches |
 |---|---|---|

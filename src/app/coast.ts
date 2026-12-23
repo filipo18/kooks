@@ -7,14 +7,14 @@ import type { Progress } from './season/progress.ts';
 const AT: Record<BreakId, [number, number]> = { nursery: [212, 508], point: [368, 398], jetty: [486, 286], shelf: [452, 150], widow: [246, 92] };
 
 /** The land, from the south round to the north. The sea is everything left of it. */
-const LAND = 'M60 940 L150 660 C170 610 196 590 236 566 C280 540 322 540 350 506 C372 478 356 452 392 432 C424 414 470 424 494 394 C516 366 500 340 530 316 C560 294 588 300 594 262 C600 226 566 214 546 190 C528 168 540 142 512 118 C484 94 440 108 408 82 C386 64 372 40 384 -20 L440 -320 L1400 -320 L1400 940 Z';
+const LAND = 'M60 940 L150 660 C170 610 196 590 236 566 C280 540 322 540 350 506 C372 478 356 452 392 432 C424 414 470 424 494 394 C516 366 500 340 530 316 C560 294 588 300 594 262 C600 226 566 214 546 190 C528 168 540 142 512 118 C484 94 440 108 408 82 C386 64 372 40 384 -20 L440 -320 L3000 -320 L3000 940 Z';
 
 const DRAWING = `
   <defs>
     <linearGradient id="sea" x1="0" y1="1" x2="0.4" y2="0"><stop offset="0" stop-color="#1c7a86"/><stop offset="0.55" stop-color="#0f5364"/><stop offset="1" stop-color="#0a2f40"/></linearGradient>
     <linearGradient id="land" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#7d8f56"/><stop offset="0.55" stop-color="#56704b"/><stop offset="1" stop-color="#39484a"/></linearGradient>
   </defs>
-  <rect x="-400" y="-200" width="1600" height="1100" fill="url(#sea)"/>
+  <rect x="-1600" y="-600" width="4000" height="1900" fill="url(#sea)"/>
   <g class="swell" fill="none" stroke="#f3efe4" stroke-linecap="round">
     ${Array.from({ length: 9 }, (_, i) => `<path d="M${-60 + i * 44} ${700 - i * 14} C${20 + i * 40} ${520 - i * 22} ${60 + i * 36} ${330 - i * 26} ${-80 + i * 52} ${-20 - i * 8}" stroke-width="${1 + i * 0.16}" opacity="${0.05 + i * 0.022}"/>`).join('')}
   </g>

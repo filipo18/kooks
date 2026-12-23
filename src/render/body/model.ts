@@ -146,14 +146,18 @@ export class Wardrobe {
     }
     const controller = new AbortController();
     const { signal } = controller;
-    const ready = theBody(rider, signal).then((body) => {
+    // Whoever was there stays until the next one has arrived. If that fails it is tried again, less and less often.
+    const fetchBody = (tries: number): Promise<void> => theBody(rider, signal).then((body) => {
       if (signal.aborted) return;
       const next = new Model(this.renderer, body);
       this.model?.dispose();
       this.model = next;
     }).catch((error) => {
-      if (!signal.aborted) console.warn('The surfer did not load', error);
+      if (signal.aborted) return;
+      console.warn('The surfer did not load', error);
+      setTimeout(() => !signal.aborted && void fetchBody(tries + 1), Math.min(30, 2 ** tries) * 1000);
     });
+    const ready = fetchBody(0);
     this.request = { rider, controller, ready };
     return ready;
   }

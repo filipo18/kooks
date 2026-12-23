@@ -74,6 +74,12 @@ export class Waves {
     return wave;
   }
 
+  /** Nothing is known yet about what comes after the current wave, as at the start of a visit. */
+  forget(): void {
+    this.asked = null;
+    this.tidy();
+  }
+
   /** Has this wave ready soon. Asking again for the same one does nothing. */
   prepare(seed: number): void {
     if (seed === this.asked || !this.worker) return;

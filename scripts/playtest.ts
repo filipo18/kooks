@@ -40,7 +40,8 @@ page.on('console', (m) => {
   if (['error', 'warning'].includes(m.type()) && !/GPU stall due to ReadPixels|CONTEXT_LOST_WEBGL/.test(m.text())) problems.push(`${m.type()}: ${m.text()}`);
 });
 page.on('pageerror', (e) => problems.push(`exception: ${e.message}`));
-page.on('requestfailed', (r) => problems.push(`request failed: ${r.url()}`));
+// Going to another beach cancels the sky that was still on its way.
+page.on('requestfailed', (r) => r.failure()?.errorText !== 'net::ERR_ABORTED' && problems.push(`request failed: ${r.url()}`));
 const outside: string[] = [];
 page.on('request', (r) => !r.url().startsWith(`http://127.0.0.1:${port}/`) && !/^(data|blob):/.test(r.url()) && outside.push(r.url()));
 

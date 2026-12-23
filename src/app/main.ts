@@ -244,6 +244,8 @@ function start(): void {
   let bestHere = false;
   game.onRide = ({ score: points }) => {
     bestHere = false;
+    // Every wave of a session is kept, even if the page is closed before the last one.
+    if (state === 'playing' && game.run && points !== null) saveSoFar();
     if (state !== 'playing' || game.run || !game.place || points === null) return;
     bestHere = progress.records.has(game.place);
     bestHere = progress.surfed(game.place, points) && bestHere;
@@ -343,7 +345,7 @@ function start(): void {
     panel.replaceChildren(
       h('p', { class: 'title' }, h('b', {}, session.name), ` Wave ${run.wave} of ${session.waves}`),
       ...(heat ? [h('p', { class: 'heat' }, h('span', {}, 'You ', h('b', {}, heat.mine)), h('span', {}, `${rival()} `, h('b', {}, heat.theirs))),
-        h('p', { class: 'need' }, run.scores.length === 0 ? 'Best two waves count' : heat.need === null ? (run.total > run.rivalTotal ? 'You’re ahead' : 'You need two good ones') : `You need ${heat.need.toFixed(1)} to lead`)] : []),
+        h('p', { class: 'need' }, run.over ? (run.tied ? `A tie. ${rival()} keeps it` : run.total > run.rivalTotal ? `You beat ${rival()}` : `${rival()} wins`) : run.scores.length === 0 ? 'Best two waves count' : heat.need === null ? (run.total > run.rivalTotal ? 'You’re ahead' : 'You need two good ones') : `You need ${heat.need.toFixed(1)} to lead`)] : []),
       h('ul', {}, ...lines.map(({ text, done, count }) => h('li', { class: done ? 'done' : null }, h('span', { class: `star${done ? ' done' : ''}`, 'aria-hidden': 'true' }, '★'), text, count && h('small', {}, count)))),
     );
   }

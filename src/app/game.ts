@@ -43,6 +43,8 @@ export class Game {
   /** Time the last frame spent on physics, ms, and how many steps it ran. */
   physicsTime = 0;
   physicsSteps = 0;
+  /** How many waves of the session had a score when this ride began. */
+  private scored = 0;
   private before = emptyPose();
   private now = emptyPose();
 
@@ -85,6 +87,7 @@ export class Game {
     this.finished = false;
     this.hints.on = true;
     this.newRide();
+    this.waves.forget();
   }
 
   /** Who rides, and on what. Settings changed by hand go back to normal. It takes a new ride to notice. */
@@ -101,6 +104,14 @@ export class Game {
     }
     [this.world, this.recording] = this.begin(this.world.restarts + 1);
     this.stepper.reset();
+    this.scored = this.run?.scores.length ?? 0;
+  }
+
+  /** The same wave again in a session. In a heat a wave only counts once, or the best one could be ridden for both scores. */
+  private rideAgain(run: Run): void {
+    this.leave();
+    if (run.session.rival && run.scores.length > this.scored) this.nextWave();
+    else this.newRide();
   }
 
   /** The next wave of the set. The recording keeps its seed, so the ride can still be repeated. */
@@ -160,7 +171,7 @@ export class Game {
       }
       // R in a session is a wave used up like any other, and goes the same way as in the world itself.
       if (this.run && controls.restart) {
-        this.newRide();
+        this.rideAgain(this.run);
         break;
       }
       if (!controls.restart && this.world.wave && (this.watch.again || this.world.restartDue) && this.visit.movesOn) {

@@ -171,18 +171,24 @@ export class SurfWaveSurface implements Cloud {
     }
     if (wave !== this.sheet?.wave) {
       const ready = this.coming?.sheet.wave === wave ? this.coming : null;
-      this.sheet = ready?.sheet ?? this.known.get(wave) ?? new SurfSheet(wave, time);
-      this.known.set(wave, this.sheet);
+      const sheet = ready?.sheet ?? this.known.get(wave) ?? new SurfSheet(wave, time);
+      const tables = ready?.tables ?? {};
+      for (const [name, make] of PARTS) {
+        // The light may not have been worked out yet. It follows through prepare().
+        const table = tables[name] ?? make(sheet, sheet.baked);
+        if (table) tables[name] = table;
+      }
       for (const table of Object.values(this.tables)) table.dispose();
-      this.tables = ready?.tables ?? {};
+      this.known.set(wave, sheet);
+      this.sheet = sheet;
+      this.tables = tables;
       if (ready) this.coming = null;
-      for (const [name, make] of PARTS) this.tables[name] ??= make(this.sheet, this.sheet.baked) ?? undefined;
       const { rows, columns, from, spacing } = wave.table;
       uniforms.waveTable.value = this.tables.shape!;
       uniforms.waveDrift.value = this.tables.drift!;
       uniforms.waveSize.value.set(rows, columns, from, spacing);
       uniforms.unit.value = wave.height / 2;
-      const crest = (along: number) => this.sheet!.top(0, wave.breakZ(time) + wave.side * along * uniforms.unit.value, time) / uniforms.unit.value;
+      const crest = (along: number) => sheet.top(0, wave.breakZ(time) + wave.side * along * uniforms.unit.value, time) / uniforms.unit.value;
       uniforms.shoulder.value.set(crest(4), crest(20));
       uniforms.baked.value = this.tables.light ? 1 : 0;
       this.mesh.geometry = this.corners(columns, wave.side);

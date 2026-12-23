@@ -1,8 +1,9 @@
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Vector3, type ShaderMaterial } from 'three';
 import { expect, test } from 'vitest';
 import { emptyPose, readPose, type Pose } from '../src/render/pose.ts';
 import { SurfCamera } from '../src/render/surfCamera.ts';
 import { SurfSheet } from '../src/render/surfSheet.ts';
+import { SurfWaveSurface } from '../src/render/surfWave.ts';
 import { neutralControls, type Controls } from '../src/sim/controls.ts';
 import { HillWave, makeWave } from '../src/sim/surf/wave.ts';
 import { emptySample } from '../src/sim/water.ts';
@@ -100,4 +101,17 @@ test('a tall, narrow window still shows the rider and the top of the wave beside
     const crest = new Vector3(world.wave!.crestX(world.time), world.wave!.height, pose.riderPos[2] + 3 * world.wave!.side).project(camera);
     for (const at of [rider, crest]) expect(Math.max(Math.abs(at.x), Math.abs(at.y))).toBeLessThan(0.95);
   });
+});
+
+test('the next wave is drawn even when the light of neither has been worked out', () => {
+  const surface = new SurfWaveSurface({ uniforms: {} } as never);
+  for (const seed of [RIGHT, LEFT]) {
+    const wave = makeWave(seed);
+    wave.begin(0);
+    surface.follow(wave, 0, 0, 0, 1 / 60);
+    const { waveSize, unit, waveTable } = (surface.mesh.material as ShaderMaterial).uniforms;
+    expect(unit.value).toBe(wave.height / 2);
+    expect(waveSize.value.x).toBe(wave.table.rows);
+    expect(waveTable.value).not.toBeNull();
+  }
 });

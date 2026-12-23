@@ -77,6 +77,26 @@ test('R and N each use up a wave that was ridden, once, and one that hardly bega
   expect(game.finished).toBe(true);
 });
 
+test('in a heat a wave that has a score is not ridden twice', () => {
+  const game = newGame();
+  const run = setOut(game, session({ waves: 4, rival: { who: 'pip', scores: [1, 1, 1, 1] } }));
+  const { seed } = game;
+  play(game, 1);
+  tap(game, 'restart');
+  expect(game.seed).toBe(seed);
+  play(game, 3);
+  tap(game, 'restart');
+  expect(run.scores).toHaveLength(1);
+  const second = game.seed;
+  expect(second).not.toBe(seed);
+  play(game, 3);
+  game.world.crash('fell in');
+  play(game, 0.5);
+  tap(game, 'restart');
+  expect(run.scores).toHaveLength(2);
+  expect(game.seed).not.toBe(second);
+});
+
 test('leaving a session in the middle of a ride counts nothing more', () => {
   const game = newGame();
   const run = setOut(game, session());
@@ -96,6 +116,17 @@ test('a session is over as soon as all its goals are met, and that ride counts t
   tap(game, 'next');
   expect(run.scores).toHaveLength(1);
   expect(game.finished).toBe(true);
+});
+
+test('a move counts for as much as the screen says it was', () => {
+  const run = new Run(session({ goals: [{ kind: 'move', move: 'barrel', count: 1, least: 2.5 }, { kind: 'move', move: 'air', count: 1, least: 0.8 }, { kind: 'win' }] }));
+  const move = { at: 1, points: 1, turned: 0, lasted: 0, height: 0 };
+  run.look(5, [{ ...move, name: 'barrel', lasted: 2.499999999999994 }, { ...move, name: 'air', height: 0.7575 }] as never, 1);
+  expect(run.met).toEqual([true, true, false]);
+  run.look(5, [{ ...move, name: 'barrel', lasted: 2.44 }] as never, 1);
+  const short = new Run(session({ goals: [{ kind: 'move', move: 'barrel', count: 1, least: 2.5 }, { kind: 'win' }, { kind: 'win' }] }));
+  short.look(5, [{ ...move, name: 'barrel', lasted: 2.44 }] as never, 1);
+  expect(short.met[0]).toBe(false);
 });
 
 test('waves come from the break and size that was asked for, and lefts are spread over a session', () => {

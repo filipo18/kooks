@@ -27,13 +27,15 @@ export interface Session {
   goals: readonly [Goal, Goal, Goal];
   /** Who it is against, and what they score, wave by wave. */
   rival?: { who: Voice; scores: readonly number[] };
+  /** How to do what it asks for, in keys. For a wave that breaks right. */
+  tip?: string;
 }
 
 /** The season, in order. Three sessions at each break, the last one a heat. */
 export const SESSIONS: readonly Session[] = [
   {
     id: 'nursery-1', place: 'nursery', name: 'First light', waves: 4, size: 0,
-    goals: [{ kind: 'ride', seconds: 8 }, { kind: 'move', move: 'bottom turn', count: 1 }, { kind: 'ride', seconds: 20 }],
+    goals: [{ kind: 'ride', seconds: 8 }, { kind: 'move', move: 'bottom turn', count: 1 }, { kind: 'move', move: 'turn', count: 3 }],
   },
   {
     id: 'nursery-2', place: 'nursery', name: 'Up and down', waves: 4, size: 1,
@@ -42,15 +44,16 @@ export const SESSIONS: readonly Session[] = [
   {
     id: 'nursery-3', place: 'nursery', name: 'Beaten by a child', waves: 4, size: 2,
     goals: [{ kind: 'win' }, { kind: 'score', points: 3 }, { kind: 'total', points: 6.5 }],
-    rival: { who: 'pip', scores: [1.6, 2.1, 0.9, 1.9] },
+    rival: { who: 'pip', scores: [1.5, 1.9, 0.9, 1.7] },
   },
   {
     id: 'point-1', place: 'point', name: 'The long way home', waves: 4, size: 0,
-    goals: [{ kind: 'ride', seconds: 20 }, { kind: 'move', move: 'turn', count: 6 }, { kind: 'ride', seconds: 35 }],
+    goals: [{ kind: 'ride', seconds: 20 }, { kind: 'move', move: 'turn', count: 5 }, { kind: 'move', move: 'turn', count: 8 }],
   },
   {
     id: 'point-2', place: 'point', name: 'Back to the foam', waves: 5, size: 1,
     goals: [{ kind: 'move', move: 'cutback', count: 1 }, { kind: 'move', move: 'cutback', count: 2 }, { kind: 'score', points: 4.5 }],
+    tip: 'A cutback: out ahead of the foam, hold A and S until the board points back at it. Then turn round again with D.',
   },
   {
     id: 'point-3', place: 'point', name: 'The other one', waves: 4, size: 2,
@@ -64,28 +67,33 @@ export const SESSIONS: readonly Session[] = [
   {
     id: 'jetty-2', place: 'jetty', name: 'A suggestion', waves: 6, size: 1,
     goals: [{ kind: 'move', move: 'air', count: 1 }, { kind: 'move', move: 'air', count: 1, least: 0.8 }, { kind: 'mix', moves: ['air', 'top turn'] }],
+    tip: 'An air: from low on the wave, climb with D and Space held. Just before the top swap D for A, and a moment later let go of Space.',
   },
   {
     id: 'jetty-3', place: 'jetty', name: 'Nine lives', waves: 5, size: 2,
     goals: [{ kind: 'win' }, { kind: 'score', points: 4 }, { kind: 'total', points: 7.5 }],
-    rival: { who: 'noa', scores: [2, 0.6, 2.4, 0.5, 1.8] },
+    tip: 'One air you land is worth more than a wave full of turns.',
+    rival: { who: 'noa', scores: [1.7, 0.6, 1.9, 0.5, 1.8] },
   },
   {
     id: 'shelf-1', place: 'shelf', name: 'Wait for it', waves: 6, size: 0,
     goals: [{ kind: 'move', move: 'barrel', count: 1 }, { kind: 'move', move: 'barrel', count: 1, least: 1 }, { kind: 'ride', seconds: 15 }],
+    tip: 'A barrel: hold S until the lip has caught up with you. Then hold W and Space, and stay low until you are out.',
   },
   {
     id: 'shelf-2', place: 'shelf', name: 'Out of sight', waves: 6, size: 1,
     goals: [{ kind: 'move', move: 'barrel', count: 1, least: 1.5 }, { kind: 'mix', moves: ['barrel', 'top turn'] }, { kind: 'move', move: 'barrel', count: 1, least: 2.5 }],
+    tip: 'A barrel: hold S until the lip has caught up with you. Then hold W and Space, and stay low until you are out.',
   },
   {
     id: 'shelf-3', place: 'shelf', name: 'Patience', waves: 5, size: 2,
     goals: [{ kind: 'win' }, { kind: 'score', points: 6 }, { kind: 'total', points: 10 }],
+    tip: 'One barrel you come out of can win it.',
     rival: { who: 'sal', scores: [1.7, 2.9, 2.2, 3.4, 2.4] },
   },
   {
     id: 'widow-1', place: 'widow', name: 'Just looking', waves: 5, size: 0,
-    goals: [{ kind: 'ride', seconds: 10 }, { kind: 'move', move: 'bottom turn', count: 1 }, { kind: 'ride', seconds: 20 }],
+    goals: [{ kind: 'ride', seconds: 10 }, { kind: 'move', move: 'bottom turn', count: 1 }, { kind: 'score', points: 3.5 }],
   },
   {
     id: 'widow-2', place: 'widow', name: 'Introduce yourself', waves: 5, size: 1,
@@ -94,6 +102,7 @@ export const SESSIONS: readonly Session[] = [
   {
     id: 'widow-3', place: 'widow', name: 'The wall', waves: 5, size: 2,
     goals: [{ kind: 'win' }, { kind: 'score', points: 6 }, { kind: 'total', points: 11 }],
+    tip: 'An air or a barrel is worth most. The Needle holds on best out here, the Shortboard turns quicker.',
     rival: { who: 'mo', scores: [2.8, 3.3, 1.9, 3.6, 3.1] },
   },
 ];

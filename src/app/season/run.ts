@@ -3,6 +3,8 @@ import type { Goal, Session } from './sessions.ts';
 
 const TURNS = new Set(['bottom turn', 'top turn', 'cutback']);
 const round = (points: number) => Math.round(points * 10) / 10;
+/** A barrel or an air counts for as much as the screen says it was. */
+const shown = (much: number) => Number(much.toFixed(1));
 /** The best two waves of a heat count, out of 20. */
 export const bestTwo = (scores: readonly number[]) => round([...scores].sort((a, b) => b - a).slice(0, 2).reduce((sum, score) => sum + score, 0));
 
@@ -21,7 +23,7 @@ export function standingOf(goal: Goal, seconds: number, moves: readonly Move[], 
   if (goal.kind === 'ride') return { have: goal.side && goal.side !== side ? 0 : Math.min(goal.seconds, Math.floor(seconds)), need: goal.seconds };
   if (goal.kind === 'move') {
     const { move, count, least = 0 } = goal;
-    const have = moves.filter(({ name, lasted, height }) => (move === 'turn' ? TURNS.has(name) : name === move) && (name === 'air' ? height : lasted) >= least).length;
+    const have = moves.filter(({ name, lasted, height }) => (move === 'turn' ? TURNS.has(name) : name === move) && shown(name === 'air' ? height : lasted) >= least).length;
     return { have: Math.min(have, count), need: count };
   }
   if (goal.kind === 'mix') return { have: goal.moves.filter((move) => moves.some(({ name }) => name === move)).length, need: goal.moves.length };
@@ -68,6 +70,11 @@ export class Run {
 
   get rivalTotal(): number {
     return bestTwo(this.rivalScores);
+  }
+
+  /** Who has the heat now that it is over. A tie isn't a win. */
+  get tied(): boolean {
+    return this.total === this.rivalTotal;
   }
 
   /** What the next wave has to score to go ahead, or null when ahead already or when one wave can't do it. */
