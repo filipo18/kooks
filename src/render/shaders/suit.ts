@@ -105,7 +105,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
       h += 0.00012 * k.y * sin(q.y * 1900.0);
       h += 0.0022 * (rough3(p * vec3(24.0, 30.0, 24.0)) - 0.5) * (1.0 - 0.5 * k.y);
     } else {
-      h += 0.0006 * (rough3(p * 260.0) - 0.5);
+      h += 0.00032 * (rough3(p * 260.0) - 0.5);
       // Knuckles and the backs of the hands.
       float skin = smoothstep(0.35, 0.5, along(q, elbow, hand) - 0.5);
       h += 0.0012 * skin * (noise(p * vec3(150.0, 90.0, 150.0)) - 0.5);
@@ -168,9 +168,16 @@ export const SUIT_FRAGMENT = /* glsl */ `
     if (inside > 0.0) {
       vec3 k = panel(q);
       vec2 s = seam(q);
-      vec3 rubber = vec3(0.027, 0.032, 0.039);
-      colour = mix(rubber, vec3(0.55, 0.115, 0.036), k.x);
-      colour = mix(colour, vec3(0.017, 0.019, 0.022), max(k.y, k.z));
+      vec3 rubber = vec3(0.014, 0.021, 0.048);
+      vec3 coral = vec3(0.91, 0.057, 0.075);
+      float yoke = q.y - 1.24 - 0.64 * q.z;
+      float cuff = along(q, shoulder, elbow) - 0.64;
+      float arm = smoothstep(-0.002, 0.002, sleeve(q));
+      colour = mix(rubber, coral, max(k.x, smoothstep(-0.002, 0.002, yoke)));
+      float tape = mix(line(yoke + 0.029, 0.018), line(cuff - 0.07, 0.055), arm);
+      colour = mix(colour, vec3(0.98, 0.64, 0.34), tape);
+      float waist = q.y - 1.015 - 0.38 * q.z;
+      colour = mix(colour, coral, line(waist, 0.026) * (1.0 - arm));
       colour *= 0.82 + 0.36 * rough3(p * 60.0);
       // Thread, tape at the edges, and the salt that dries on the shoulders.
       float thread = line(s.x - 0.0024, 0.0012) * (0.55 + 0.45 * sin(s.y * 2100.0));
@@ -182,7 +189,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
       shine -= 0.16 * smoothstep(0.42, 0.62, runs);
     } else {
       float face = smoothstep(-0.02, 0.05, q.y - head.y + 0.6 * (q.x - 0.06));
-      vec3 base = vec3(0.42, 0.205, 0.115);
+      vec3 base = vec3(0.52, 0.245, 0.135);
       float patches = rough3(p * 45.0);
       colour = base * (0.86 + 0.28 * patches);
       // Blood shows through on the cheeks, nose, ears, knuckles and toes.
@@ -196,16 +203,13 @@ export const SUIT_FRAGMENT = /* glsl */ `
       // Palms and soles are paler.
       float sole = fade(-0.8, -0.4, vOut.y) * step(q.y, 0.05);
       colour = mix(colour, vec3(0.5, 0.28, 0.19), 0.6 * sole);
-      // Stubble, brows and lips.
-      vec3 chin = q - vec3(0.12, eye.y - 0.09, 0.0);
-      float beard = fade(0.045, 0.075, length(chin * vec3(0.7, 0.85, 0.8))) * fade(-0.012, 0.012, q.y - eye.y + 0.052 - 0.25 * q.z);
-      colour *= 1.0 - 0.38 * beard * (0.6 + 0.4 * noise(p * 900.0));
-      vec3 brow = q - vec3(0.14, eye.y + 0.021 - 0.12 * pow(abs(q.z - 0.036), 1.0) * step(0.036, q.z), 0.036);
-      float hair = fade(0.0024, 0.0052, abs(brow.y)) * fade(0.008, 0.024, abs(brow.z)) * step(0.06, q.x);
+      float arch = 0.004 * sin((q.z - 0.023) * 114.0);
+      vec3 brow = q - vec3(0.14, eye.y + 0.019 + arch, 0.034);
+      float hair = fade(0.001, 0.0044, abs(brow.y) + 0.06 * max(0.0, brow.z)) * fade(0.014, 0.023, abs(brow.z)) * step(0.06, q.x);
       colour = mix(colour, vec3(0.05, 0.026, 0.014), hair * (0.65 + 0.35 * noise(vec3(q.z * 900.0, q.y * 300.0, 1.0))));
-      vec3 lip = q - vec3(0.15, eye.y - 0.0755, 0.0);
+      vec3 lip = q - vec3(0.15, eye.y - 0.064, 0.0);
       float lips = fade(0.75, 1.0, length(vec2(lip.y / 0.0085, lip.z / 0.025))) * step(0.11, q.x);
-      colour = mix(colour, vec3(0.36, 0.125, 0.085), 0.7 * lips);
+      colour = mix(colour, vec3(0.4, 0.061, 0.06), 0.83 * lips);
       float socket = fade(0.012, 0.032, length((q - eye) * vec3(0.65, 1.4, 1.0)));
       colour *= 1.0 - 0.24 * socket;
       float lash = fade(0.0135, 0.0165, distance(q, eye + vec3(0.004, 0.0, 0.0)));

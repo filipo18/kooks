@@ -30,6 +30,8 @@ export class SurferFigure extends RiderFigure {
   private tail = 0;
   private trim = 0;
   private gaze = 0;
+  private reach = 0;
+  private extension = 0;
 
   protected override stand(pose: Pose, ground: Ground, _tow: Vector3, out: Stance, skeleton: Skeleton): void {
     const { nose, top, side, board, middle } = ground;
@@ -39,12 +41,16 @@ export class SurferFigure extends RiderFigure {
     const body = legs.clone().divideScalar(Math.max(0.1, reach));
     const dt = this.took;
     const ease = (now: number, wanted: number, quick: number) => (this.fresh ? wanted : now + (wanted - now) * (1 - Math.exp(-quick * dt)));
-    this.low = ease(this.low, clamp((TALL - reach) / (TALL - FOLDED) + 0.15 * clamp(pose.load - 1, -0.6, 1.4), 0, 1), 12);
-    this.lead = ease(this.lead, clamp(0.65 * pose.edge + 0.22 * pose.turnRate, -1, 1), 7);
+    // Leg speed leads the arms through the push, and reverses as the knees absorb the landing.
+    const rate = this.fresh || dt <= 0 ? 0 : (reach - this.reach) / dt;
+    this.reach = reach;
+    this.extension = ease(this.extension, clamp(rate / 1.6, -1, 1), 10);
+    this.low = ease(this.low, clamp((TALL - reach) / (TALL - FOLDED) + 0.11 * clamp(pose.load - 1, -0.6, 1.4) + 0.1 * Math.abs(pose.edge), 0, 1), 12);
+    this.lead = ease(this.lead, clamp(0.68 * pose.edge + 0.2 * pose.turnRate, -1, 1), 10);
     this.over = ease(this.over, clamp(pose.lean / 0.8, -1.4, 1.4), 9);
     this.tail = ease(this.tail, clamp(-body.dot(nose) * 1.2 - 1.2 * Math.min(0, pose.pressure[0]), 0, 1), 9);
     this.trim = ease(this.trim, pose.trim, 16);
-    const { low, lead, over, tail } = this;
+    const { low, lead, over, tail, extension } = this;
     const drive = Math.max(0, this.trim);
     const stall = Math.max(0, -this.trim);
     const [toes, heels] = [clamp(over, 0, 1), clamp(-over, 0, 1)];
@@ -53,7 +59,7 @@ export class SurferFigure extends RiderFigure {
     this.plant(out, 0, ground, STANCE_CENTRE + FRONT_FOOT, side.clone().multiplyScalar(0.8).addScaledVector(nose, 0.6), (0.18 + 0.12 * drive) * low * low, skeleton);
     this.plant(out, 1, ground, STANCE_CENTRE + BACK_FOOT, side.clone().addScaledVector(nose, 0.1), (0.1 + 0.32 * low + 0.19 * drive) * (1 - 0.8 * heels) * (1 - 0.65 * stall), skeleton);
     out.knees[0].copy(side).multiplyScalar(0.75).addScaledVector(nose, 0.6 + 0.32 * drive).addScaledVector(top, 0.25);
-    out.knees[1].copy(side).multiplyScalar(0.8).addScaledVector(nose, 0.35 + 0.45 * low + 0.35 * drive).addScaledVector(top, 0.1);
+    out.knees[1].copy(side).multiplyScalar(0.8).addScaledVector(nose, 0.28 + 0.47 * low + 0.34 * drive + 0.19 * toes).addScaledVector(top, 0.1);
 
     // Shoulders turn before the board does: away from the nose into a turn to the toes, past it into one to the heels.
     const open = OPEN - LEADS * lead + 0.18 * drive;
@@ -64,12 +70,12 @@ export class SurferFigure extends RiderFigure {
     const upright = body.clone().addScaledVector(UP, 0.85).normalize();
     // When the front foot takes the load, reach over that knee. Keep the head up on a stall.
     const forward = 0.1 + 0.18 * low + 0.7 * tail + 0.46 * drive - 0.15 * stall;
-    const spine = upright.clone().addScaledVector(facing, 0.1 + 0.75 * low - 0.12 * heels).addScaledVector(nose, forward).normalize();
+    const spine = upright.clone().addScaledVector(facing, 0.12 + 0.64 * low - 0.12 * heels - 0.12 * extension).addScaledVector(nose, forward).normalize();
     const tilt = new Vector3(...pose.bodyTilt);
     if (tilt.lengthSq() > 1e-8) spine.applyAxisAngle(tilt.clone().normalize(), tilt.length());
     out.chestUp.copy(spine);
     out.chestFacing.copy(facing).addScaledVector(spine, -facing.dot(spine)).normalize();
-    const hipsWay = way(HIPS_OPEN - 0.35 * lead);
+    const hipsWay = way(HIPS_OPEN - 0.22 * lead + 0.1 * drive);
     out.hipsUp.copy(body).addScaledVector(UP, 0.25).normalize().addScaledVector(hipsWay, 0.12 + 0.5 * low).addScaledVector(nose, 0.35 * tail + 0.16 * drive).normalize();
     out.hipsFacing.copy(hipsWay).addScaledVector(out.hipsUp, -hipsWay.dot(out.hipsUp)).normalize();
 
@@ -81,7 +87,7 @@ export class SurferFigure extends RiderFigure {
     const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
     // A sliding board can move almost sideways. Look through the turn instead of over the shoulder.
     const line = heading + 0.45 * clamp(wrap(going - heading), -1, 1);
-    const lookAhead = line + 0.48 * lead + 0.14 * pose.turnRate;
+    const lookAhead = line + 0.58 * lead + 0.1 * pose.turnRate;
     this.gaze = ease(this.gaze, clamp(wrap(lookAhead - chestWay), -1.18, 1.18), 9);
     out.look.set(Math.cos(chestWay + this.gaze), -0.12 - 0.12 * drive + 0.065 * stall, Math.sin(chestWay + this.gaze)).normalize();
     out.crown.copy(UP).addScaledVector(spine, 0.45).normalize();
@@ -92,13 +98,14 @@ export class SurferFigure extends RiderFigure {
     const level = out.chestFacing.clone().setY(0.25 * out.chestFacing.y).normalize();
     const inside = side.clone().multiplyScalar(Math.sign(over) || 1).setY(0).normalize();
     const breath = 0.012 * Math.sin(this.time * 2.3);
+    out.hips.copy(middle).addScaledVector(spine, -0.1);
     const shoulders = out.hips.clone().addScaledVector(spine, 0.44);
-    out.hands[0].copy(shoulders).addScaledVector(right, -0.5 + 0.08 * low - 0.06 * stall).addScaledVector(level, 0.22 - 0.04 * low + 0.05 * toes)
-      .addScaledVector(UP, -0.28 + 0.05 * low + breath + 0.22 * toes - 0.1 * heels - 0.11 * drive + 0.12 * stall)
+    out.hands[0].copy(shoulders).addScaledVector(right, -0.47 + 0.06 * low - 0.06 * stall).addScaledVector(level, 0.22 - 0.04 * low + 0.05 * toes)
+      .addScaledVector(UP, -0.25 + 0.07 * low + breath + 0.15 * extension + 0.22 * toes - 0.1 * heels - 0.11 * drive + 0.12 * stall)
       .addScaledVector(inside, 0.18 * heels).addScaledVector(nose, 0.12 * drive);
-    out.hands[1].copy(shoulders).addScaledVector(right, 0.53 + 0.1 * stall).addScaledVector(level, 0.08 + 0.1 * low)
-      .addScaledVector(UP, -0.23 + 0.1 * low - breath - 0.32 * toes + 0.18 * heels - 0.08 * stall)
-      .addScaledVector(inside, 0.22 * toes - 0.08 * heels).addScaledVector(nose, -0.17 * drive);
+    out.hands[1].copy(shoulders).addScaledVector(right, 0.51 + 0.07 * stall).addScaledVector(level, 0.015 + 0.09 * low)
+      .addScaledVector(UP, -0.19 + 0.1 * low - breath + 0.09 * extension - 0.32 * toes + 0.18 * heels - 0.08 * stall)
+      .addScaledVector(inside, 0.22 * toes - 0.08 * heels).addScaledVector(nose, -0.11 * drive - 0.07 * extension);
     ([0, 1] as const).forEach((i) => {
       const away = i === 0 ? -1 : 1;
       out.hands[i].addScaledVector(UP, 0.3 * pose.flail + 0.1 * pose.flail * Math.sin(this.time * 11 + 2 * i));
@@ -106,6 +113,7 @@ export class SurferFigure extends RiderFigure {
       this.easyHand(out, i, shoulders.clone().addScaledVector(right, 0.2 * away), UP.clone().negate().addScaledVector(right, 0.3 * away).normalize(), i === 0 ? 0.18 : 0.3, skeleton);
       out.grip[i] = i === 0 ? 0.08 : 0.16;
     });
-    settle(out, middle, skeleton);
+    // Keep a little flex in both knees on a loaded rail. Let the legs extend on release.
+    settle(out, middle, skeleton, false, 0.045 * Math.abs(lead) * (1 - Math.max(0, extension)));
   }
 }

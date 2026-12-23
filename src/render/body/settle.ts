@@ -39,12 +39,12 @@ export function middleOf(stance: Stance, skeleton: Skeleton): Vector3 {
  * Moves the hips, and everything above them, until the body's weight is where the physics has it. The feet stay. Where
  * the legs can't reach, they win. `held` keeps the hands where they are too.
  */
-export function settle(stance: Stance, middle: Vector3, skeleton: Skeleton, held = false): void {
+export function settle(stance: Stance, middle: Vector3, skeleton: Skeleton, held = false, flex = 0): void {
   const shift = (by: Vector3) => {
     stance.hips.add(by);
     if (!held) for (const hand of stance.hands) hand.add(by);
   };
-  const longest = (skeleton.thigh + skeleton.shin) * LONGEST;
+  const longest = (skeleton.thigh + skeleton.shin) * (LONGEST - flex);
   for (let pass = 0; pass < 6; pass++) {
     shift(middle.clone().sub(middleOf(stance, skeleton)).multiplyScalar(1.1));
     for (let again = 0; again < 2; again++) {

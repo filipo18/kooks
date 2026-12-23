@@ -167,3 +167,37 @@ test('the drawn surfer follows a back-to-front weight transfer on a running wave
   const release = press(1);
   expect(release - load).toBeGreaterThan(0.2);
 });
+
+test('the hands rise on extension and settle on compression at the same hip height', () => {
+  const stroke = (direction: number) => {
+    const id = ++restart;
+    for (let frame = 0; frame <= 10; frame++) {
+      const height = 0.73 + direction * (frame - 10) * 0.014;
+      surfer.update(leaning(0, height, 0, { restarts: id }), 0, TOW, 1 / 60);
+    }
+    const { skeleton } = inside(surfer);
+    return skeleton.at('handL', 'handL').y - skeleton.at('chest', 'neck1').y;
+  };
+  expect(stroke(1) - stroke(-1)).toBeGreaterThan(0.04);
+});
+
+test('the ponytail swings under acceleration and resets at the next wave', () => {
+  const { hair } = surfer as unknown as { hair: { mesh: import('three').SkinnedMesh } };
+  const id = ++restart;
+  const tip = () => {
+    const end = hair.mesh.skeleton.bones.at(-1)!;
+    const head = hair.mesh.skeleton.bones[0];
+    return new Vector3(-0.2, 1.32, 0).applyMatrix4(end.matrixWorld).applyMatrix4(head.matrixWorld.clone().invert());
+  };
+  const pose = leaning(0, 0.72, 0, { restarts: id });
+  surfer.update(pose, 0, TOW, 1 / 60);
+  const rest = tip();
+  for (let i = 0; i < 30; i++) {
+    pose.riderPos[0] += 8 / 60;
+    pose.boardPos[0] += 8 / 60;
+    surfer.update(pose, 0, TOW, 1 / 60);
+  }
+  expect(tip().x).toBeLessThan(rest.x - 0.06);
+  surfer.update({ ...pose, restarts: ++restart }, 0, TOW, 1 / 60);
+  expect(tip().distanceTo(rest)).toBeLessThan(0.001);
+});

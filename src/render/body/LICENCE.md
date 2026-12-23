@@ -9,11 +9,11 @@ Files needed to make it again, all in one folder:
 
 - `3dobjs/base.obj`
 - `rigs/default.mhskel` and `rigs/default_weights.mhw`
-- `targets/macrodetails/`: `caucasian-male-young`, `universal-male-young-averagemuscle-averageweight`,
-  `universal-male-young-maxmuscle-averageweight`, `universal-male-young-averagemuscle-minweight`,
-  `universal-male-young-maxmuscle-minweight`
-- `targets/macrodetails/proportions/`: `male-young-averagemuscle-averageweight-idealproportions`,
-  `male-young-maxmuscle-averageweight-idealproportions`
+- `targets/macrodetails/`: `caucasian-female-young`, `universal-female-young-averagemuscle-averageweight`,
+  `universal-female-young-maxmuscle-averageweight`, `universal-female-young-averagemuscle-minweight`,
+  `universal-female-young-maxmuscle-minweight`
+- `targets/macrodetails/proportions/`: `female-young-averagemuscle-averageweight-idealproportions`,
+  `female-young-maxmuscle-averageweight-idealproportions`
 - `targets/head/head-oval`, `targets/expression/units/caucasian/eye-left-slit` and `eye-right-slit`
 
 The suit, the skin and everything on them are drawn in code, in `skin.ts` and `../shaders/suit.ts`.

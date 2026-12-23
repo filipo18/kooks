@@ -42,6 +42,10 @@ export function suitMaterial(renderer: WebGLRenderer, body: BodyFile, bends: Ben
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vBent, vSkin;')
       .replace('#include <map_fragment>', 'vec4 look = texture2D(map, vMapUv);\ndiffuseColor.rgb *= pow(look.rgb, vec3(2.2));')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        // Diffuse bounce from the bright water below the rider.
+        reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.10, 0.125, 0.135)
+          * (1.0 - 0.6 * inverseTransformDirection(geometryNormal, viewMatrix).y);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = look.a;')
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
         // The sun is the only direct light. Spread some of its diffuse light around the

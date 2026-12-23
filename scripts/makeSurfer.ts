@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BONES } from '../src/render/body/bones.ts';
+import { TAIL_LOCKS, TIE } from '../src/render/body/ponytail.ts';
 
 type P = [number, number, number];
 const from = process.argv[2];
@@ -18,21 +19,21 @@ const read = (name: string) => readFileSync(join(from, name), 'utf8');
 const TALL = 1.8;
 /** Targets that shape the body, and how much of each. */
 const SHAPE: [string, number][] = [
-  ['caucasian-male-young.target', 1],
-  ['universal-male-young-averagemuscle-averageweight.target', 0.2],
-  ['universal-male-young-maxmuscle-averageweight.target', 0.4],
-  ['universal-male-young-averagemuscle-minweight.target', 0.2],
-  ['universal-male-young-maxmuscle-minweight.target', 0.2],
-  ['male-young-averagemuscle-averageweight-idealproportions.target', 0.35],
-  ['male-young-maxmuscle-averageweight-idealproportions.target', 0.35],
-  ['head-oval.target', 0.4],
+  ['caucasian-female-young.target', 1],
+  ['universal-female-young-averagemuscle-averageweight.target', 0.2],
+  ['universal-female-young-maxmuscle-averageweight.target', 0.4],
+  ['universal-female-young-averagemuscle-minweight.target', 0.2],
+  ['universal-female-young-maxmuscle-minweight.target', 0.2],
+  ['female-young-averagemuscle-averageweight-idealproportions.target', 0.35],
+  ['female-young-maxmuscle-averageweight-idealproportions.target', 0.35],
+  ['head-oval.target', 0.58],
   // Eyes half shut against the glare.
-  ['eye-left-slit.target', 0.45],
-  ['eye-right-slit.target', 0.45],
+  ['eye-left-slit.target', 0.25],
+  ['eye-right-slit.target', 0.25],
 ];
-/** Where the suit ends: above the wrist, above the ankle, and up the neck, m. */
+/** Where the suit ends: above the wrist, on the thigh, and up the neck, m. */
 const WRIST = 0.03;
-const ANKLE = 0.055;
+const SHORTS = 0.235;
 const COLLAR = 0.05;
 /** How thick the suit is, m, and how far from its edge it is that thick. */
 const THICK = 0.0035;
@@ -141,9 +142,9 @@ const suit = v.map((p, i) => {
       const way = unit(sub(joints[`hand${s}`], joints[`elbow${s}`]));
       inside = Math.min(inside, dot(sub(joints[`hand${s}`], p), way) - WRIST);
     }
-    if (has(new RegExp(`^(shin\\d|foot|toes)${s}$`))) {
+    if (has(new RegExp(`^(thigh\\d|shin\\d|foot|toes)${s}$`))) {
       const way = unit(sub(joints[`foot${s}`], joints[`knee${s}`]));
-      inside = Math.min(inside, dot(sub(joints[`foot${s}`], p), way) - ANKLE);
+      inside = Math.min(inside, dot(sub(joints[`knee${s}`], p), way) - SHORTS + 0.2 * (0.1 - Math.abs(p[2])));
     }
   }
   if (has(/^(neck\d|head|chest|clavicle.)$/)) {
@@ -317,7 +318,21 @@ const headFaces = faces.filter((f) => f.part === 0 && f.at.every(([i]) => (weigh
 const areas = headFaces.map((f) => Math.hypot(...cross(sub(v[f.at[1][0]], v[f.at[0][0]]), sub(v[f.at[2][0]], v[f.at[0][0]]))));
 const total = areas.reduce((a, b) => a + b, 0);
 const hair: number[] = [];
-let locks = 0;
+// Layers of wet hair fan from the tie, then gather into tapered, wavy ends.
+for (let l = 0; l < TAIL_LOCKS; l++) {
+  const phase = l * 2.4;
+  const radius = Math.sqrt(chance());
+  const length = mix(0.31, 0.46, chance());
+  for (let k = 0; k < KNOTS; k++) {
+    const t = k / (KNOTS - 1);
+    const spread = radius * (0.014 + 0.031 * Math.sin(2.6 * t));
+    const wave = 0.012 * t * Math.sin(t * 9 + phase);
+    hair.push(TIE[0] - 0.14 * (1 - Math.exp(-4 * t)) + spread * Math.cos(phase) * t + wave,
+      TIE[1] + 0.048 * Math.sin(4 * t) - length * t ** 1.55 + spread * Math.cos(phase) * (1 - t),
+      spread * Math.sin(phase) + wave);
+  }
+}
+let locks = TAIL_LOCKS;
 while (locks < LOCKS) {
   let pick = chance() * total;
   let f = 0;
@@ -327,22 +342,20 @@ while (locks < LOCKS) {
   const root = [0, 1, 2].map((k) => (corners[0][k] * a + corners[1][k] * b + corners[2][k] * c) / (a + b + c)) as P;
   // Not on the ears.
   if (aboveLine(root) < 0.002 || (Math.abs(root[2]) > 0.079 && root[1] < 1.725)) continue;
-  const side = Math.sign(root[2]) || 1;
   const topness = smooth(1.735, 1.785, root[1]);
   const behind = smooth(0, -0.05, root[0]);
   const long = mix(mix(0.07, 0.085, behind), 0.125, topness) * mix(0.75, 1.25, chance());
-  // A little to one side, as a parting that has fallen apart.
-  let way = unit([mix(mix(-0.85, -0.2, behind), -1, topness), mix(mix(-0.75, -1, behind), -0.05, topness), side * mix(0.05, 0.12, topness) + 0.25 * topness + 0.3 * (chance() - 0.5)]);
-  const lift = mix(0.004, 0.014, chance()) + 0.006 * topness;
+  let way = unit(sub([...TIE], root));
+  const lift = mix(0.004, 0.011, chance()) + 0.004 * topness;
   let p = root;
   for (let k = 0; k < KNOTS; k++) {
     const t = k / (KNOTS - 1);
     const i = nearest(p);
     const up = skullOut[i];
     const off = dot(sub(p, v[i]), up);
-    p = add(p, up, lift * Math.sin(Math.min(1, t * 2.2) * 1.57) * (1 - 0.35 * t) - off + (k ? 0 : -0.001));
+    p = add(p, up, lift * Math.sin(Math.min(1, t * 2.2) * 1.57) * (1 - 0.35 * t) - off + (k ? 0 : -0.004));
     hair.push(...p);
-    way = unit(add(way, [0, -0.16 - 0.1 * t, 0]));
+    way = unit(sub([...TIE], p));
     // Along the skin, not through it.
     way = unit(add(way, up, -dot(way, up)));
     p = add(p, way, long / (KNOTS - 1));

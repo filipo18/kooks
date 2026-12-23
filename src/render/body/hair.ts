@@ -3,6 +3,7 @@ import {
   SkinnedMesh, Vector3,
 } from 'three';
 import type { BodyFile } from './bodyFile.ts';
+import { TAIL_LOCKS, TIE } from './ponytail.ts';
 import { Sway } from './sway.ts';
 
 /** Half the width of a lock at its widest, and how far its middle stands up, m. */
@@ -13,7 +14,7 @@ const PARTS: [Vector3, number, number][] = [
   [new Vector3(0.2, 1, 0), 3.4, 0.35], [new Vector3(-1, 0, 0), 2.6, 0.3], [new Vector3(0, 0, -1), 3, 0.32], [new Vector3(0, 0, 1), 2.8, 0.32],
 ];
 /** How far the tips may move, m. */
-const MOST = 0.035;
+const MOST = 0.009;
 /** Air at this speed pushes the hair as hard as its own weight, m/s. */
 const BLOWN = 11;
 
@@ -59,6 +60,7 @@ function locks({ hair: { knots, places }, joints }: BodyFile): BufferGeometry {
   const index: number[] = [];
   const at = (i: number) => new Vector3().fromArray(places, i * 3);
   for (let l = 0; l < many; l++) {
+    const tail = l < TAIL_LOCKS;
     const wide = WIDE * (0.7 + 0.6 * ((l * 0.618) % 1));
     const tip = at((l + 1) * knots - 1).sub(middle).normalize();
     // The two nearest parts share the lock.
@@ -69,19 +71,27 @@ function locks({ hair: { knots, places }, joints }: BodyFile): BufferGeometry {
       const p = at(i);
       const along = at(Math.min(i + 1, l * knots + knots - 1)).sub(at(Math.max(i - 1, l * knots))).normalize();
       const out = p.clone().sub(middle).normalize();
+      if (tail) out.set(Math.cos(l * 2.4), Math.cos(l * 2.4), Math.sin(l * 2.4));
       out.addScaledVector(along, -out.dot(along)).normalize();
       const across = new Vector3().crossVectors(along, out);
       const t = k / (knots - 1);
       // Lift each lock clear of the scalp without moving the root.
       const crest = Math.min(1, Math.max(0, (p.y - middle.y) / 0.06));
-      const lift = 0.005 + 0.013 * crest * (0.5 + 0.5 * ((l * 0.76) % 1));
+      const lift = 0.003 + 0.005 * crest * (0.5 + 0.5 * ((l * 0.76) % 1));
       p.addScaledVector(out, lift * Math.sin(t * 2.45));
-      const half = wide * (0.55 + 0.45 * Math.sin(Math.min(1, t * 2) * 1.57)) * (1 - 0.6 * t * t);
+      const half = wide * (0.2 + 0.8 * Math.sin(Math.min(1, t * 2) * 1.57)) * (1 - 0.6 * t * t);
       const loose = 0.85 * t * t;
       for (const c of [-1, 0, 1]) {
         position.push(...p.clone().addScaledVector(across, c * half).addScaledVector(out, c === 0 ? ROUND * (1 - 0.6 * t) : 0).toArray());
         normal.push(...out.clone().addScaledVector(across, 0.75 * c).normalize().toArray());
         uv.push((c + 1) / 2, t);
+        if (tail) {
+          const root = Math.max(0, 1 - 2 * t);
+          const end = Math.max(0, 2 * t - 1);
+          bone.push(0, PARTS.length + 1, PARTS.length + 2, 0);
+          weight.push(root, 1 - root - end, end, 0);
+          continue;
+        }
         bone.push(0, near[0][1] + 1, near[1][1] + 1, 0);
         weight.push(1 - loose, loose * share, loose * (1 - share), 0);
       }
@@ -102,7 +112,7 @@ let shared: { geometry: BufferGeometry; material: MeshPhysicalMaterial } | null 
 
 function make(body: BodyFile) {
   const picture = strands();
-  const material = new MeshPhysicalMaterial({ color: '#3e2415', roughness: 0.45, specularIntensity: 0.52, normalMap: picture, map: picture, alphaTest: 0.5, side: DoubleSide });
+  const material = new MeshPhysicalMaterial({ color: '#492619', roughness: 0.45, specularIntensity: 0.52, normalMap: picture, map: picture, alphaTest: 0.5, side: DoubleSide });
   // The one picture holds slopes, brightness and gaps, so it has to be read as such.
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
@@ -116,7 +126,8 @@ function make(body: BodyFile) {
 /** Wet hair. It hangs on the head, and four parts of it come after the head with weights of their own. */
 export class Hair {
   readonly mesh: SkinnedMesh;
-  private readonly bones = [new Bone(), ...PARTS.map(() => new Bone())];
+  private readonly bones = [new Bone(), ...PARTS.map(() => new Bone()), new Bone(), new Bone()];
+  private readonly tail = [new Sway(2.8, 0.65), new Sway(1.9, 0.55)];
   private readonly sways = PARTS.map(([, beats, calm]) => new Sway(beats, calm));
   private readonly half: BufferGeometry;
   private readonly middle: Vector3;
@@ -134,7 +145,7 @@ export class Hair {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
 
-  /** Every second lock, or all of them. They are in no order, so half of them still cover the head. */
+  /** Keep the whole ponytail and a random sample of the scalp locks. */
   plain(on: boolean): void {
     this.mesh.geometry = on ? this.half : shared!.geometry;
   }
@@ -145,7 +156,7 @@ export class Hair {
     const push = new Vector3();
     if (fresh) {
       this.speed.set(0, 0, 0);
-      for (const sway of this.sways) sway.cut();
+      for (const sway of [...this.sways, ...this.tail]) sway.cut();
     } else if (dt > 1e-4) {
       const speed = now.clone().sub(this.last).divideScalar(dt);
       push.copy(this.speed).sub(speed).divideScalar(Math.max(dt, 1 / 60)).clampLength(0, 40).multiplyScalar(0.8);
@@ -159,6 +170,19 @@ export class Hair {
     const up = new Vector3(0, 1, 0).applyQuaternion(turn);
     goal.addScaledVector(up, 0.02).add(new Vector3(0, -0.02, 0));
     this.bones[0].matrixWorld.copy(head);
+    // Swing about the tie. The ends follow the crown more slowly than the roots.
+    const tie = new Vector3(...TIE).applyMatrix4(head);
+    const down = new Vector3(-0.32, -1, 0).normalize().applyQuaternion(turn);
+    const wind = this.speed.clone().multiplyScalar(-0.08).clampLength(0, 1.2);
+    wind.y -= 1;
+    this.tail.forEach((sway, i) => {
+      const target = down.clone().lerp(wind, 0.43 + 0.28 * i);
+      const direction = sway.follow(target, dt, push).clone().normalize();
+      const swing = new Quaternion().setFromUnitVectors(down, direction);
+      const bone = this.bones[PARTS.length + 1 + i];
+      bone.matrixWorld.makeRotationFromQuaternion(swing.multiply(turn));
+      bone.matrixWorld.setPosition(tie.clone().sub(new Vector3(...TIE).applyQuaternion(swing)));
+    });
     this.sways.forEach((sway, i) => {
       const by = sway.follow(goal, dt, push).clone().clampLength(0, MOST);
       // Never into the head.
