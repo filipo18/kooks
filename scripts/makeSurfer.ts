@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BONES } from '../src/render/body/bones.ts';
 import { RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
-import { TAIL_LOCKS, TIE } from '../src/render/body/ponytail.ts';
+import { TAIL_LOCKS, TIE, WISPS } from '../src/render/body/ponytail.ts';
 
 type P = [number, number, number];
 const from = process.argv[2];
@@ -407,7 +407,7 @@ function make(rider: RiderId) {
     p[2] = Math.sign(p[2]) * mix(Math.abs(p[2]), Math.min(Math.abs(p[2]), 0.068), ear);
     return p;
   }
-  const LOCKS = rider === 'noa' ? 1150 : 1070;
+  const LOCKS = 1330;
   const KNOTS = 10;
   const hair: number[] = [];
   const tails = rider === 'maya' ? TAIL_LOCKS : 0;
@@ -428,39 +428,46 @@ function make(rider: RiderId) {
   // A broken, rounded hairline, with a dip over the temples and a clear arch around the ear.
   // Seed extra locks along the edge where they are seen against skin.
   for (let l = tails; l < LOCKS; l++) {
-    const angle = l * 2.399963;
+    const wisp = l >= LOCKS - WISPS;
+    const angle = l * 2.399963 + 0.08 * (chance() - 0.5);
     const x = Math.cos(angle), z = Math.sin(angle);
     const recede = rider === 'sal' ? 0.2 * smooth(0.2, 0.65, x) : 0;
     const edge = -0.96 + 0.81 * smooth(-0.73, -0.1, x) - 0.35 * smooth(0.08, 0.32, x)
       + 0.69 * smooth(0.31, 0.58, x) + 0.31 * smooth(0.58, 0.96, x) + recede;
-    const latitude = mix(edge, 1.57, l % 4 === 0 ? 0 : chance() ** 1.5) + 0.105 * (chance() - 0.5);
+    const latitude = wisp ? edge - 0.075 * chance()
+      : mix(edge, 1.57, l % 5 === 0 ? 0 : chance() ** 1.42) + 0.115 * (chance() - 0.5);
     const root: P = [x * Math.cos(latitude), Math.sin(latitude), z * Math.cos(latitude)];
     const crest = smooth(0.02, 0.65, root[1]);
     const turn = chance() - 0.5;
     const phase = chance() * 6.28;
-    const wave = rider === 'teo' ? 0.011 : 0.003;
+    const wave = rider === 'teo' ? 0.008 : 0.002;
+    const wavePhase = rider === 'teo' ? root[0] * 8 + root[2] * 6 + 0.26 * phase : phase;
     const temple = smooth(0.44, 0.25, root[0]) * smooth(0.15, -0.1, root[1]);
-    const length = mix(0.48, 0.86, chance()) * (1 + crest * 0.52);
-    const lift = mix(0.005, 0.015, chance()) + crest * (rider === 'teo' ? 0.024 : 0.008);
+    const length = mix(0.52, 0.98, chance()) * (1 + crest * 0.38);
+    const lift = wisp ? mix(0.0015, 0.0034, chance())
+      : mix(0.006, 0.014, chance()) + crest * (rider === 'teo' ? 0.024 : 0.008);
     const toTie = unit(sub([...TIE], centre));
     const sweep: P = rider === 'maya' ? toTie : [-0.68, -0.66 + 0.92 * crest, turn * 0.49 + 0.63 * crest];
     const tangent = unit(add(sweep, root, -dot(sweep, root)));
     const across = cross(tangent, root);
-    const arc = rider === 'maya' ? Math.min(1.47, Math.acos(dot(root, toTie))) : length * (1 - 0.64 * temple);
+    const arc = wisp ? mix(0.19, 0.44, chance()) : rider === 'maya' ? Math.min(1.47, Math.acos(dot(root, toTie))) : length * (1 - 0.64 * temple);
     const base = scalp(root, 0);
     for (let k = 0; k < KNOTS; k++) {
       const t = k / (KNOTS - 1);
-      const bend = Math.sin(phase + 8 * t);
+      const bend = Math.sin(wavePhase + 6.7 * t);
       if (rider === 'noa') {
-        const curl = t * 9 + phase;
-        const radius = 0.003 + 0.005 * t;
-        const p = add(base, root, t * (lift + 0.018 * crest + 0.007) - 0.002);
+        // Tightly wound, with the last half turn curling back into the crown.
+        const curl = t * (10.7 + 2.1 * turn) + phase;
+        const radius = (wisp ? 0.002 : 0.0048 + 0.003 * turn) * (0.74 + 0.5 * t);
+        const rise = wisp ? lift + 0.003 : lift + 0.013 * crest + 0.006;
+        const p = add(base, root, Math.sin(t * 1.99) * rise - 0.002);
         hair.push(...add(add(p, tangent, Math.cos(curl) * radius), across, Math.sin(curl) * radius));
       } else {
         const twist = (rider === 'maya' ? 0.27 * Math.sin(root[2] * 4 - 0.8) * crest : 0) + turn * 0.34;
-        const way = add(add(root, tangent, Math.tan(t * arc)), across, t * (twist + wave * 18 * bend));
-        const up = Math.sin(Math.min(1, t * 1.9) * 1.57) * (lift + wave * bend * (0.32 + crest * 0.68));
-        const p = scalp(unit(way), up * (1 - 0.32 * t) - 0.001);
+        const drift = wisp ? turn * 0.17 + 0.012 * bend : twist + wave * 14 * bend;
+        const way = add(add(root, tangent, Math.tan(t * arc)), across, t * drift);
+        const up = Math.sin(Math.min(1, t * 1.9) * 1.57) * (lift + (wisp ? 0 : wave * bend * (0.32 + crest * 0.68)));
+        const p = scalp(unit(way), up * (1 - (wisp ? 0.5 : 0.28) * t) - 0.0007);
         if (rider !== 'maya' && rider !== 'sal' && p[1] < eye[1] - 0.055) p[1] = eye[1] - 0.055 + 0.15 * (p[1] - eye[1] + 0.055);
         hair.push(...p);
       }
