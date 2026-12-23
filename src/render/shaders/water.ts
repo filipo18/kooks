@@ -52,6 +52,7 @@ export const WATER_VERTEX = /* glsl */ `
 ${COMMON}
 ${TABLES}
 uniform float time;
+uniform float chopSize;
 uniform vec3 eye;
 /** How far the crest has come, m, for everything that stays with the water. */
 uniform float crestAt;
@@ -133,7 +134,7 @@ vec3 waterAt() {
   float far = distance(world, eye);
   // The physics knows nothing of the chop, so there is none near the board. It would seem to float and dive.
   float away = smoothstep(2.5, 9.0, distance(world.xz, boardAt.xz));
-  vec3 small = chop(still, far, time);
+  vec3 small = chop(still, far, time) * chopSize;
   // The other lines of swell, behind and in front of this one.
   float open = max(1.0 - shoulder, smoothstep(9.0, 45.0, abs(spot.x + 4.0)));
   float line = spot.x * 0.115 + 0.35 * sin(z * 0.021) + 0.6;
@@ -189,11 +190,14 @@ export const WATER_FRAGMENT = /* glsl */ `
 precision highp sampler2DShadow;
 uniform vec3 eye;
 uniform float time;
+uniform float chopSize;
 uniform float unit;
 /** 1 for the finest ripples and bubbles */
 uniform float fine;
 uniform float heaps;
 uniform float baked;
+uniform vec3 foamTint;
+uniform bool reef;
 /** Where the lip throws, lands and has shut the tube, in half wave heights from the break. */
 uniform vec3 turns;
 ${COMMON}
@@ -205,6 +209,7 @@ uniform float trackSize;
 uniform vec2 trackFrom;
 /** How much of the water before a covered rider to clear away, and where the rider is. */
 uniform float veil;
+uniform float veilReach;
 uniform vec3 veilAt;
 /** The shadow of the rider and the board. */
 uniform sampler2DShadow shadowMap;
@@ -254,7 +259,7 @@ void main() {
     float gap = length(rider);
     float along = dot(vWorld - eye, rider) / gap;
     float off = length(vWorld - eye - rider * (along / gap));
-    float clear = veil * (1.0 - smoothstep(1.0, 2.1, off)) * (1.0 - smoothstep(gap - 1.1, gap - 0.6, along));
+    float clear = veil * (1.0 - smoothstep(1.0, 2.1, off)) * (1.0 - smoothstep(gap - 1.1, gap - 0.6, along - veilReach));
     // It opens like a tear in the water, along the streaks of the falling lip.
     float torn = 0.65 * texture(foamTile, vRoll * vec2(0.42, 0.11)).b + 0.35 * texture(foamTile, vRoll * vec2(1.1, 0.4) + 0.3).b;
     if (smoothstep(0.15, 0.85, torn) * 0.8 + 0.1 < clear) discard;
@@ -273,6 +278,8 @@ void main() {
   float slick = 0.85 * marks.r * marks.r * marks.r;
   pull(vWater.xy, vPlace.z * (1.0 + 1.6 * steep));
   vec4 r = ripples(vWater.xy, steep, far) * vec4(vec2(1.0 - 0.8 * slick), 1.0 - 0.9 * slick, 1.0 - 0.8 * slick);
+  r.xy *= chopSize;
+  r.z *= chopSize * chopSize;
   // Far off every pixel holds many ripples, also where the card thinks otherwise.
   float many = smoothstep(50.0, 170.0, far);
   r = vec4(r.xy * (1.0 - many), max(r.z, 0.03 * many), r.w * (1.0 - many));
@@ -315,6 +322,13 @@ void main() {
   float trough = smoothstep(7.0, 1.5, ahead) * smoothstep(-1.0, 0.6, ahead) * smoothstep(1.1, 0.1, high);
   body *= mix(vec3(0.42, 0.58, 0.78), vec3(1.0), lifted) * (1.0 - 0.42 * trough);
   body += glowLight(into, crossed, deep, foam.milk) * mix(1.0, shade, 0.7) * mix(vec3(0.50, 0.64, 0.87), vec3(1.0), lifted);
+  // The reef stays put while the water slides over it. Follow the bent ray down to pale sand and ledges.
+  if (reef) {
+    vec2 bottom = vWater.yx + into.xz * (2.8 + vWorld.y) / max(0.35, -into.y);
+    float rock = texture(foamTile, bottom / 36.0).b + 0.45 * texture(foamTile, bottom / 8.0).b;
+    float sand = smoothstep(0.43, 0.83, rock);
+    body += lightIn * vec3(0.005, 0.057, 0.045) * (0.25 + 0.75 * sand) * (1.0 - lifted) * smoothstep(0.1, 0.95, plain.y);
+  }
   // The top third of a face that stands up between you and the sun. The higher, the less water is in the light's way.
   float top = smoothstep(0.9, 2.0, high) * smoothstep(-0.7, 0.3, ahead) * smoothstep(0.08, 0.45, 1.0 - plain.y);
   vec2 level2 = normalize(toEye.xz + 1e-4);
@@ -383,7 +397,7 @@ void main() {
   vec3 froth = foamLight(frothOut, toEye, frothSun, open * room, foam.thick) * tone + body * 0.55 * (1.0 - shut);
   // In the thick of it light comes from every side, as it does in the whitewater around it.
   froth = mix(froth, (sunlight * vec3(0.075, 0.084, 0.095) + skylight(vec3(0.0, 1.0, 0.0)) * 0.2) * (0.7 + 0.5 * tone), white);
-  colour = mix(colour, froth, foam.cover * (0.72 + 0.28 * foam.thick));
+  colour = mix(colour, froth * foamTint, foam.cover * (0.72 + 0.28 * foam.thick));
   outColour = vec4(clamp(haze(colour, -toEye, far), 0.0, 60.0), 1.0);
   outMoved = vec4(moved(), 0.0, 1.0);
 }

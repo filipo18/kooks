@@ -104,7 +104,7 @@ export class SurfWaveSurface implements Cloud {
       surfTrack: { value: this.track.target.texture }, trackSize: { value: REPEAT }, trackFrom: { value: new Vector2() },
       waveAt: { value: new Vector4() }, pace: { value: new Vector2() }, waveSize: { value: new Vector4() }, unit: { value: 1 }, crestAt: { value: 0 }, baked: { value: 0 },
       turns: { value: new Vector3(...TURNS) }, roofSpan: { value: new Vector4(ROOF.back, ROOF.front, ROOF.first, ROOF.last) },
-      veil: { value: 0 }, veilAt: { value: new Vector3() }, heaps: { value: 0 },
+      shoulder: { value: new Vector2() }, veil: { value: 0 }, veilAt: { value: new Vector3() }, heaps: { value: 0 },
       depthMap: { value: null as Texture | null }, unproject: { value: new Matrix4() }, pixelAngle: { value: 0.001 },
     };
     this.mesh = new Mesh(new BufferGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: this.uniforms, side: 2 }));
@@ -182,6 +182,8 @@ export class SurfWaveSurface implements Cloud {
       uniforms.waveDrift.value = this.tables.drift!;
       uniforms.waveSize.value.set(rows, columns, from, spacing);
       uniforms.unit.value = wave.height / 2;
+      const crest = (along: number) => this.sheet!.top(0, wave.breakZ(time) + wave.side * along * uniforms.unit.value, time) / uniforms.unit.value;
+      uniforms.shoulder.value.set(crest(4), crest(20));
       uniforms.baked.value = this.tables.light ? 1 : 0;
       this.mesh.geometry = this.corners(columns, wave.side);
       this.track.clear();
