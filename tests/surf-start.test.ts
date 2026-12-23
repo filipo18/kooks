@@ -28,8 +28,10 @@ test('the table the picture draws is the surface the physics feels', () => {
   const { data, columns } = wave.table;
   const sample = emptySample();
   wave.begin(0);
+  // The first row, wherever the break has got to.
+  const z = wave.breakZ(2) + wave.side * wave.table.from;
   for (let i = 0; i < columns; i++) {
-    wave.sample(wave.crestX(2) + data[i * 4], data[i * 4 + 1], 0, 2, sample);
+    wave.sample(wave.crestX(2) + data[i * 4], data[i * 4 + 1], z, 2, sample);
     expect(Math.abs(sample.depth)).toBeLessThan(0.002);
   }
 });
