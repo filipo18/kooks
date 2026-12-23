@@ -1,4 +1,5 @@
 import { Color, Matrix4, Vector3, type DirectionalLight, type Object3D, type PerspectiveCamera, type Texture, type WebGLRenderer } from 'three';
+import type { BreakId } from '../sim/surf/breaks.ts';
 import type { Mirror } from './mirror.ts';
 import type { Motion } from './motion.ts';
 import type { Sky } from './sky.ts';
@@ -19,6 +20,9 @@ export class WaterLook {
       shadowMap: { value: null as Texture | null }, shadowPlace: { value: new Matrix4() }, shadows: { value: 0 }, onBoard: { value: new Matrix4() }, boardSize: { value: new Vector3() },
     };
   }
+
+  /** The colour and clearness of the water at this break. */
+  go(_place: BreakId | null): void {}
 
   /** The last things water needs before a picture: where it is seen from, where the board is, and the shadow map. */
   look(camera: PerspectiveCamera, board: Object3D, time: number): void {

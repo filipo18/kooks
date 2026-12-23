@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
 import type { BoardShape } from '../sim/boardShape.ts';
+import type { BoardId } from '../sim/surf/gear.ts';
 import { STANCE_CENTRE } from '../sim/world.ts';
 import { drawOnto } from './drawOnto.ts';
 import { BOARD_FRAGMENT, BOARD_VERTEX } from './shaders/board.ts';
@@ -213,7 +214,7 @@ function foam(): MeshStandardMaterial {
 }
 
 /** A surfboard drawn from the same shape the physics uses. */
-export function boardMesh(shape: BoardShape, length: number, renderer: WebGLRenderer): Group {
+export function boardMesh(shape: BoardShape, length: number, renderer: WebGLRenderer, _board: BoardId = 'shortboard'): Group {
   const group = new Group();
   const add = (geometry: BufferGeometry, material: MeshStandardMaterial) => {
     const mesh = new Mesh(geometry, material);

@@ -4,6 +4,7 @@ import type { Tuning } from '../sim/tuning.ts';
 import { TOW_HEIGHT } from '../sim/world.ts';
 import { boardMesh } from './boardMesh.ts';
 import { ChaseCamera } from './camera.ts';
+import type { Dress, Showing } from './dress.ts';
 import { Film } from './film.ts';
 import { KiteFigure, WindStreaks } from './kite.ts';
 import { Mirror } from './mirror.ts';
@@ -11,6 +12,7 @@ import { Motion } from './motion.ts';
 import { PaddleCamera } from './paddler.ts';
 import type { Pose } from './pose.ts';
 import { RiderFigure } from './rider.ts';
+import { Showroom } from './showroom.ts';
 import { SurfCamera } from './surfCamera.ts';
 import { SurferFigure } from './surfRider.ts';
 import { SurfQuality } from './surfQuality.ts';
@@ -62,6 +64,8 @@ export class View {
   private readonly tuning: Tuning;
   private restarts = -1;
   private plain = false;
+  private dressed: Dress = { rider: 'maya', board: 'shortboard', place: null };
+  private readonly showroom: Showroom;
 
   constructor(canvas: HTMLCanvasElement, tuning: Tuning, surfing: boolean) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -95,12 +99,26 @@ export class View {
     this.surfer = new SurferFigure(this.renderer, shape, tuning.boardLength);
     this.ropeLength = tuning.ropeLength;
     this.tuning = tuning;
-    this.board = boardMesh(shape, tuning.boardLength, this.renderer);
+    this.board = boardMesh(shape, tuning.boardLength, this.renderer, this.dressed.board);
     things.add(this.board, this.rider.group, this.surfer.group, this.tow.group, this.kite.group);
     nature.add(this.surfWave.mesh, this.water.mesh, this.sky.dome);
     flying.add(this.spray.drops, this.streaks.lines);
     this.sizeBoard(tuning);
+    this.showroom = new Showroom(this.renderer, this.sky);
     this.resize();
+  }
+
+  /** Changes who rides, on what, and where. Call it before a ride begins, and rebuild() after it if the board changed. */
+  dress(dress: Dress): void {
+    this.dressed = { ...dress };
+    this.surfer.wear(dress.rider);
+    this.sky.go(dress.place);
+    this.waterLook.go(dress.place);
+  }
+
+  /** Draws a surfer and a board on the beach instead of the ride. */
+  show(showing: Showing, dt: number): void {
+    this.showroom.render(showing, dt);
   }
 
   /** A new board shape or rope length needs new drawings. */
@@ -116,7 +134,7 @@ export class View {
       materials.add(part.material);
     });
     for (const material of materials) material.dispose();
-    this.board = boardMesh(shape, tuning.boardLength, this.renderer);
+    this.board = boardMesh(shape, tuning.boardLength, this.renderer, this.dressed.board);
     this.film.things.add(this.board);
     this.sizeBoard(tuning);
   }

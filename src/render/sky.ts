@@ -2,6 +2,7 @@ import {
   BackSide, Color, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Mesh, PMREMGenerator, RepeatWrapping, RGBAFormat, Scene,
   ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
+import type { BreakId } from '../sim/surf/breaks.ts';
 import type { Motion } from './motion.ts';
 import { fullscreen, paint } from './passes.ts';
 import { COMMON } from './shaders/common.ts';
@@ -105,6 +106,9 @@ export class Sky {
     renderer.setRenderTarget(null);
     this.face(was);
   }
+
+  /** The sky, the sun and the shore of this break. */
+  go(_place: BreakId | null): void {}
 
   /** Turns the sun and the sky to a wave that breaks this way, or to a ride with no wave. */
   face(facing: Facing): void {

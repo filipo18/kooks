@@ -11,6 +11,7 @@ import { copyStance, emptyStance, mixStances, type Stance } from './body/stance.
 import { Sway } from './body/sway.ts';
 import { Leash } from './leash.ts';
 import { lying } from './paddler.ts';
+import type { RiderId } from '../sim/surf/gear.ts';
 import type { Pose } from './pose.ts';
 
 export const UP = new Vector3(0, 1, 0);
@@ -87,6 +88,9 @@ export class RiderFigure {
       if (leashed) this.group.add((this.leash = new Leash(body)).group);
     });
   }
+
+  /** Becomes this surfer. */
+  wear(_rider: RiderId): void {}
 
   /** Draws fewer triangles, for computers that can't keep up. */
   plain(on: boolean): void {
