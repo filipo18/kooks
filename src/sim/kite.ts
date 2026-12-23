@@ -36,12 +36,13 @@ const DRAG: Curve = [
 /** The measured lift with the bar out, and how much more there is with it all the way in. */
 const LIFT_OUT = 0.22;
 const LIFT_MORE = 0.46;
-/** The wind, m/s, and the size, m2, that the start setting of the bar is for. */
+/** The wind, m/s, the size, m2, and the rider, kg, that the start setting of the bar is for. */
 const USUAL_WIND = 9.3;
 const USUAL_AREA = 12;
-/** With more wind or a bigger kite a rider starts with the bar further out, and with less further in, for the same pull. */
+const USUAL_RIDER = 75;
+/** With more wind, a bigger kite or less weight a rider starts with the bar further out, and the other way round further in. */
 function startBar(tuning: Tuning): number {
-  const more = (tuning.kiteLift * tuning.kiteArea * tuning.windSpeed ** 2) / (USUAL_AREA * USUAL_WIND ** 2);
+  const more = (tuning.kiteLift * tuning.kiteArea * tuning.windSpeed ** 2) / (USUAL_AREA * USUAL_WIND ** 2 * (tuning.riderMass / USUAL_RIDER));
   return clamp(((LIFT_OUT + (LIFT_MORE * tuning.startPower) / 100) / more - LIFT_OUT) / LIFT_MORE, 0, 1);
 }
 /** Lift gained per radian while the air holds on. */
@@ -97,6 +98,8 @@ const RAISES_OVER = 2;
 const PLAYER_RAMP = 0.3;
 /** Held against the edge with the knees bent, the way riders send the kite up to jump, it moves the bar this fast. */
 const SEND_RAMP = 1.5;
+/** Sent up against the edge without a jump, it stops this far short of overhead. */
+const SHORT_OF_TOP = 25 * DEG;
 /** Then the kite dives at most this steeply and this far over, */
 const DIVE_MOST = 45 * DEG;
 const DIVES_TO = 60 * DEG;
@@ -211,7 +214,11 @@ export class Kite {
   /** 1 with the rider in the air. Parking then brings the kite overhead, to hold them up. */
   private aloft = 0;
   /** The rider bends their knees and holds the edge against the way they send the kite, as they do to jump. */
-  private sending = false;
+  sending = false;
+  /** 1 from the moment the knees push off for that jump. Take-off comes later, and a kite already diving by then flips the rider. */
+  private springing = 0;
+  /** After such a jump parking brings the kite forward again, to the side it was sent from, or the rider would be left with no pull ahead. */
+  private landsTo = 0;
 
   /** Starts parked at the edge of the wind, 45 degrees up and a little ahead. */
   put(harness: Vec3, going: Vec3, tuning: Tuning): void {
@@ -242,6 +249,7 @@ export class Kite {
     this.wasSteering = false;
     this.crossing = 0;
     this.sending = false;
+    this.landsTo = 0;
     this.diving = true;
     this.slack = this.sweep = 0;
   }
@@ -308,23 +316,30 @@ export class Kite {
     const helped = parking && !this.relaunching;
     if (controls.edge * sent < 0 && controls.crouch) this.sending = true;
     else if (sent === 0 || controls.edge * sent > 0) this.sending = false;
+    this.springing = this.sending && !controls.crouch ? 1 : 0;
+    if (this.sending && this.aloft > 0.5) this.landsTo = -sent;
+    else if (sent !== 0 && !this.sending) this.landsTo = 0;
     const steered = sent !== 0 && this.crossing === 0;
     if (this.crossing !== 0) {
       wanted = this.lead(going, tuning);
-    } else if (this.relaunching) {
+    } else if (this.relaunching && parking) {
       this.place = this.relaunches * PARK_LOWEST;
       wanted = this.park(going, tuning);
     } else if (sent === 0 && this.flying) {
-      if (this.wasSteering) this.place = this.clock(PARK_AHEAD);
+      if (this.wasSteering) this.place = this.landsTo !== 0 ? this.landsTo * CROSS_TO : this.clock(PARK_AHEAD);
       this.place = clamp(this.place, -PARK_LOWEST, PARK_LOWEST);
       if (parking) wanted = this.park(going, tuning);
+    } else if (helped && controls.edge * sent < 0 && !this.sending && sent * going[0] > 0) {
+      // Against the edge and with straight knees nothing is ready to jump, and past overhead the kite would pull the rider over backwards.
+      this.place = -sent * SHORT_OF_TOP;
+      wanted = this.park(going, tuning);
     } else if (helped && sent * this.clock() > DIVES_TO) {
       this.place = sent * PARK_LOWEST;
       wanted = this.park(going, tuning);
     } else if (helped) wanted = this.dive(sent, tuning);
     this.wasSteering = steered;
     const further = wanted * this.steering >= 0 && Math.abs(wanted) > Math.abs(this.steering);
-    this.steering = approach(this.steering, wanted, (parking && steered && further ? (this.sending ? SEND_RAMP : PLAYER_RAMP) : STEER_RAMP) * dt);
+    this.steering = approach(this.steering, wanted, (parking && steered && further && wanted * sent > 0 ? (this.sending ? SEND_RAMP : PLAYER_RAMP) : STEER_RAMP) * dt);
 
     const stalling = this.angle > STALL_FROM;
     const most = this.relaunching ? RELAUNCH_BAR : 1;
@@ -373,7 +388,7 @@ export class Kite {
   private dive(way: number, tuning: Tuning): number {
     const speed = Math.max(4, this.airspeed);
     const steepest = DIVE_MOST * clamp((DIVES_TO - way * this.clock(DIVE_AHEAD)) / DIVE_EASE, -0.5, 1);
-    const sinking = clamp((this.position[1] - LEVEL_AT) / (FLARE * speed), -CLIMB_MOST, Math.sin(steepest + this.aloft * (AIR_DIVE - steepest)));
+    const sinking = clamp((this.position[1] - LEVEL_AT) / (FLARE * speed), -CLIMB_MOST, Math.sin(steepest + Math.max(this.aloft, this.springing) * (AIR_DIVE - steepest)));
     const answer = ANSWER_OUT + (ANSWER_IN - ANSWER_OUT) * this.bar;
     const soon = this.rounded(way) + answer * this.turning(tuning) * speed * this.twist * way;
     return way * this.steer(DIVE_TURN * (90 * DEG + Math.asin(sinking) - soon), tuning);

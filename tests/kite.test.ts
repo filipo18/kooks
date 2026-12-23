@@ -137,6 +137,21 @@ test.each([['alone', 0, 10], ['with the edge on its side', 1, 9], ['against the 
   expect(rode).toBeGreaterThanOrEqual(least);
 }, 20000);
 
+test('long presses of an arrow against a held edge do not flip the rider', () => {
+  let rode = 0;
+  for (let i = 0; i < 10; i++) {
+    const next = random(71 * i + 3);
+    const w = kiteRide();
+    const presses = Array.from({ length: 12 }, (_, k) => ({ from: 1 + 2.5 * k, for: 0.8 + 1.4 * next() }));
+    ride(w, 30, (t) => {
+      const press = presses.find((p) => t >= p.from && t < p.from + p.for);
+      return press ? { steer: 1, edge: -1 } : { edge: -1 };
+    });
+    if (w.mode === 'riding' && w.restarts === 0) rode++;
+  }
+  expect(rode).toBeGreaterThanOrEqual(9);
+}, 30000);
+
 test('riding the other way, the edge into the wind gains ground too', () => {
   const w = kiteRide();
   turnRound(w, 1, 40, 1);
@@ -264,6 +279,47 @@ test('the kite lifts a rider over a metre into the air, and sets them down on th
   expect(middle(jumps.map((j) => j.highest))).toBeGreaterThan(0.9);
   expect(middle(jumps.map((j) => j.air))).toBeGreaterThan(1.2);
 }, 20000);
+
+/** The keys of a jump riding right, with the bar pulled in this long after the arrow. */
+const jumpKeys = (pull: number) => (t: number) => ({
+  edge: t < 3 + pull ? -1 : 0,
+  crouch: t > 2 && t < 3 + pull,
+  steer: t > 3 && t < 5 ? 1 : 0,
+  power: t > 3 + pull && t < 3.7 + pull ? 1 : t > 6.3 && t < 7 ? -1 : t > 8 && t < 8.7 ? 1 : 0,
+});
+
+test.each([1, 1.2, 1.4, 1.6])('a jump with the bar pulled in %f s after the arrow lands, and the rider rides on with the kite ahead', (pull) => {
+  const w = kiteRide();
+  let highest = 0;
+  ride(w, 14, jumpKeys(pull), () => { highest = Math.max(highest, w.telemetry.clearance); });
+  expect(highest).toBeGreaterThan(0.5);
+  expect(w.mode).toBe('riding');
+  expect(w.restarts).toBe(0);
+  expect(kiteOf(w).clock() * DEG).toBeLessThan(-30);
+  expect(w.telemetry.speed).toBeGreaterThan(7);
+});
+
+test('with parking off nothing steers a kite that climbs off the water', () => {
+  const w = kiteRide({ startPower: 35 }, { kiteParking: false });
+  ride(w, 1.5);
+  ride(w, 2.5, () => ({ steer: -1 }));
+  let steered = 0;
+  let climbing = 0;
+  ride(w, 15, () => ({}), () => {
+    if (!kiteOf(w).relaunching) return;
+    // The bar takes a moment to come back to the middle.
+    if (++climbing > 60) steered = Math.max(steered, Math.abs(kiteOf(w).steering));
+  });
+  expect(climbing).toBeGreaterThan(60);
+  expect(steered).toBeLessThan(0.05);
+});
+
+test.each([45, 60, 90, 110])('a rider of %i kg starts with a bar that suits them', (riderMass) => {
+  const w = ride(kiteRide({ riderMass }), 20);
+  expect(w.mode).toBe('riding');
+  expect(w.telemetry.speed).toBeGreaterThan(5);
+  expect(Math.abs(w.boardPos[2])).toBeLessThan(12);
+});
 
 test.each([[9, 7], [9, 14], [12, 6], [12, 13], [16, 7], [16, 12]])('a ride on %i m2 in %i m/s of wind starts with a bar the rider can hold', (kiteArea, windSpeed) => {
   const w = ride(kiteRide({ kiteArea, windSpeed }), 40);

@@ -1212,7 +1212,7 @@ export class World {
       const wantedPress = steadyPress + (BRAKE_PRESS - steadyPress) * this.braking;
       const tailRoom = FOOT_SPREAD + BRAKE_ROOM * brake;
       const pressAhead = clamp(
-        wantedPress - STANCE_GAIN * (e - this.reach * (kite ? stance.ready : 1) + this.trailing) + STANCE_CALM * (aheadVel - this.trailVel), -tailRoom, noseRoom);
+        wantedPress - STANCE_GAIN * (e - this.reach + this.trailing) + STANCE_CALM * (aheadVel - this.trailVel), -tailRoom, noseRoom);
       // The rider's own speed, because the rope shakes the board's.
       const sitting = BRAKE_HIPS + BRAKE_HIPS_SPEED * Math.min(Math.hypot(riderVel[0], riderVel[2]), BRAKE_FAST);
       const sat = this.braking - before;

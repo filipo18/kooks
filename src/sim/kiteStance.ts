@@ -137,7 +137,7 @@ export class KiteStance {
   start(): void {
     this.pull.fill(0);
     this.course = -ACROSS;
-    this.sideways = this.holding = this.habit = this.lastLean = this.back = this.given = 0;
+    this.beyond = this.sideways = this.holding = this.habit = this.lastLean = this.back = this.given = 0;
     this.weight = this.ready = 1;
     this.aloft = this.lifted = this.hangs = 0;
     this.usual = this.sending = this.following = this.turning = 0;
@@ -258,7 +258,8 @@ export class KiteStance {
       const done = this.following * heading > ACROSS + LOWEST;
       if (done || (kite.sent === 0 && this.following * kite.clock(LOOKS_AHEAD) < 0)) this.following = 0;
     }
-    this.turning = Math.abs(edge) > 0.05 && Math.sign(edge) * heading < ROUND_BY ? Math.sign(edge) : 0;
+    const turn = Math.abs(edge) > 0.05 ? edge : kite.sending ? 0 : this.following;
+    this.turning = turn !== 0 && Math.sign(turn) * heading < ROUND_BY ? Math.sign(turn) : 0;
     if (this.following !== 0) edge = this.following;
     if (Math.abs(edge) > 0.05) {
       this.course = heading;
