@@ -262,7 +262,11 @@ export class Menu {
       h('div', { class: 'side' }, card,
         h('div', { class: 'foot' },
           h('p', {}, `${SURFERS[progress.rider].name} on ${GEAR[progress.board].name.replace('The', 'the')}`),
-          this.button('Change', () => this.gear(() => this.coast()), { 'aria-label': 'Change surfer or board' }),
+          this.button('Change', () => {
+            // The beach they stand on is the one chosen on the map.
+            this.act.prepare({ place: open ? place : next.place, session: null });
+            this.gear(() => this.coast());
+          }, { 'aria-label': 'Change surfer or board' }),
           progress.finished && this.button('The wall', () => this.wall()),
           this.button('Title', () => this.title()),
           h('p', { class: 'total' }, `${progress.stars} of 45 ★`))));
