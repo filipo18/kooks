@@ -21,7 +21,7 @@ const server = createServer((request, response) => {
   }
 });
 await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-const gpu = process.platform === 'linux' ? ['--ignore-gpu-blocklist', '--use-angle=gl-egl'] : [];
+const gpu = process.platform === 'linux' ? ['--ignore-gpu-blocklist', '--use-angle=vulkan'] : [];
 const browser = await chromium.launch({ headless: true, channel: 'chromium', args: gpu });
 const size = process.argv.includes('--small') ? { width: 960, height: 540 } : { width: 1280, height: 720 };
 const page = await browser.newPage({ viewport: size });
