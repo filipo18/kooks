@@ -21,7 +21,7 @@ export function surfTiles(renderer: WebGLRenderer) {
     return target.texture;
   };
   const ripple = once(RIPPLE_TILE, { seed: { value: 3 }, band: { value: new Vector3(2, 90, 1) } }, 512, 2, HalfFloatType);
-  const foam = once(FOAM_TILE, {}, 1024, 4, UnsignedByteType);
+  const foam = once(FOAM_TILE, {}, 1024, 2, UnsignedByteType);
   const heap = new WebGL3DRenderTarget(DEEP, DEEP, DEEP, {
     format: RGBAFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, wrapS: RepeatWrapping, wrapT: RepeatWrapping,
   });

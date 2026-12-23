@@ -19,7 +19,7 @@ uniform vec4 waveSize;
 uniform float unit;
 /** 0 until the wave's light has been worked out, then 1 */
 uniform float baked;
-float waveRow(float z) {
+float waveRow(float z, vec4 waveAt) {
   return clamp(((z - waveAt.y) * waveAt.z - waveSize.z) / waveSize.w, 0.0, waveSize.x - 1.0);
 }
 vec4 waveRead(sampler2D from, float column, float row) {
@@ -60,7 +60,7 @@ uniform float heaps;
 uniform sampler2D foamTile;
 ${BETWEEN('out')}
 /** Chop too small for the table and too big for the ripple textures. Height and slope. */
-vec3 chop(vec2 p, float far) {
+vec3 chop(vec2 p, float far, float time) {
   vec3 sum = vec3(0.0);
   #define WAVE(kx, kz, a, w, ph) { vec2 k = vec2(kx, kz); float n = length(k); float keep = a * (1.0 - smoothstep(0.4, 1.0, far * n * 0.012)); \\
     float at = dot(k, p) + w * time + ph; sum += vec3(keep * sin(at), keep * k * cos(at)); }
@@ -79,9 +79,13 @@ vec2 lumps(float z) {
   LUMP(0.83, 0.050, 0.4) LUMP(1.94, 0.030, 2.2) LUMP(4.7, 0.011, 1.0) LUMP(9.1, 0.0055, 4.0)
   return sum;
 }
-void main() {
+/**
+ * Where this corner of the water is at a moment, with everything the pixels need to know about it. For another moment,
+ * such as the picture before, ask it first with that moment's numbers and then again with the present ones.
+ */
+vec3 waterAt(vec4 waveAt, float crestAt, float time) {
   float z = position.z + waveAt.w;
-  float row = waveRow(z);
+  float row = waveRow(z, waveAt);
   float column = position.x;
   float past = position.y;
   float settle = exp(-abs(past) / 6.0);
@@ -90,8 +94,8 @@ void main() {
   vec4 ahead = waveRead(waveTable, column - 1.0, row);
   vec4 behind = waveRead(waveTable, column + 1.0, row);
   float reach = max(0.25, 0.5 * waveSize.w);
-  vec4 up = waveRead(waveTable, column, waveRow(z + reach));
-  vec4 down = waveRead(waveTable, column, waveRow(z - reach));
+  vec4 up = waveRead(waveTable, column, waveRow(z + reach, waveAt));
+  vec4 down = waveRead(waveTable, column, waveRow(z - reach, waveAt));
   vec3 across = past == 0.0 ? vec3(ahead.xy - behind.xy, 0.0) : vec3(1.0, 0.0, 0.0);
   float wide = length(across);
   across = wide > 1e-5 ? across / wide : vec3(1.0, 0.0, 0.0);
@@ -104,7 +108,7 @@ void main() {
   float far = distance(world, eye);
   // The physics knows nothing of the chop, so there is none near the board. It would seem to float and dive.
   float away = smoothstep(2.5, 9.0, distance(world.xz, boardAt.xz));
-  vec3 small = chop(still, far);
+  vec3 small = chop(still, far, time);
   // The other lines of swell, behind and in front of this one.
   float open = smoothstep(9.0, 45.0, abs(spot.x + 4.0));
   float line = spot.x * 0.115 + 0.35 * sin(z * 0.021) + 0.6;
@@ -141,6 +145,10 @@ void main() {
   if (past == 0.0 && wide > 1e-4) squeeze = clamp(abs((ahead.x - waveRead(waveDrift, column - 1.0, row).x) - (behind.x - waveRead(waveDrift, column + 1.0, row).x)) / wide, 0.5, 5.0);
   vWater = vec4(z - drift.y, crestAt + spot.x - drift.x, here.z * settle, here.w);
   vPlace = vec4(spot.x / unit, s / unit, squeeze, high);
+  return world;
+}
+void main() {
+  vec3 world = waterAt(waveAt, crestAt, time);
   vec4 seen = viewMatrix * vec4(world, 1.0);
   gl_Position = projectionMatrix * seen;
   // A planing board presses a hollow into the water. The water here has none, so near the board it counts as slightly

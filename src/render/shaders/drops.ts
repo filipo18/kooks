@@ -16,15 +16,19 @@ uniform vec3 going;
 out vec2 vSpot;
 out float vSolid;
 out vec3 vWay;
+const float DRAG = 1.3;
+/** Where the drop is when it has flown this long. */
+vec3 dropAt(float age, float mist) {
+  float gone = (1.0 - exp(-DRAG * age)) / DRAG;
+  return from + speed * gone - vec3(originX, 9.81 * (1.0 - 0.6 * mist) * (age - gone) / DRAG, 0.0);
+}
 void main() {
   float age = clock - kind.x;
   float left = 1.0 - age / max(kind.y, 0.001);
   if (left <= 0.0 || age < 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-  const float drag = 1.3;
   float mist = step(0.1, kind.z);
-  float gone = (1.0 - exp(-drag * age)) / drag;
-  vec3 at = from + speed * gone - vec3(originX, 9.81 * (1.0 - 0.6 * mist) * (age - gone) / drag, 0.0);
-  vec3 moving = speed * exp(-drag * age) - vec3(0.0, 9.81 * gone, 0.0) - going;
+  vec3 at = dropAt(age, mist);
+  vec3 moving = speed * exp(-DRAG * age) - vec3(0.0, 9.81 * (1.0 - exp(-DRAG * age)) / DRAG, 0.0) - going;
   float far = distance(at, eye);
   float size = 0.5 * kind.z * (1.0 + 2.2 * age * mist);
   // A drop thinner than a pixel is drawn a pixel wide and fainter, so it doesn't flicker.

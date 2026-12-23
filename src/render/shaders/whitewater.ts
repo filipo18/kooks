@@ -141,7 +141,7 @@ void main() {
     if (mist > 0.0) step = min(step, 0.16);
     if (foam.x > 0.01) {
       // How much foam lies between here and the sun. Deep inside it hardly shows, so the last answer will do.
-      if (left > 0.4) {
+      if (left > 0.6) {
         shade = deepIn(foamHere(p + sunWay * 0.05, true, grainy).y) * 2.5;
         shade += deepIn(foamHere(p + sunWay * 0.14, true, 0.0).y) * 6.0;
         shade += deepIn(foamHere(p + sunWay * 0.38, false, 0.0).y) * 14.0;

@@ -22,8 +22,8 @@ const FINE = 0.15;
 const COARSE = 0.7;
 const FINE_FROM = -18;
 const FINE_TO = 5;
-const NEAR = 60;
-const FURTHER = 1.08;
+const NEAR = 45;
+const FURTHER = 1.13;
 /** How far the drawing reaches each way along the wave, m. */
 const LONG = 3200;
 /** A break further off than this isn't worth following. */
