@@ -1,0 +1,331 @@
+/**
+ * Makes src/render/body/surfer.bin, the surfer's body, from the MakeHuman base mesh. Run it only to change the body:
+ *
+ *   node scripts/makeSurfer.ts <folder with the MakeHuman files>
+ *
+ * The files are listed in src/render/body/LICENCE.md. The body is one of MakeHuman's general ones, not a real person.
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BONES } from '../src/render/body/bones.ts';
+
+type P = [number, number, number];
+const from = process.argv[2];
+if (!from) throw new Error('Which folder has the MakeHuman files?');
+const read = (name: string) => readFileSync(join(from, name), 'utf8');
+
+/** How tall the surfer stands, m. */
+const TALL = 1.8;
+/** Targets that shape the body, and how much of each. */
+const SHAPE: [string, number][] = [
+  ['caucasian-male-young.target', 1],
+  ['universal-male-young-averagemuscle-averageweight.target', 0.2],
+  ['universal-male-young-maxmuscle-averageweight.target', 0.4],
+  ['universal-male-young-averagemuscle-minweight.target', 0.2],
+  ['universal-male-young-maxmuscle-minweight.target', 0.2],
+  ['male-young-averagemuscle-averageweight-idealproportions.target', 0.35],
+  ['male-young-maxmuscle-averageweight-idealproportions.target', 0.35],
+  ['head-oval.target', 0.4],
+  // Eyes half shut against the glare.
+  ['eye-left-slit.target', 0.45],
+  ['eye-right-slit.target', 0.45],
+];
+/** Where the suit ends: above the wrist, above the ankle, and up the neck, m. */
+const WRIST = 0.03;
+const ANKLE = 0.055;
+const COLLAR = 0.05;
+/** How thick the suit is, m, and how far from its edge it is that thick. */
+const THICK = 0.0035;
+const EDGE = 0.012;
+/** Where the eyes' own picture is, in the empty corner of the body's. */
+const EYE = [0.9, 0.9, 0.07];
+/** Triangles left in the simple body. */
+const SIMPLE = 7000;
+
+const sub = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: P, b: P, s = 1): P => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+const dot = (a: P, b: P) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: P, b: P): P => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: P): P => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// The mesh.
+let v: P[] = [];
+const vt: [number, number][] = [];
+const faces: { part: 0 | 1; at: [number, number][] }[] = [];
+let part: 0 | 1 | null = null;
+for (const line of read('base.obj').split('\n')) {
+  const w = line.trim().split(/\s+/);
+  if (w[0] === 'v') v.push([+w[1], +w[2], +w[3]]);
+  else if (w[0] === 'vt') vt.push([+w[1], +w[2]]);
+  else if (w[0] === 'g') part = w[1] === 'body' ? 0 : /^helper-[lr]-eye$/.test(w[1]) ? 1 : null;
+  else if (w[0] === 'f' && part !== null) faces.push({ part, at: w.slice(1).map((q) => q.split('/').slice(0, 2).map((n) => +n - 1) as [number, number]) });
+}
+for (const [name, share] of SHAPE) {
+  for (const line of read(name).split('\n')) {
+    if (!line || line[0] === '#') continue;
+    const [i, ...d] = line.trim().split(/\s+/).map(Number);
+    v[i] = add(v[i], d as P, share);
+  }
+}
+const inBody = new Set(faces.filter((f) => f.part === 0).flatMap((f) => f.at.map((q) => q[0])));
+let [low, high] = [Infinity, -Infinity];
+for (const i of inBody) [low, high] = [Math.min(low, v[i][1]), Math.max(high, v[i][1])];
+const scale = TALL / (high - low);
+// Forward along x, up along y, and the right hand towards z.
+v = v.map(([x, y, z]) => [z * scale, (y - low) * scale, -x * scale]);
+
+// Joints, which MakeHuman gives as the middles of groups of points.
+const rig = JSON.parse(read('default.mhskel')) as { bones: Record<string, { head: string; tail: string }>; joints: Record<string, number[]> };
+const middle = (points: number[]): P => points.reduce<P>((s, i) => add(s, v[i], 1 / points.length), [0, 0, 0]);
+const head = (bone: string) => middle(rig.joints[rig.bones[bone].head]);
+const tail = (bone: string) => middle(rig.joints[rig.bones[bone].tail]);
+const joints: Record<string, P> = {
+  pelvis: head('spine05'), spine1: head('spine05'), spine2: head('spine04'), spine3: head('spine03'), spine4: head('spine02'), chest: head('spine01'),
+  neck1: head('neck01'), neck2: head('neck02'), head: head('head'), crown: tail('head'),
+};
+for (const s of ['L', 'R']) {
+  Object.assign(joints, {
+    [`clavicle${s}`]: head(`clavicle.${s}`), [`shoulder${s}`]: head(`upperarm01.${s}`), [`elbow${s}`]: head(`lowerarm01.${s}`), [`hand${s}`]: head(`wrist.${s}`),
+    [`hip${s}`]: head(`upperleg01.${s}`), [`knee${s}`]: head(`lowerleg01.${s}`), [`foot${s}`]: head(`foot.${s}`), [`eye${s}`]: head(`eye.${s}`),
+    [`toes${s}`]: [2, 3, 4].reduce<P>((p, n) => add(p, head(`toe${n}-1.${s}`), 1 / 3), [0, 0, 0]),
+    [`toeTip${s}`]: [2, 3, 4].reduce<P>((p, n) => add(p, tail(`toe${n}-3.${s}`), 1 / 3), [0, 0, 0]),
+  });
+  for (let f = 1; f <= 5; f++) {
+    for (let k = 1; k <= 3; k++) joints[`finger${f}${k}${s}`] = head(`finger${f}-${k}.${s}`);
+    joints[`finger${f}4${s}`] = tail(`finger${f}-3.${s}`);
+  }
+}
+
+// Weights, from MakeHuman's many bones to these.
+const NAMES: [RegExp, string][] = [
+  [/^(root|pelvis)$/, 'pelvis'], [/^spine05$/, 'spine1'], [/^spine04$/, 'spine2'], [/^spine03$/, 'spine3'], [/^(spine02|breast)$/, 'spine4'], [/^spine01$/, 'chest'],
+  [/^neck01$/, 'neck1'], [/^neck0[23]$/, 'neck2'], [/^(clavicle|shoulder01)$/, 'clavicle#'], [/^upperarm01$/, 'upper1#'], [/^upperarm02$/, 'upper2#'],
+  [/^lowerarm01$/, 'fore1#'], [/^lowerarm02$/, 'fore2#'], [/^(wrist|metacarpal\d)$/, 'hand#'], [/^upperleg01$/, 'thigh1#'], [/^upperleg02$/, 'thigh2#'],
+  [/^lowerleg01$/, 'shin1#'], [/^lowerleg02$/, 'shin2#'], [/^foot$/, 'foot#'], [/^toe/, 'toes#'],
+];
+const weights: Map<string, number>[] = v.map(() => new Map());
+for (const [bone, list] of Object.entries((JSON.parse(read('default_weights.mhw')) as { weights: Record<string, [number, number][]> }).weights)) {
+  const [, name, s] = /^(.*?)(?:\.([LR]))?$/.exec(bone)!;
+  const finger = /^finger(\d)-(\d)$/.exec(name);
+  const to = finger ? `finger${finger[1]}${finger[2]}${s}` : (NAMES.find(([like]) => like.test(name))?.[1] ?? 'head').replace('#', s);
+  for (const [i, w] of list) weights[i].set(to, (weights[i].get(to) ?? 0) + w);
+}
+const HALVES: [string, string[], string[]][] = [
+  ['shoulderHalf', ['clavicle#', 'chest', 'spine4', 'spine3'], ['upper1#', 'upper2#']],
+  ['elbowHalf', ['upper1#', 'upper2#'], ['fore1#', 'fore2#']],
+  ['hipHalf', ['pelvis', 'spine1', 'spine2'], ['thigh1#', 'thigh2#']],
+  ['kneeHalf', ['thigh1#', 'thigh2#'], ['shin1#', 'shin2#']],
+];
+for (const of of weights) {
+  for (const s of ['L', 'R']) {
+    for (const [half, before, after] of HALVES) {
+      const [a, b] = [before, after].map((names) => names.map((n) => n.replace('#', s)));
+      const sum = (names: string[]) => names.reduce((t, n) => t + (of.get(n) ?? 0), 0);
+      const [wa, wb] = [sum(a), sum(b)];
+      const both = Math.min(wa, wb);
+      if (both <= 0) continue;
+      for (const [names, w] of [[a, wa], [b, wb]] as const) for (const n of names) if (of.has(n)) of.set(n, of.get(n)! * (1 - both / w));
+      of.set(half + s, 2 * both);
+    }
+  }
+}
+
+// The suit: how far inside its edge each point is.
+const suit = v.map((p, i) => {
+  const of = weights[i];
+  const has = (like: RegExp) => [...of].some(([n, w]) => w > 0.02 && like.test(n));
+  let inside = 0.2;
+  for (const s of ['L', 'R']) {
+    if (has(new RegExp(`^(fore\\d|hand|finger\\d\\d)${s}$`))) {
+      const way = unit(sub(joints[`hand${s}`], joints[`elbow${s}`]));
+      inside = Math.min(inside, dot(sub(joints[`hand${s}`], p), way) - WRIST);
+    }
+    if (has(new RegExp(`^(shin\\d|foot|toes)${s}$`))) {
+      const way = unit(sub(joints[`foot${s}`], joints[`knee${s}`]));
+      inside = Math.min(inside, dot(sub(joints[`foot${s}`], p), way) - ANKLE);
+    }
+  }
+  if (has(/^(neck\d|head|chest|clavicle.)$/)) {
+    // The collar slopes down to the throat.
+    const way = unit([0.42, 1, 0]);
+    inside = Math.min(inside, COLLAR - dot(sub(p, joints.neck1), way));
+  }
+  return inside;
+});
+
+const near: Set<number>[] = v.map(() => new Set());
+for (const f of faces) f.at.forEach(([i], k) => { const j = f.at[(k + 1) % f.at.length][0]; near[i].add(j); near[j].add(i); });
+const normalsOf = (points: P[]) => {
+  const n: P[] = points.map(() => [0, 0, 0]);
+  for (const f of faces) {
+    const [a, b, c, d] = [0, 1, 2, f.at.length - 1].map((k) => points[f.at[k][0]]);
+    const flat = cross(sub(c, a), sub(d, b));
+    for (const [i] of f.at) n[i] = add(n[i], flat);
+  }
+  return n.map(unit);
+};
+// Rubber pulls smooth over the body, so what is under it shows softly. Every second pass grows it back.
+for (let pass = 0; pass < 24; pass++) {
+  v = v.map((p, i) => {
+    const share = smooth(0, 0.03, suit[i]) * (pass % 2 ? -0.53 : 0.5);
+    if (!inBody.has(i) || !share) return p;
+    let m: P = [0, 0, 0];
+    for (const j of near[i]) m = add(m, v[j], 1 / near[i].size);
+    return add(p, sub(m, p), share);
+  });
+}
+// It bridges the hollow of the seat instead of going into it.
+for (let pass = 0; pass < 90; pass++) {
+  v = v.map((p, i) => {
+    const share = 0.6 * smooth(0.075, 0.03, Math.abs(p[2])) * smooth(0.74, 0.8, p[1]) * smooth(1.1, 1.02, p[1]) * smooth(0.045, -0.01, p[0]);
+    if (!inBody.has(i) || !share) return p;
+    let m: P = [0, 0, 0];
+    for (const j of near[i]) m = add(m, v[j], 1 / near[i].size);
+    return add(p, sub(m, p), share);
+  });
+}
+const out = normalsOf(v);
+v = v.map((p, i) => (inBody.has(i) ? add(p, out[i], THICK * smooth(-0.002, EDGE, suit[i])) : p));
+
+// One point for each place on the body and in its picture.
+const eyes = { L: joints.eyeL, R: joints.eyeR };
+const known = new Map<string, number>();
+const points: { p: number; u: [number, number]; part: 0 | 1 }[] = [];
+const index: number[] = [];
+for (const { part: which, at } of faces) {
+  const ids = at.map(([p, t]) => {
+    let u = vt[t];
+    if (which === 1) {
+      const eye = v[p][2] > 0 ? eyes.R : eyes.L;
+      const d = unit(sub(v[p], eye));
+      // Round the pupil: the angle from straight ahead is the distance from the middle.
+      const far = Math.acos(Math.min(1, Math.max(-1, d[0]))) / Math.PI;
+      const flat = Math.hypot(d[1], d[2]) || 1;
+      u = [EYE[0] + (EYE[2] * far * d[2]) / flat, EYE[1] + (EYE[2] * far * d[1]) / flat];
+    }
+    const key = `${p}/${u}`;
+    if (!known.has(key)) {
+      known.set(key, points.length);
+      points.push({ p, u, part: which });
+    }
+    return known.get(key)!;
+  });
+  for (let k = 2; k < ids.length; k++) index.push(ids[0], ids[k - 1], ids[k]);
+}
+
+/** Fewer triangles between the same points: takes out the edge that changes the shape least, again and again. */
+function simpler(all: number[], wanted: number): number[] {
+  const n = points.length;
+  const cost = Array.from({ length: n }, () => new Float64Array(10));
+  const edges = new Map<string, number>();
+  const tris: ([number, number, number] | null)[] = [];
+  const of: Set<number>[] = Array.from({ length: n }, () => new Set());
+  const place = (i: number) => v[points[i].p];
+  for (let t = 0; t < all.length; t += 3) {
+    const tri = [all[t], all[t + 1], all[t + 2]] as [number, number, number];
+    const id = tris.push(tri) - 1;
+    const area = cross(sub(place(tri[1]), place(tri[0])), sub(place(tri[2]), place(tri[0])));
+    const m = unit(area);
+    const w = Math.hypot(...area);
+    const d = -dot(m, place(tri[0]));
+    const q = [m[0], m[1], m[2], d];
+    tri.forEach((i, k) => {
+      of[i].add(id);
+      let c = 0;
+      for (let a = 0; a < 4; a++) for (let b = a; b < 4; b++) cost[i][c++] += w * q[a] * q[b];
+      const j = tri[(k + 1) % 3];
+      const key = i < j ? `${i},${j}` : `${j},${i}`;
+      edges.set(key, (edges.get(key) ?? 0) + 1);
+    });
+  }
+  // Points on an edge of the picture stay, or it would tear there. So does the suit's edge.
+  const fixed = new Uint8Array(n);
+  for (const [key, count] of edges) if (count < 2) for (const i of key.split(',')) fixed[+i] = 1;
+  const price = (a: number, b: number) => {
+    const [x, y, z] = place(b);
+    const q = cost[a].map((c, i) => c + cost[b][i]);
+    const shape = q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y + 2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9];
+    const far = Math.hypot(...sub(place(a), place(b)));
+    return shape + 1e-9 * far + (Math.abs(suit[points[a].p]) < 0.012 ? 1e-7 : 0);
+  };
+  let left = tris.length;
+  while (left > wanted) {
+    const list: [number, number, number][] = [];
+    for (let a = 0; a < n; a++) {
+      if (fixed[a] || !of[a].size) continue;
+      let best: [number, number, number] | null = null;
+      for (const t of of[a]) for (const b of tris[t]!) if (b !== a) { const c = price(a, b); if (!best || c < best[0]) best = [c, a, b]; }
+      if (best) list.push(best);
+    }
+    list.sort((a, b) => a[0] - b[0]);
+    const touched = new Uint8Array(n);
+    let done = 0;
+    for (const [, a, b] of list.slice(0, Math.max(50, list.length >> 2))) {
+      if (left <= wanted) break;
+      if (touched[a] || touched[b]) continue;
+      const shared = [...of[a]].filter((t) => tris[t]!.includes(b));
+      const others = [...of[a]].filter((t) => !tris[t]!.includes(b));
+      const ring = (i: number) => new Set([...of[i]].flatMap((t) => tris[t]!).filter((j) => j !== i));
+      const [ra, rb] = [ring(a), ring(b)];
+      if ([...ra].filter((j) => rb.has(j)).length !== 2) continue;
+      const flips = others.some((t) => {
+        const was = tris[t]!.map(place) as [P, P, P];
+        const now = tris[t]!.map((i) => place(i === a ? b : i)) as [P, P, P];
+        const [m, k] = [was, now].map(([p, q, r]) => unit(cross(sub(q, p), sub(r, p))));
+        return dot(m, k) < 0.5;
+      });
+      if (flips) continue;
+      for (const t of shared) {
+        for (const i of tris[t]!) of[i].delete(t);
+        tris[t] = null;
+        left--;
+      }
+      for (const t of others) {
+        tris[t] = tris[t]!.map((i) => (i === a ? b : i)) as [number, number, number];
+        of[b].add(t);
+      }
+      of[a].clear();
+      cost[b] = cost[b].map((c, i) => c + cost[a][i]);
+      for (const i of [...ra, ...rb]) touched[i] = 1;
+      done++;
+    }
+    if (!done) break;
+  }
+  return tris.filter((t) => t !== null).flat();
+}
+const simple = simpler(index, SIMPLE);
+
+const count = points.length;
+const place = new Int16Array(count * 3);
+const picture = new Uint16Array(count * 2);
+const bones = new Uint8Array(count * 4);
+const share = new Uint8Array(count * 4);
+/** How far inside the suit, in half millimetres, and which part: 0 for the body, 1 for the eyes. */
+const kind = new Int8Array(count * 2);
+points.forEach(({ p, u, part: which }, i) => {
+  v[p].forEach((x, k) => (place[i * 3 + k] = Math.round(x * 16000)));
+  u.forEach((x, k) => (picture[i * 2 + k] = Math.round(x * 65535)));
+  const top = (which === 1 ? [['head', 1] as [string, number]] : [...weights[p]]).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const all = top.reduce((s, [, w]) => s + w, 0);
+  let rest = 255;
+  top.forEach(([name, w], k) => {
+    const id = BONES.indexOf(name);
+    if (id < 0) throw new Error(`No bone called ${name}`);
+    bones[i * 4 + k] = id;
+    rest -= share[i * 4 + k] = Math.round((w / all) * 255);
+  });
+  share[i * 4] += rest;
+  kind[i * 2] = which === 1 ? -127 : Math.max(-127, Math.min(127, Math.round(suit[p] * 2000)));
+  kind[i * 2 + 1] = which;
+});
+const parts = [place, picture, bones, share, kind, new Uint16Array(index), new Uint16Array(simple)];
+const about = Buffer.from(JSON.stringify({ points: count, triangles: index.length / 3, simple: simple.length / 3, joints: Object.fromEntries(Object.entries(joints).map(([n, p]) => [n, p.map((x) => +x.toFixed(4))])) }));
+const pad = (b: Buffer) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, 32)]);
+const size = Buffer.alloc(4);
+size.writeUInt32LE(pad(about).length);
+const file = Buffer.concat([size, pad(about), ...parts.map((a) => pad(Buffer.from(a.buffer, a.byteOffset, a.byteLength)))]);
+writeFileSync(new URL('../src/render/body/surfer.bin', import.meta.url), file);
+console.log(`${count} points, ${index.length / 3} triangles, ${simple.length / 3} in the simple one, ${(file.length / 1024).toFixed(0)} KB`);
+const len = (a: string, b: string) => Math.hypot(...sub(joints[a], joints[b])).toFixed(3);
+console.log('thigh', len('hipL', 'kneeL'), 'shin', len('kneeL', 'footL'), 'ankle', joints.footL[1].toFixed(3), 'upper', len('shoulderL', 'elbowL'), 'fore', len('elbowL', 'handL'), 'hips', joints.hipL, 'shoulder', joints.shoulderL, 'neck', joints.neck1, 'head', joints.head);

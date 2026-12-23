@@ -1,161 +1,273 @@
-import { CapsuleGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
-import { smoothstep } from '../sim/math.ts';
+import { Bone, Group, Matrix4, Quaternion, Skeleton as Bones, SkinnedMesh, Vector3, type WebGLRenderer } from 'three';
+import { clamp, smoothstep } from '../sim/math.ts';
 import { ARMS_REACH, DRAWN_LOWER, FOOT_SPREAD, HELD_AT, STANCE_CENTRE } from '../sim/world.ts';
-import { lieDown } from './paddler.ts';
+import { BONES } from './body/bones.ts';
+import { theBody } from './body/bodyFile.ts';
+import { settle } from './body/settle.ts';
+import { joint, Skeleton } from './body/skeleton.ts';
+import { suitMaterial } from './body/skin.ts';
+import { copyStance, emptyStance, mixStances, type Stance } from './body/stance.ts';
+import { Sway } from './body/sway.ts';
+import { lying } from './paddler.ts';
 import type { Pose } from './pose.ts';
 
 export const UP = new Vector3(0, 1, 0);
-export const THIGH = 0.49;
-export const SHIN = 0.49;
-export const UPPER_ARM = 0.29;
-export const FOREARM = 0.29;
-/** How long the hands take to leave the handle, s. */
-const LET_GO = 0.3;
+/** From the middle of the board up to the deck under the feet, m. */
+const DECK = 0.024;
+/** How long one kind of pose takes to become another, s. */
+const CHANGE = 0.35;
+/** The rider's arms, back and head swing this many times a second, and how calmly. */
+const ARMS = [2.6, 0.55] as const;
+const BACK = [2.2, 0.6] as const;
+/** The share of a jolt that the arms feel, and the most of it, m/s2. */
+const JOLT = 0.35;
+const MOST_JOLT = 25;
 
-/** Where a knee or elbow goes, given both ends, the two lengths and the way it bends. */
-export function joint(from: Vector3, to: Vector3, a: number, b: number, bend: Vector3, out: Vector3): Vector3 {
-  const line = to.clone().sub(from);
-  const distance = Math.max(0.05, line.length());
-  line.divideScalar(distance);
-  const along = Math.min(distance, (distance * distance + a * a - b * b) / (2 * distance));
-  const off = Math.sqrt(Math.max(0, a * a - along * along));
-  const side = bend.clone().addScaledVector(line, -bend.dot(line));
-  if (side.lengthSq() < 1e-6) side.set(0, 0, 1);
-  return out.copy(from).addScaledVector(line, along).addScaledVector(side.normalize(), off);
+/** The board's own directions, where the rider stands on it, and the rider's middle, in picture space. */
+export interface Ground {
+  nose: Vector3;
+  top: Vector3;
+  side: Vector3;
+  board: Vector3;
+  middle: Vector3;
 }
 
-/** A plain mannequin. Its feet and hips come from the physics, and the rest is worked out from those. */
+export function groundOf(pose: Pose, originX: number): Ground {
+  const turn = new Matrix4().makeRotationFromQuaternion(new Quaternion(...pose.boardRot));
+  const at = (p: ArrayLike<number>) => new Vector3(p[0] - originX, p[1], p[2]);
+  const column = (i: number) => new Vector3().setFromMatrixColumn(turn, i);
+  return { nose: column(0), top: column(1), side: column(2), board: at(pose.boardPos), middle: at(pose.riderPos) };
+}
+
+/**
+ * The rider: a whole body on a skeleton. The feet and the middle of the body come from the physics, and the rest is
+ * worked out from those. This one holds a tow handle or hangs from a kite.
+ */
 export class RiderFigure {
   readonly group = new Group();
-  readonly limbs: Record<string, Mesh> = {};
-  readonly head: Mesh;
-  private readonly suit = new MeshStandardMaterial({ color: '#e4572e', roughness: 0.7 });
-  protected readonly dark = new MeshStandardMaterial({ color: '#1d2b33', roughness: 0.8 });
-  protected readonly skin = new MeshStandardMaterial({ color: '#c98f6b', roughness: 0.8 });
-  protected time = 0;
-  /** How far from the physics' own middle of the body the hips are drawn, m. */
-  protected readonly sunk = new Vector3();
   /** Where the hands hold the rope, in picture space. */
   readonly handle = new Vector3();
-  /** Where the hands were, from the hips, when they last held it, and how long ago that is, s. */
-  private readonly held = [new Vector3(), new Vector3()];
-  private freeFor = Infinity;
+  protected skeleton: Skeleton | null = null;
+  protected time = 0;
+  /** Time since the last picture, s. */
+  protected took = 0;
+  /** True for the first picture after a restart. */
+  protected fresh = true;
+  private readonly bones = BONES.map(() => new Bone());
+  private readonly bends = { value: new Float32Array(BONES.length) };
+  private mesh: SkinnedMesh | null = null;
+  private readonly now = emptyStance();
+  private readonly before = emptyStance();
+  private readonly drawn = emptyStance();
+  private changed = 1;
+  private mode: Pose['mode'] = 'riding';
+  private restarts = -1;
+  private readonly hands = [new Sway(...ARMS), new Sway(...ARMS)];
+  private readonly feet = [new Sway(3, 0.6), new Sway(3, 0.6)];
+  private readonly back = new Sway(...BACK);
+  private readonly velocity = new Vector3();
+  private readonly last = new Vector3();
 
-  constructor() {
-    const limb = (name: string, radius: number, material: MeshStandardMaterial) => {
-      const mesh = new Mesh(new CapsuleGeometry(radius, 1, 4, 10), material);
-      mesh.castShadow = true;
-      this.limbs[name] = mesh;
-      this.group.add(mesh);
-    };
-    for (const side of ['F', 'B']) {
-      limb(`thigh${side}`, 0.078, this.dark);
-      limb(`shin${side}`, 0.056, this.dark);
-      limb(`foot${side}`, 0.042, this.skin);
-      limb(`upper${side}`, 0.047, this.suit);
-      limb(`fore${side}`, 0.038, this.skin);
-    }
-    limb('torso', 0.142, this.suit);
-    limb('waist', 0.125, this.dark);
-    limb('neck', 0.052, this.skin);
-    this.head = new Mesh(new SphereGeometry(0.115, 18, 14), this.skin);
-    this.head.castShadow = true;
-    this.group.add(this.head);
+  constructor(renderer: WebGLRenderer) {
+    void theBody().then((body) => {
+      this.skeleton = new Skeleton(body.joints);
+      this.mesh = new SkinnedMesh(body.full, suitMaterial(renderer, body, this.bends));
+      this.mesh.bind(new Bones(this.bones, this.bones.map(() => new Matrix4())), new Matrix4());
+      // It is drawn wherever its bones are, which three can't tell from the mesh.
+      this.mesh.frustumCulled = false;
+      this.mesh.castShadow = this.mesh.receiveShadow = true;
+      this.group.add(this.mesh);
+    });
   }
-
-  readonly stretch = (name: string, a: Vector3, b: Vector3): void => {
-    const mesh = this.limbs[name];
-    const line = b.clone().sub(a);
-    const size = Math.max(0.01, line.length());
-    mesh.position.copy(a).addScaledVector(line, 0.5);
-    mesh.quaternion.setFromUnitVectors(UP, line.divideScalar(size));
-    mesh.scale.y = size;
-  };
 
   update(pose: Pose, originX: number, tow: Vector3, dt: number): void {
     this.time += dt;
-    const at = (p: ArrayLike<number>) => new Vector3(p[0] - originX, p[1], p[2]);
-    const hips = at(pose.riderPos).add(this.sunk);
-    const feet = [new Vector3(), new Vector3()];
-    const knees = [new Vector3(), new Vector3()];
-    const hands = [new Vector3(), new Vector3()];
-    const facing = new Vector3();
-    const spine = new Vector3();
-    const toes = new Vector3();
-    const bend = [new Vector3(), new Vector3()];
-
-    if (pose.mode === 'riding' || pose.mode === 'paddling') {
-      const turn = new Matrix4().makeRotationFromQuaternion(new Quaternion(...pose.boardRot));
-      const nose = new Vector3().setFromMatrixColumn(turn, 0);
-      const top = new Vector3().setFromMatrixColumn(turn, 1);
-      const side = new Vector3().setFromMatrixColumn(turn, 2);
-      const board = at(pose.boardPos);
-      feet.forEach((foot, i) => {
-        const x = STANCE_CENTRE + (i === 0 ? 1 : -1) * FOOT_SPREAD * 0.85;
-        foot.copy(board).addScaledVector(nose, x).addScaledVector(top, 0.1);
-      });
-      const legs = hips.clone().sub(feet[0].clone().add(feet[1]).multiplyScalar(0.5));
-      const crouch = Math.min(1, Math.max(0, (0.86 - legs.length()) / 0.4));
-      toes.copy(side);
-      const pull = tow.clone().sub(hips).setY(0).normalize();
-      // Upright shoulders over leaning legs, folding forward in a crouch.
-      facing.copy(side).multiplyScalar(0.55).add(pull.clone().multiplyScalar(pose.roped ? 0.9 : 0.45)).setY(0).normalize();
-      spine.copy(legs).normalize().multiplyScalar(0.55).addScaledVector(UP, 0.55).addScaledVector(facing, 0.1 + 0.55 * crouch).normalize();
-      const tilt = new Vector3(...pose.bodyTilt);
-      spine.applyAxisAngle(tilt.clone().normalize(), tilt.length());
-      bend[0].copy(side).addScaledVector(nose, 0.55);
-      bend[1].copy(side).addScaledVector(nose, 0.05);
-    } else {
-      const turn = new Quaternion(...pose.bodyRot);
-      const local = (x: number, y: number, z: number) => new Vector3(x, y, z).applyQuaternion(turn);
-      const kick = pose.mode === 'swimming' ? 0.14 * Math.sin(this.time * 4) : 0.12 * Math.sin(this.time * 11);
-      feet[0].copy(hips).add(local(0.12 + kick, -0.86, 0.2));
-      feet[1].copy(hips).add(local(-0.1 - kick, -0.84, -0.2));
-      facing.copy(local(1, 0, 0));
-      spine.copy(local(0.05, 1, 0)).normalize();
-      toes.copy(facing);
-      bend[0].copy(facing);
-      bend[1].copy(facing);
-    }
-
-    const shoulderLine = new Vector3().crossVectors(facing, spine).normalize();
-    const chest = hips.clone().addScaledVector(spine, 0.4);
-    const neck = hips.clone().addScaledVector(spine, 0.5);
-    this.head.position.copy(hips).addScaledVector(spine, 0.7).addScaledVector(facing, 0.03);
-
+    this.took = dt;
+    this.fresh = pose.restarts !== this.restarts;
+    this.restarts = pose.restarts;
+    const ground = groundOf(pose, originX);
     const holding = pose.mode === 'riding' && pose.roped;
-    this.handle.copy(hips).addScaledVector(spine, HELD_AT).add(tow.clone().sub(hips).normalize().multiplyScalar(0.5));
+    this.holdAt(pose, ground, tow);
+    const { skeleton, now, before, drawn } = this;
+    if (!skeleton) return;
+
+    // Poses are kept from the middle of the body, so one can turn into another while everything moves.
+    if (this.fresh) this.changed = 1;
+    else if (pose.mode !== this.mode && !(pose.mode === 'riding' && this.mode === 'paddling')) {
+      copyStance(drawn, before);
+      this.changed = 0;
+    }
+    this.mode = pose.mode;
+    this.changed = Math.min(1, this.changed + dt / CHANGE);
+
+    if (pose.mode === 'crashed' || pose.mode === 'swimming') this.loose(pose, ground, now);
+    else {
+      if (pose.mode === 'riding' || pose.rise > 0.05) this.stand(pose, ground, tow, now, skeleton);
+      if (pose.mode === 'paddling') lying(pose, ground, now);
+    }
+    const back = ground.middle.clone().negate();
+    copyStance(now, now, back);
+    if (this.changed < 1) mixStances(before, now, smoothstep(0, 1, this.changed), now);
+    copyStance(now, drawn);
+
+    this.swing(pose, dt, holding);
+    copyStance(drawn, now, ground.middle);
+    skeleton.solve(now);
+    skeleton.move(this.bones, this.bends.value);
+    if (holding) {
+      const grip = (s: 'L' | 'R') => skeleton.at(`hand${s}`, `finger31${s}`).addScaledVector(now.palms[s === 'L' ? 0 : 1], skeleton.held[1]);
+      this.handle.copy(grip('L')).add(grip('R')).multiplyScalar(0.5);
+    }
+  }
+
+  /** Arms and back have weight of their own: they come after the rest of the body, and settle. */
+  private swing(pose: Pose, dt: number, holding: boolean): void {
+    const { drawn, hands, feet, back, velocity, last } = this;
+    if (this.fresh) for (const sway of [...hands, ...feet, back]) sway.cut();
+    const middle = new Vector3(...pose.riderPos);
+    const jolt = new Vector3();
+    if (!this.fresh && dt > 1e-4) {
+      const speed = middle.clone().sub(last).divideScalar(dt);
+      jolt.copy(velocity).sub(speed).divideScalar(Math.max(dt, 1 / 60)).clampLength(0, MOST_JOLT).multiplyScalar(JOLT);
+      velocity.lerp(speed, 1 - Math.exp(-dt / 0.05));
+    } else if (this.fresh) velocity.set(...pose.boardVel);
+    last.copy(middle);
+    const loose = pose.mode === 'crashed' || pose.mode === 'swimming';
+    drawn.chestUp.copy(back.follow(drawn.chestUp, dt)).normalize();
+    drawn.hands.forEach((hand, i) => {
+      if (holding) hands[i].cut();
+      hand.copy(hands[i].follow(hand, dt, jolt));
+    });
+    drawn.feet.forEach((foot, i) => {
+      if (!loose) feet[i].cut();
+      foot.copy(feet[i].follow(foot, dt, jolt));
+    });
+  }
+
+  /** Where the rope or the kite's bar is held. */
+  private holdAt(pose: Pose, { side, middle }: Ground, tow: Vector3): void {
+    const pull = tow.clone().sub(middle).normalize();
+    const facing = side.clone().multiplyScalar(0.55).addScaledVector(pull, 0.9).setY(0).normalize();
+    this.handle.copy(middle).addScaledVector(UP, HELD_AT * 0.9).addScaledVector(pull, 0.5);
     // Drawn all the way in, it is held just in front of the hip.
-    this.handle.lerp(hips.clone().addScaledVector(spine, HELD_AT - DRAWN_LOWER).addScaledVector(facing, 0.19), pose.armsIn / ARMS_REACH);
-    this.freeFor = holding ? 0 : this.freeFor + dt;
-    hands.forEach((hand, i) => {
-      const out = i === 0 ? -1 : 1;
+    this.handle.lerp(middle.clone().addScaledVector(UP, HELD_AT - DRAWN_LOWER).addScaledVector(facing, 0.22), pose.armsIn / ARMS_REACH);
+  }
+
+  /** Puts a foot flat on the deck. `along` is from the middle of the board. `lift` raises the heel, rad. */
+  protected plant(stance: Stance, i: 0 | 1, { nose, top, board }: Ground, along: number, toes: Vector3, lift: number, skeleton: Skeleton): void {
+    const right = new Vector3().crossVectors(toes, top).normalize();
+    const flat = new Vector3().crossVectors(top, right).normalize();
+    const ball = skeleton.joints.toesL.x - skeleton.joints.footL.x;
+    const deck = board.clone().addScaledVector(nose, along).addScaledVector(top, DECK + 0.03 * along * along);
+    // The foot turns about its ball, which stays down.
+    const down = deck.clone().addScaledVector(flat, ball - skeleton.arch);
+    const point = flat.clone().multiplyScalar(Math.cos(lift)).addScaledVector(top, -Math.sin(lift));
+    const instep = new Vector3().crossVectors(right, point).normalize();
+    stance.toes[i].copy(point);
+    stance.insteps[i].copy(instep);
+    stance.feet[i].copy(down).addScaledVector(point, -ball).addScaledVector(instep, skeleton.ankle);
+    stance.toeBend[i] = lift;
+  }
+
+  /** Closes a hand round something at `point`, with the fingers coming from the wrist along `way`. */
+  protected hold(stance: Stance, i: 0 | 1, point: Vector3, way: Vector3, palm: Vector3, skeleton: Skeleton): void {
+    const across = palm.clone().addScaledVector(way, -palm.dot(way)).normalize();
+    stance.hands[i].copy(point).addScaledVector(way, -skeleton.held[0]).addScaledVector(across, -skeleton.held[1]);
+    stance.fingers[i].copy(way);
+    stance.palms[i].copy(across);
+    stance.grip[i] = 1;
+  }
+
+  /** The pose of someone standing on the board. */
+  protected stand(pose: Pose, ground: Ground, tow: Vector3, out: Stance, skeleton: Skeleton): void {
+    const { nose, top, side, board, middle } = ground;
+    const spread = FOOT_SPREAD * 0.85;
+    this.plant(out, 0, ground, STANCE_CENTRE + spread, side.clone().addScaledVector(nose, 0.35), 0, skeleton);
+    this.plant(out, 1, ground, STANCE_CENTRE - spread, side.clone().addScaledVector(nose, -0.05), 0, skeleton);
+    const legs = middle.clone().sub(board).addScaledVector(nose, -STANCE_CENTRE);
+    const low = clamp((0.95 - legs.length()) / 0.45, 0, 1);
+    const pull = tow.clone().sub(middle).setY(0).normalize();
+    // Upright shoulders over leaning legs, folding forward in a crouch.
+    const facing = side.clone().multiplyScalar(0.55).addScaledVector(pull, pose.roped ? 0.9 : 0.45).normalize();
+    const body = legs.clone().normalize();
+    const spine = body.clone().multiplyScalar(0.5).addScaledVector(UP, 0.55).addScaledVector(facing, 0.08 + 0.6 * low).normalize();
+    const tilt = new Vector3(...pose.bodyTilt);
+    if (tilt.lengthSq() > 1e-8) spine.applyAxisAngle(tilt.clone().normalize(), tilt.length());
+    out.chestUp.copy(spine);
+    out.chestFacing.copy(facing).addScaledVector(spine, -facing.dot(spine)).normalize();
+    out.hipsUp.copy(spine).add(body).normalize();
+    out.hipsFacing.copy(side).addScaledVector(facing, 0.8).normalize();
+    out.look.copy(pose.roped ? pull : nose).addScaledVector(facing, 0.25).normalize().setY(-0.08).normalize();
+    out.crown.copy(UP).addScaledVector(spine, 0.6).normalize();
+    out.knees[0].copy(side).addScaledVector(nose, 0.45).addScaledVector(top, 0.2);
+    out.knees[1].copy(side).addScaledVector(nose, 0.1).addScaledVector(top, 0.2);
+
+    const right = new Vector3().crossVectors(out.chestFacing, spine).normalize();
+    const holding = pose.mode === 'riding' && pose.roped;
+    ([0, 1] as const).forEach((i) => {
+      const away = i === 0 ? -1 : 1;
+      out.elbows[i].copy(UP).multiplyScalar(-1).addScaledVector(right, away * 0.75).addScaledVector(out.chestFacing, -0.35).normalize();
       if (holding) {
-        hand.copy(this.handle).addScaledVector(shoulderLine, out * 0.13);
-        this.held[i].subVectors(hand, hips);
+        const way = tow.clone().sub(middle).normalize().addScaledVector(UP, -0.12).normalize();
+        this.hold(out, i, this.handle.clone().addScaledVector(right, away * 0.1), way, UP.clone().negate().addScaledVector(way, -0.15), skeleton);
       } else {
-        const wave = pose.mode === 'crashed' ? 0.3 * Math.sin(this.time * 13 + i * 2) : 0.06 * Math.sin(this.time * 3 + i);
-        hand.copy(chest).addScaledVector(shoulderLine, out * 0.55).addScaledVector(spine, 0.02 + wave + 0.35 * pose.flail).addScaledVector(facing, 0.15);
-        hand.lerp(hips.clone().add(this.held[i]), 1 - smoothstep(0, LET_GO, this.freeFor));
+        const beat = 0.06 * Math.sin(this.time * 3 + i) + 0.3 * pose.flail;
+        out.hands[i].copy(out.hips).addScaledVector(spine, 0.36 + beat).addScaledVector(right, away * 0.52).addScaledVector(out.chestFacing, 0.2);
+        const shoulder = out.hips.clone().addScaledVector(spine, 0.46).addScaledVector(right, 0.2 * away);
+        this.easyHand(out, i, shoulder, UP.clone().negate().addScaledVector(right, 0.2 * away).normalize(), 0.15, skeleton);
       }
     });
+    settle(out, middle, skeleton, holding);
+  }
 
-    (['F', 'B'] as const).forEach((name, i) => {
-      const out = i === 0 ? 1 : -1;
-      const legLine = feet[0].clone().sub(feet[1]).normalize();
-      const hip = hips.clone().addScaledVector(legLine, out * 0.09).addScaledVector(spine, -0.03);
-      joint(hip, feet[i], THIGH, SHIN, bend[i], knees[i]);
-      this.stretch(`thigh${name}`, hip, knees[i]);
-      this.stretch(`shin${name}`, knees[i], feet[i]);
-      this.stretch(`foot${name}`, feet[i].clone().addScaledVector(toes, -0.07), feet[i].clone().addScaledVector(toes, 0.13));
-      const shoulder = chest.clone().addScaledVector(shoulderLine, (i === 0 ? -1 : 1) * 0.185);
-      const elbow = joint(shoulder, hands[i], UPPER_ARM, FOREARM, spine.clone().negate().addScaledVector(shoulderLine, (i === 0 ? -1 : 1) * 0.5), new Vector3());
-      this.stretch(`upper${name}`, shoulder, elbow);
-      this.stretch(`fore${name}`, elbow, hands[i]);
+  /** An open hand that carries on from the forearm, a little up from it. `shoulder` is where the arm hangs from. */
+  protected easyHand(stance: Stance, i: 0 | 1, shoulder: Vector3, palm: Vector3, lift: number, skeleton: Skeleton): void {
+    const elbow = joint(shoulder, stance.hands[i], skeleton.upper, skeleton.fore, stance.elbows[i]);
+    this.openHand(stance, i, stance.hands[i].clone().sub(elbow).normalize().addScaledVector(palm, -lift), palm);
+  }
+
+  /** An open hand, palm down, with the fingers along `way`. */
+  protected openHand(stance: Stance, i: 0 | 1, way: Vector3, palm: Vector3 = UP.clone().negate()): void {
+    stance.fingers[i].copy(way).normalize();
+    stance.palms[i].copy(palm).addScaledVector(stance.fingers[i], -palm.dot(stance.fingers[i])).normalize();
+    stance.grip[i] = 0;
+  }
+
+  /** The pose of someone in the water, falling or swimming. */
+  private loose(pose: Pose, { middle }: Ground, out: Stance): void {
+    const turn = new Quaternion(...pose.bodyRot);
+    const way = (x: number, y: number, z: number) => new Vector3(x, y, z).applyQuaternion(turn);
+    const swims = pose.mode === 'swimming';
+    const t = this.time;
+    out.hips.copy(middle).add(way(-0.03, -0.12, 0));
+    out.hipsUp.copy(way(0.08, 1, 0)).normalize();
+    out.hipsFacing.copy(way(1, 0, 0));
+    out.chestUp.copy(way(swims ? 0.18 : 0.3, 1, 0)).normalize();
+    out.chestFacing.copy(way(1, -0.2, 0)).normalize();
+    out.look.copy(way(1, swims ? 0.05 : -0.35, 0)).normalize();
+    out.crown.copy(way(0.2, 1, 0)).normalize();
+    ([0, 1] as const).forEach((i) => {
+      const away = i === 0 ? -1 : 1;
+      // Swimmers tread water: hands sweep out and in just under the surface, and the legs circle.
+      const beat = swims ? t * 4.2 + i * Math.PI : t * 9 + i * 2.1;
+      const [s, c] = [Math.sin(beat), Math.cos(beat)];
+      if (swims) {
+        const sweep = Math.sin(t * 3.1);
+        out.hands[i].copy(middle).add(way(0.34 + 0.06 * sweep, 0.22 + 0.03 * Math.cos(t * 3.1), away * (0.42 + 0.14 * sweep)));
+        this.openHand(out, i, way(0.7, -0.1, away * 0.8), way(0, -1, away * 0.35 * Math.cos(t * 3.1)));
+        out.feet[i].copy(middle).add(way(-0.12 + 0.16 * c, -0.72 + 0.08 * s, away * (0.2 + 0.07 * s)));
+        out.toes[i].copy(way(0.7, -0.7, away * 0.2)).normalize();
+      } else {
+        out.hands[i].copy(middle).add(way(0.16 + 0.12 * c, 0.42 + 0.16 * s, away * (0.55 + 0.05 * c)));
+        this.openHand(out, i, way(0.3 + 0.3 * c, 0.4 + 0.4 * s, away), way(0.4, -1, 0));
+        out.feet[i].copy(middle).add(way(-0.06 - 0.14 * away + 0.12 * s, -0.8 + 0.08 * c, away * 0.22));
+        out.toes[i].copy(way(0.5, -0.85, 0)).normalize();
+      }
+      out.insteps[i].copy(way(0.85, 0.5, 0)).addScaledVector(out.toes[i], -way(0.85, 0.5, 0).dot(out.toes[i])).normalize();
+      out.toeBend[i] = -0.15;
+      out.knees[i].copy(way(1, 0.1, away * 0.35)).normalize();
+      out.elbows[i].copy(way(-0.5, -0.6, away * 0.7)).normalize();
+      out.grip[i] = 0.12;
     });
-    this.stretch('waist', hips.clone().addScaledVector(spine, -0.02), hips.clone().addScaledVector(spine, 0.16));
-    this.stretch('neck', hips.clone().addScaledVector(spine, 0.44), this.head.position);
-    this.stretch('torso', hips.clone().addScaledVector(spine, 0.2), neck.addScaledVector(spine, -0.08));
-    if (pose.mode === 'paddling') lieDown(this, pose, originX);
   }
 }

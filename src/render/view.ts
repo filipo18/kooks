@@ -43,9 +43,9 @@ export class View {
   /** Light from all round, off the water and off it. */
   private readonly ropeLight;
   readonly film: Film;
-  private readonly surfer = new SurferFigure();
+  private readonly surfer: SurferFigure;
   private readonly paddleCamera = new PaddleCamera();
-  private readonly rider = new RiderFigure();
+  private readonly rider: RiderFigure;
   private readonly tow = new Tow(TOW_HEIGHT);
   private readonly kite = new KiteFigure();
   private readonly streaks = new WindStreaks();
@@ -64,6 +64,8 @@ export class View {
   constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
+    this.surfer = new SurferFigure(this.renderer);
+    this.rider = new RiderFigure(this.renderer);
 
     const { scene, sun } = this;
     this.sky = new Mesh(new SphereGeometry(700, 24, 24), new MeshBasicMaterial({ map: skyTexture(), side: BackSide, fog: false, depthWrite: false }));
