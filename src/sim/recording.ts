@@ -50,7 +50,8 @@ export function* playback(recording: Recording): Generator<Controls> {
   for (const [steps, controls] of recording.runs) for (let i = 0; i < steps; i++) yield controls;
 }
 
-export function replay(recording: Recording): World {
+/** Rides it again on a new world, and shows each() the world after every step. */
+export function replay(recording: Recording, each?: (world: World) => void): World {
   const world = new World({ tuning: { ...recording.tuning }, assists: recording.assists, switches: recording.switches, seed: recording.seed });
   let step = 0;
   let change = 0;
@@ -59,6 +60,7 @@ export function replay(recording: Recording): World {
       applySetting(world, recording.changes[change][1], recording.changes[change][2]);
     }
     world.step(controls);
+    each?.(world);
     step++;
   }
   return world;

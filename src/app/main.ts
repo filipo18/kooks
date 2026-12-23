@@ -7,16 +7,26 @@ import type { Setting } from '../sim/recording.ts';
 import { defaultTuning } from '../sim/tuning.ts';
 import type { Switches } from '../sim/world.ts';
 import { Game } from './game.ts';
+import { Hints, type Hint } from './hints.ts';
 import { KiteReadout } from './kiteReadout.ts';
 import { Meter } from './meter.ts';
 import { Panel } from './panel.ts';
-import { again, direction, ended, paddling } from './words.ts';
+import { again, called, direction, earned, ended, hinted, paddling, standing } from './words.ts';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = find<HTMLCanvasElement>('view');
 const cover = find('cover');
 const coverAction = find('cover-action');
 const message = find('message');
+const score = find('score');
+const told = find('told');
+const after = find('after');
+const move = find('move');
+const hint = find('hint');
+/** The name of a move stays up this long, ms. */
+const MOVE_SHOWN = 1500;
+/** What this browser remembers: the hints the player no longer needs. */
+const LEARNED = 'kooks-learned';
 const panelBox = find('panel');
 const panelButton = find<HTMLButtonElement>('panel-button');
 
@@ -31,8 +41,27 @@ if (!document.createElement('canvas').getContext('webgl2')) {
   start();
 }
 
+/** A browser can refuse to remember things. The hints then start over on the next visit. */
+function remembered(): Hint[] {
+  try {
+    const known: unknown = JSON.parse(localStorage.getItem(LEARNED) ?? '[]');
+    return Array.isArray(known) ? known : [];
+  } catch {
+    return [];
+  }
+}
+
+function remember(done: Iterable<Hint>): void {
+  try {
+    localStorage.setItem(LEARNED, JSON.stringify([...done]));
+  } catch {
+    // Nothing to do about it, and nothing breaks.
+  }
+}
+
 function start(): void {
   const game = new Game(defaultTuning(), { steadyCarving: true, softLanding: true, kiteParking: true, stallRecovery: true });
+  game.hints = new Hints(remembered(), () => remember(game.hints.done));
   const view = new View(canvas, game.tuning);
   const keyboard = new Keyboard();
   const sound = new Sound();
@@ -76,7 +105,7 @@ function start(): void {
   function go(next: State): void {
     if (state === 'broken') return;
     // The ride behind the start screen has been going for a while.
-    if (state === 'waiting' && next === 'playing') game.newRide();
+    if (state === 'waiting' && next === 'playing') game.arrive();
     state = next;
     document.body.dataset.state = next;
     keyboard.releaseAll();
@@ -149,10 +178,29 @@ function start(): void {
   });
 
   const neutral = neutralControls();
-  let said = '';
-  const say = (text: string) => {
-    if (text !== said) message.textContent = said = text;
+  const said = new Map<HTMLElement, string>();
+  /** Touches the page only when there is something new to say. */
+  const write = (where: HTMLElement, text: string) => {
+    if (said.get(where) === text) return;
+    said.set(where, text);
+    where.textContent = text;
   };
+  /** Moves already called out, by this judge, and when the last one was. */
+  let judge = game.judge;
+  let moves = 0;
+  let movedAt = -Infinity;
+  function callMoves(now: number): void {
+    if (game.judge !== judge || game.judge.moves.length < moves) {
+      judge = game.judge;
+      moves = 0;
+    }
+    if (judge.moves.length > moves) {
+      moves = judge.moves.length;
+      write(move, called(judge.moves[moves - 1]));
+      movedAt = now;
+    }
+    move.classList.toggle('shown', now - movedAt < MOVE_SHOWN && !game.watch.ending);
+  }
 
   function frame(now: number): void {
     requestAnimationFrame(frame);
@@ -160,15 +208,28 @@ function start(): void {
     const took = last ? now - last : 0;
     last = now;
     game.frame(took / 1000, () => (state === 'playing' ? keyboard.read() : neutral));
+    if (game.waves.ready) view.prepare(game.waves.ready);
     view.render(game.pose, Math.min(0.1, took / 1000));
     if (state === 'playing') sound.update(game.pose);
     if (took) meter.add(took, game.physicsTime, game.physicsSteps, game.stepper.dropped);
 
-    const { pose, world, watch } = game;
-    speed.textContent = String(Math.round(pose.speed * 3.6));
-    if (!pose.kite) pull.textContent = pose.wave ? '' : pose.roped ? `Tow ${world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
+    const { pose, world, watch, visit } = game;
+    write(speed, String(Math.round(pose.speed * 3.6)));
+    if (!pose.kite) {
+      const text = pose.wave ? standing(world, visit) : pose.roped ? `Tow ${world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
+      // The kite writes here too, so this looks at the page itself.
+      if (pull.textContent !== text) pull.textContent = text;
+    }
     kiteReadout.update(game, view, state === 'playing');
-    say(watch.ending ? `${ended(watch.ending, world)}\n${again(world)}` : paddling(world, watch.caught) || direction(world, watch.length(world)) || kiteReadout.advice(game));
+    const { ride } = game.judge;
+    const points = watch.ending && ride && ride.score !== null ? ride.score.toFixed(1) : '';
+    const text = watch.ending ? ended(watch.ending, world) : paddling(world, watch.caught) || direction(world, watch.length(world)) || kiteReadout.advice(game);
+    write(score, points && `${points} out of 10`);
+    write(told, text);
+    write(after, watch.ending ? [points && ride && `${earned(ride)}${visit.improved ? '. Your best yet' : ''}`, again(world, visit)].filter(Boolean).join('\n') : '');
+    message.hidden = !text;
+    write(hint, !text && game.hints.now ? hinted(game.hints.now, world) : '');
+    callMoves(now);
   }
   document.body.dataset.state = 'waiting';
   requestAnimationFrame(frame);
