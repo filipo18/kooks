@@ -11,11 +11,12 @@ test('weight forward and a back-to-front pump recover speed at the crest', () =>
       const w = start(seed);
       const wave = w.wave!;
       ride(w, 190 / 120);
+      const approach = Math.hypot(...w.riderVel);
       for (let i = 0; i < 120 && w.boardPos[1] < wave.height * 0.69; i++) {
         ride(w, 1 / 120, () => ({ edge: wave.side, crouch: true }));
       }
       expect(w.boardPos[1] / wave.height).toBeGreaterThan(0.6);
-      expect(Math.hypot(...w.riderVel)).toBeLessThan(6);
+      expect(Math.hypot(...w.riderVel)).toBeLessThan(approach - 0.5);
       ride(w, 1, (t) => ({ trim: t < back ? -1 : front }));
       expect(w.mode).toBe('riding');
       return Math.hypot(...w.riderVel);
@@ -49,7 +50,7 @@ test('stalling until the break arrives and tucking forward makes a barrel with a
   let inside = false;
   const lead = () => wave.side * (w.boardPos[2] - wave.breakZ(w.time));
   ride(w, 14, () => {
-    inside ||= lead() < 0.8;
+    inside ||= lead() < 0;
     return inside ? { trim: 1, crouch: true } : { trim: -1 };
   }, () => judge.look(w, null));
   expect(w.mode).toBe('riding');

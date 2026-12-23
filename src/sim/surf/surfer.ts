@@ -150,15 +150,17 @@ export class Surfer {
     const room = pos[0] - wave.crestX(w.time) + uphill * 0.18 - uphill ** 2 / (2 * G);
     const lift = Math.max(0, side * this.edge) * (1 - smoothstep(0.6, 3.1, room)) * smoothstep(0, 2.5, -uphill);
     const drop = smoothstep(0.45, 0.8, pos[1] / wave.height) * (1 - turning) * (1 - smoothstep(0.1, 1.6, over));
-    const push = side * (1.7 * this.release * smoothstep(0, 0.6, climb) + drop * (1.25 * front + 2.2 * this.stroke));
+    const push = side * (1.7 * this.release * smoothstep(0, 0.6, climb) + drop * (1.65 * front + 2.6 * this.stroke));
 
     // Lead the path with the nose. A snap lets the tail go until it slides far enough to catch again.
     const pivot = tail * smoothstep(0.35, 1, turning);
     const skid = smoothstep(0.65, 1.45, Math.abs(slip));
-    const turn = this.edge * clamp((0.8 * speed + 2.7) / arc, 1, 3.2 + t.surfPivot * pivot) * (1 - 0.3 * front);
+    const steer = this.edge * (0.65 + 0.35 * turning);
+    const turn = steer * clamp((0.8 * speed + 2.7) / arc, 1, 3.2 + t.surfPivot * pivot) * (1 - 0.3 * front);
     const rate = (turn + (1 - Math.abs(edge)) * level) * hold;
     const slow = (4 - 1.6 * this.drive) * turning * (1 - smoothstep(3.5, 6.5, speed));
-    const align = 5 - 4.65 * turning + 0.4 * lift + slow + 2.5 * skid - t.surfPivot * pivot;
+    // As the rider comes off the rail, bring the nose back in line with travel through the water.
+    const align = 0.55 + 11.45 * (1 - turning) ** 2 - 0.35 * pivot + 0.4 * lift + slow + 2.5 * skid - t.surfPivot * pivot;
     this.yaw = clamp(-rate - slip * align + push, -4.8, 4.8);
 
     // Lean into the resultant of support against gravity and the sideways push for the arc.

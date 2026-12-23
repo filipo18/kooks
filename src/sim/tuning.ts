@@ -45,7 +45,7 @@ export const TUNING = define({
 
   carveRadius: { group: 'Rider', value: 4.7, min: 3, max: 9, unit: 'm', note: 'Radius of a flowing turn on a wave' },
   snapRadius: { group: 'Rider', value: 1.94, min: 1.5, max: 5, unit: 'm', note: 'Radius off the tail with S' },
-  driveRadius: { group: 'Rider', value: 3.35, min: 2.5, max: 6, unit: 'm', note: 'Radius of a driven turn with Space' },
+  driveRadius: { group: 'Rider', value: 3.6, min: 2.5, max: 6, unit: 'm', note: 'Radius of a driven turn with Space' },
   surfKeys: { group: 'Rider', value: 10, min: 4, max: 20, unit: '1/s', note: 'How quickly an edge or a shift of weight builds on a wave' },
   surfResponse: { group: 'Rider', value: 18, min: 6, max: 25, unit: '1/s', note: 'How quickly the rail bites' },
   surfLeanRate: { group: 'Rider', value: 3.2, min: 1, max: 6, unit: 'rad/s', note: 'How fast the hips cross from rail to rail' },

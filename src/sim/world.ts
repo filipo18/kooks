@@ -1011,8 +1011,14 @@ export class World {
     let slip = 0;
     let wetness = 0;
     let load = 0;
+    const surfing = this.mode === 'riding' ? this.surfer : null;
+    const bite = surfing ? 2 : 1;
     const side = (points: BoardShape['rails'], peak: number, peakAngle: number, soak: number, offset: number) => {
-      const s0 = rot[6], s1 = rot[7], s2 = rot[8];
+      // A buried surf rail cuts a track across the face. The fins still act normal to their own blades.
+      const axis = surfing && points === board.rails ? surfing.r : null;
+      // Air on the fins only partly unloads the rail unless the rider pivots off the tail.
+      const loss = t.gripLoss * this.airDown * (axis ? 0.6 + 0.4 * Math.max(0, -this.trim) : 1);
+      const s0 = axis?.[0] ?? rot[6], s1 = axis?.[1] ?? rot[7], s2 = axis?.[2] ?? rot[8];
       for (const point of points) {
         this.toWorldArm(point.position, arm);
         this.water.sample(p[0] + arm[0], p[1] + arm[1], p[2] + arm[2], this.time, sample);
@@ -1020,8 +1026,8 @@ export class World {
         const wet = smoothstep(offset, soak, sample.depth);
         const speed = this.flowAt(arm);
         const across = u[0] * s0 + u[1] * s1 + u[2] * s2;
-        // A sunken rail bites against sliding away from it, and lets the board move into the turn.
-        if (across * point.side > 0) continue;
+        // On the tow board the edge only bites against sliding away from it.
+        if (!axis && across * point.side > 0) continue;
         const sine = Math.min(1, Math.abs(across) / (speed + 1e-6));
         // Grip rises, peaks at peakAngle, then fades as the slide grows.
         const angle = Math.asin(sine);
@@ -1030,7 +1036,7 @@ export class World {
           slip += wet * angle * Math.sign(across);
           wetness += wet;
         }
-        const strength = ((2 * peak) / peakAngle / (1 + ratio * ratio)) * (1 - t.gripLoss * this.airDown);
+        const strength = ((2 * peak) / peakAngle / (1 + ratio * ratio)) * (1 - loss);
         const k = half * point.area * wet * (speed + 0.1) * strength;
         this.aim(s0, s1, s2, arm);
         this.addDrag(k, sample.velocity[0] * s0 + sample.velocity[1] * s1 + sample.velocity[2] * s2);
@@ -1038,8 +1044,8 @@ export class World {
         if (point.side === 0) load += k * across;
       }
     };
-    side(board.rails, t.railGrip, t.railPeakAngle * DEG, RAIL_HEIGHT, 0);
-    side(board.fins, t.finGrip, t.finPeakAngle * DEG, 0.12, 0.02);
+    side(board.rails, t.railGrip * bite, t.railPeakAngle * DEG, RAIL_HEIGHT, 0);
+    side(board.fins, t.finGrip * bite, t.finPeakAngle * DEG, 0.12, 0.02);
 
     // Fins out of the water carry air back in with them.
     const wet = wetness > 0.05;

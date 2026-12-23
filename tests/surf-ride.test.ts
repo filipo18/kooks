@@ -218,3 +218,24 @@ test('random keys on any wave never break a number', () => {
     }
   });
 });
+
+test('plain and crouched turns redirect travel without throwing the tail out', () => {
+  for (const seed of [0, 1, 3, 4]) {
+    const wave = makeWave(seed);
+    for (const edge of [-1, 1]) {
+      for (const crouch of [false, true]) {
+        const w = on(wave);
+        ride(w, 1.2);
+        const heading = () => Math.atan2(w.boardVel[2], w.boardVel[0]);
+        const start = heading();
+        let slide = 0;
+        ride(w, 0.6, () => ({ edge, crouch }), () => {
+          slide = Math.max(slide, Math.abs(w.telemetry.slide));
+        });
+        expect(slide / DEG).toBeLessThan(14);
+        expect(edge * (heading() - start) / DEG).toBeGreaterThan(30);
+        expect(w.mode).toBe('riding');
+      }
+    }
+  }
+});
