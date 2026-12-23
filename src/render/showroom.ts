@@ -143,7 +143,7 @@ export class Showroom {
       const glance = Math.tanh(5 * Math.sin(1.34 * t)) - Math.sin(t * 0.73);
       model.gaze.value.set(-4 * glance, 1.65 * Math.sin(t * 0.86)).multiplyScalar(0.07 / 180);
       const blink = Math.abs((t + 0.23 * Math.sin(t * 0.81)) % 3.95 - 2.64);
-      model.move(Math.max(0, 1 - blink / 0.105));
+      model.move(Math.max(0, 1 - blink / 0.105), true);
       model.hair.follow(model.head, ZERO, [0, 0, 0.06 * Math.sin(t * 1.4)], !!fresh, dt);
       if (model.body.rider === showing.rider) this.standBoard(showing);
     }

@@ -152,8 +152,10 @@ export const SUIT_FRAGMENT = /* glsl */ `
       vec3 iris = base * (0.42 + noise(vec3(turn * 28.0, far * 0.12, 0.0))) * smoothstep(11.0, 17.0, far);
       iris *= 1.0 - 0.77 * smoothstep(19.0, 22.0, far);
       vec3 colour = mix(iris + 0.004, white, smoothstep(22.0, 24.0, far));
-      colour *= 0.31 + 0.69 * fade(-3.0, 12.0, at.y);
-      colour += 1.38 * line(length(at - vec2(-7.0, 3.0)), 4.7);
+      // Shade under the curved upper lid, leaving the lower iris in the light.
+      float shadow = at.y + 0.007 * at.x * at.x;
+      colour *= 0.17 + 0.83 * fade(-5.0, 8.0, shadow);
+      colour += 1.04 * line(length(at - vec2(-7.0, 3.0)), 4.7);
       outLook = vec4(pow(colour, vec3(1.0 / 2.2)), 0.16);
       outSlopes = vec4(0.5);
       return;
@@ -216,12 +218,15 @@ export const SUIT_FRAGMENT = /* glsl */ `
       }
       // Blood shows through on the cheeks, nose, ears, knuckles and toes.
       float nose = exp(-pow(distance(q, vec3(eye.x + 0.047, eye.y - 0.035, 0.0)) / 0.022, 2.0));
-      float cheek = exp(-pow(distance(q, vec3(eye.x + 0.014, eye.y - 0.035, 0.048)) / 0.03, 2.0));
+      vec3 flush = q - vec3(eye.x + 0.014, eye.y - 0.035, 0.048);
+      flush.y -= 0.31 * flush.z;
+      float cheek = exp(-pow(length(flush * vec3(0.81, 1.38, 0.72)) / 0.03, 2.0));
+      float warmth = (0.25 * nose + 0.2 * cheek) * (0.7 + 0.6 * patches);
       float ear = smoothstep(0.066, 0.078, q.z) * step(head.y - 0.02, q.y);
       float tip = 0.0;
       for (int i = 0; i < 5; i++) tip = max(tip, exp(-pow(distance(q, tips[i]) / 0.018, 2.0)));
       float toe = exp(-pow(distance(q, toes + vec3(0.02, -0.01, 0.0)) / 0.045, 2.0));
-      colour = mix(colour, colour * vec3(1.22, 0.8, 0.74), clamp(0.75 * nose + 0.6 * cheek + 0.6 * ear + 0.7 * tip + 0.5 * toe, 0.0, 1.0));
+      colour = mix(colour, colour * vec3(1.22, 0.8, 0.74), clamp(warmth + 0.6 * ear + 0.7 * tip + 0.5 * toe, 0.0, 1.0));
       // Palms and soles are paler.
       float sole = fade(-0.8, -0.4, vOut.y) * step(q.y, 0.05);
       colour = mix(colour, vec3(0.5, 0.28, 0.19), 0.6 * sole);
@@ -256,20 +261,21 @@ export const SUIT_FRAGMENT = /* glsl */ `
       if (rider == 1 || rider == 3) {
         // The moustache meets the beard at the corners, leaving the top lip clear.
         float grain = noise(p * vec3(620.0, 245.0, 740.0));
-        float fuzz = 0.009 * (rough3(p * 155.0) - 0.5);
+        float fuzz = 0.013 * (rough3(p * 155.0) - 0.5);
         float side = smoothstep(0.008, 0.072, q.z);
-        float beard = fade(-0.009, 0.009, dy + fuzz + 0.015 - 0.054 * side);
+        float beard = fade(-0.014, 0.017, dy + fuzz + 0.015 - 0.054 * side);
         float burns = line(q.x - 0.083, 0.022) * smoothstep(0.052, 0.068, q.z) * fade(-0.009, 0.005, d.y);
         beard = max(beard, burns);
-        beard = max(beard, fade(0.004, 0.009, abs(dy - 0.012 + 0.005 * u + fuzz)) * fade(0.021, 0.03, q.z));
+        beard = max(beard, fade(0.002, 0.01, abs(dy - 0.012 + 0.005 * u + fuzz)) * fade(0.021, 0.03, q.z));
         beard *= smoothstep(0.052, 0.08, q.x) * smoothstep(-0.064, -0.035, dy) * (1.0 - lips);
-        stubble = beard * (rider == 1 ? 0.7 + 0.29 * grain : 0.14 + 0.32 * grain);
+        float density = 0.37 + 0.52 * grain + 0.36 * rough3(p * 77.0);
+        stubble = beard * (rider == 1 ? min(0.97, density) : 0.14 + 0.32 * grain);
         colour = mix(colour, browColour * (0.31 + 1.9 * grain), stubble);
       }
       float hairline = eye.y - 0.045 + 0.064 * smoothstep(-0.116, -0.064, d.x) + 0.056 * smoothstep(-0.048, 0.006, d.x);
       if (rider == 3) hairline += 0.008 * smoothstep(-0.04, 0.01, d.x);
       float temple = line(d.x + 0.042 + d.y * 0.15, 0.013) * smoothstep(0.058, 0.072, q.z) * smoothstep(-0.012, 0.016, d.y);
-      float scalp = smoothstep(-0.006, 0.006, q.y - hairline + 0.007 * (noise(p * 280.0) - 0.5));
+      float scalp = smoothstep(-0.012, 0.009, q.y - hairline + 0.011 * (noise(p * 280.0) - 0.5));
       scalp *= 1.0 - smoothstep(0.077, 0.085, q.z) * fade(eye.y + 0.005, eye.y + 0.024, q.y);
       vec3 roots = rider == 3 ? vec3(0.1, 0.085, 0.08) : browColour;
       colour = mix(colour, roots, 0.94 * max(temple * (0.6 + 0.4 * noise(p * 700.0)), scalp));
