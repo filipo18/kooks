@@ -92,8 +92,10 @@ const STAND_QUICKER = 1.6;
 const STAND_SWING = 5;
 /** Straps can hold the board up against a rider flying off, up to this pull. */
 const STRAP_PULL = 900;
-/** How fast a surfer answers the keys, 1/s. */
-const SURF_KEYS = 10;
+/** Damping on hip velocity relative to the board (N s/m), and on deck spin (N m s).
+ * The same coefficients recover the forces after the implicit step. */
+const SURF_LEGS = 1250;
+const SURF_FEET = 2200;
 /** The bank against the water from which the rail digs in, and where it holds fully, rad. */
 const RAIL_DIGS = 15 * DEG;
 const RAIL_HOLDS = 35 * DEG;
@@ -813,10 +815,10 @@ export class World {
 
   private feelWave(surfer: Surfer, controls: Controls): void {
     const wanted = clamp(controls.edge, -1, 1);
-    this.edge = approach(this.edge, wanted, (wanted * this.edge <= 0 ? 1.5 : 1) * SURF_KEYS * STEP);
-    this.trim = approach(this.trim, clamp(controls.trim, -1, 1), SURF_KEYS * STEP);
+    this.edge = approach(this.edge, wanted, (wanted * this.edge <= 0 ? 1.5 : 1) * this.tuning.surfKeys * STEP);
+    this.trim = approach(this.trim, clamp(controls.trim, -1, 1), this.tuning.surfKeys * STEP);
     rotationMatrix(this.boardRot, this.rot);
-    surfer.feel(this.wave!, this.water, this.time, STEP, this.boardPos, this.riderVel, this.rot, this.telemetry.airborne, controls, this.edge, this.trim, this.tuning);
+    surfer.feel(this, this.rot, controls.crouch, STEP);
     this.legTarget = surfer.legTarget;
   }
 
@@ -994,7 +996,8 @@ export class World {
       lift -= k * into * m1;
       pressed += Math.abs(k * into);
 
-      const skin = half * point.area * wet * speed * (this.surfer && this.mode === 'riding' ? t.skinFriction + t.surfDrag * smoothstep(7, 10, speed) : t.skinFriction) * (1 + covered);
+      const spray = this.surfer && this.mode === 'riding' ? t.surfDrag * smoothstep(7, 10, speed) : 0;
+      const skin = half * point.area * wet * speed * (t.skinFriction + spray) * (1 + covered);
       for (let i = 0; i < 3; i++) {
         this.aim(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0, arm);
         this.addDrag(skin, sample.velocity[i]);
@@ -1444,23 +1447,24 @@ export class World {
     const leg: Vec3 = [0, 0, 0];
     const rising = dot(this.riderVel, n) - surfer.rise;
     const high = dot(riderPos, n) - dot(boardPos, n) - dot(hips, n);
+    // Softer along the normal. Absorb the landing, then let the hips rise on extension.
     const give = t.riderMass * GRAVITY * n[1] + 2500 * high - (880 - 520 * surfer.spring) * clamp(rising, -1, 1);
+    const damp = SURF_LEGS * H;
     for (let i = 0; i < 3; i++) {
       const offset = riderPos[i] - boardPos[i];
       leg[i] = offset - foot[i];
       const push = 9000 * (hips[i] - offset) + give * n[i];
-      const torque = 2200 * spin[i];
+      const torque = SURF_FEET * spin[i];
       this.legForceOnRider[i] = push;
       this.legTwistOnBoard[i] = torque;
       b[i] -= H * push;
       b[i + 6] += H * push;
       b[i + 3] += H * torque;
-      const damp = 1250 * H;
       a[i * N + i] += damp;
       a[(i + 6) * N + i + 6] += damp;
       a[i * N + i + 6] -= damp;
       a[(i + 6) * N + i] -= damp;
-      a[(i + 3) * N + i + 3] += 2200 * H;
+      a[(i + 3) * N + i + 3] += SURF_FEET * H;
     }
     this.telemetry.legLength = length(leg);
     this.telemetry.lean = Math.atan2(dot(leg, r), dot(leg, n));
@@ -1472,8 +1476,8 @@ export class World {
     const offset: Vec3 = [0, 0, 0];
     for (let i = 0; i < 3; i++) {
       offset[i] = riderPos[i] - boardPos[i];
-      force[i] -= 1250 * (x[i + 6] - x[i]);
-      twist[i] -= 2200 * x[i + 3];
+      force[i] -= SURF_LEGS * (x[i + 6] - x[i]);
+      twist[i] -= SURF_FEET * x[i + 3];
     }
     const moment = cross(offset, force);
     for (let i = 0; i < 3; i++) this.bodySpin[i] -= (twist[i] + moment[i]) * H;
@@ -1933,6 +1937,7 @@ export class World {
     const headDepth = sample.depth;
     const { normal } = sample;
     const deckUp = this.surfer ? rot[3] * normal[0] + rot[4] * normal[1] + rot[5] * normal[2] : rot[4];
+    // The deck can cross under the hips on a rail change before the body follows.
     const upright = (body[0] * rot[3] + body[1] * rot[4] + body[2] * rot[5]) / length(body);
 
     this.water.sample(riderPos[0], riderPos[1], riderPos[2], this.time, sample);

@@ -1,40 +1,44 @@
-import type { Controls } from '../controls.ts';
 import { approach, clamp, cross, DEG, dot, length, smoothstep, type Mat3, type Vec3 } from '../math.ts';
 import type { Tuning } from '../tuning.ts';
-import { emptySample, type Water } from '../water.ts';
-import type { SurfWave } from './wave.ts';
+import { emptySample } from '../water.ts';
+import type { World } from '../world.ts';
 
 const G = 9.81;
 const STANDING = 0.87;
 
+/** Ask the legs for a position of the hips and the feet for a rate of turn.
+ * The hull, fins and water decide how much of that turn the pair can follow. */
 export class Surfer {
   readonly n: Vec3 = [0, 1, 0];
   readonly f: Vec3 = [1, 0, 0];
   readonly r: Vec3 = [0, 0, 1];
+  readonly hips: Vec3 = [0, 0, 0];
+  readonly spin: Vec3 = [0, 0, 0];
   private readonly sample = emptySample();
   legTarget = STANDING;
   rise = 0;
+  spring = 0;
   private fresh = true;
   private edge = 0;
   private line = 0;
   private drive = 0;
-  spring = 0;
+  private load = 0;
   private release = 0;
   private crouched = false;
   private lean = 0;
   private bank = 0;
   private pitch = 0;
   private yaw = 0;
-  private back = 0;
+  private ahead = 0;
   private shift = 0;
   private across = 0;
-  private load = 0;
 
   start(legs: number): void {
     this.n.splice(0, 3, 0, 1, 0);
     this.fresh = true;
     this.crouched = false;
-    this.shift = this.across = this.line = this.release = this.edge = this.drive = this.spring = this.yaw = this.load = this.back = 0;
+    this.shift = this.across = this.line = this.edge = 0;
+    this.release = this.drive = this.spring = this.load = 0;
     this.legTarget = legs;
   }
 
@@ -48,82 +52,99 @@ export class Surfer {
     r.splice(0, 3, ...cross(f, n));
   }
 
-  feel(wave: SurfWave, water: Water, time: number, dt: number, pos: Vec3, vel: Vec3, rot: Mat3, airborne: boolean, controls: Controls, edge: number, trim: number, t: Tuning): void {
+  /** With the rail released, steer back to the chosen height. Carry a higher line
+   * to outrun the break, then drop to regain speed if the climb costs too much. */
+  private trimRate(w: World, speed: number, over: number, bent: number, dt: number): number {
+    const { boardPos: pos, riderVel, time, trim, tuning: t } = w;
+    const wave = w.wave!;
+    const side = wave.side;
+    const along = side * riderVel[2];
+    const clear = side * (pos[2] - wave.breakZ(time));
+    const near = 1 - smoothstep(6, 12, clear + 2.2 * (along - wave.peelSpeed(time)));
+    this.line = clamp(this.line + this.edge * Math.abs(this.edge) * side * dt * t.surfLine, 0, 0.64);
+    const pump = bent * (1 - Math.abs(this.edge));
+    const target = 0.11 + Math.max(0.48 * near, this.line * smoothstep(5.5, 7.5, speed), 0.3 * trim, t.surfPump * pump);
+    const descent = clamp(6 * (pos[1] / wave.height - target), -1.2, 1.6);
+    // If the nose has turned back into the break, first get it pointing along the wave.
+    const recover = (2.5 - along) * 1.1 - 4 * (1 - this.f[0]) + Math.min(0, over + 0.6);
+    return side * Math.max(clamp(recover, -3.2, 1.8), clamp(over - descent, -3.2, 2.6));
+  }
+
+  /** Only a full compression into a turn or a climb gives the legs a push to spend. */
+  private bend(crouch: boolean, bent: number, climb: number, airborne: boolean, t: Tuning, dt: number): void {
+    this.release = Math.max(0, this.release - dt * 4);
+    if (this.crouched && !crouch) this.spring = this.release = this.load * bent;
+    this.crouched = crouch;
+    this.load = Math.max(this.load - dt * 3, Math.abs(this.edge), smoothstep(0.1, 0.8, climb));
+    if (airborne || crouch || this.legTarget >= STANDING + this.spring * 0.1) this.spring = 0;
+    const goal = STANDING - (crouch ? t.surfBend : 0) + this.spring * 0.1;
+    this.legTarget = approach(this.legTarget, goal, (t.surfBendRate + this.spring * t.surfPush) * dt);
+  }
+
+  feel(w: World, rot: Mat3, crouch: boolean, dt: number): void {
     const { n, f, r, sample } = this;
-    water.sample(...pos, time, sample);
+    const { boardPos: pos, riderVel: vel, edge, trim, tuning: t } = w;
+    const wave = w.wave!;
+    const side = wave.side;
+    w.water.sample(...pos, w.time, sample);
     const feel = this.fresh ? 1 : 1 - Math.exp(-dt / 0.035);
     for (let i = 0; i < 3; i++) n[i] += (sample.normal[i] - n[i]) * feel;
     const size = length(n) || 1;
     for (let i = 0; i < 3; i++) n[i] /= size;
     this.face(rot);
+    this.rise = dot(sample.velocity, n);
     const through: Vec3 = [vel[0] - sample.velocity[0], vel[1] - sample.velocity[1], vel[2] - sample.velocity[2]];
     const forward = dot(through, f);
     const across = dot(through, r);
     const speed = Math.hypot(forward, across);
     const slip = Math.atan2(across, Math.max(1, forward));
     const hold = smoothstep(0.5, 3.5, speed);
-    const side = wave.side;
     const climb = vel[1] - dot(through, n) * n[1];
-
-    // Without an edge, match the speed of the wave across the face.
-    const height = pos[1] / wave.height;
-    const along = side * vel[2];
-    const clear = side * (pos[2] - wave.breakZ(time));
-    const pace = wave.peelSpeed(time);
-    const near = 1 - smoothstep(6, 12, clear + 2.2 * (along - pace));
-    this.line = clamp(this.line + this.edge * Math.abs(this.edge) * side * dt * 1.7, 0, 0.64);
-    const bent = smoothstep(0.55, 1, (STANDING - this.legTarget) / t.surfBend);
-    const pump = bent * (1 - Math.abs(this.edge));
-    const target = 0.11 + Math.max(0.48 * near, this.line * smoothstep(5.5, 7.5, speed), 0.3 * trim, 0.38 * pump);
-    const line = clamp(6 * (height - target), -1.2, 1.6);
     const over = vel[0] - wave.speed - dot(through, n) * n[0];
-    const shore = clamp((over - line) * 1, -3.2, 2.6);
-    const level = side * Math.max(clamp((2.5 - along) * 1.1 - 4 * (1 - f[0]) + Math.min(0, over + 0.6), -3.2, 1.8), shore);
+    const bent = smoothstep(0.55, 1, (STANDING - this.legTarget) / t.surfBend);
+    const level = this.trimRate(w, speed, over, bent, dt);
 
-    this.release = Math.max(0, this.release - dt * 4);
-    if (this.crouched && !controls.crouch) this.release = this.load * bent;
-    this.drive = approach(this.drive, controls.crouch ? 1 : 0, dt * t.surfResponse);
+    this.drive = approach(this.drive, crouch ? 1 : 0, dt * t.surfResponse);
     this.edge += (edge - this.edge) * (1 - Math.exp(-dt * t.surfResponse * (edge === 0 ? 2 : 1)));
+    this.bend(crouch, bent, climb, w.telemetry.airborne, t, dt);
     const turning = Math.abs(this.edge);
     const tail = Math.max(0, -trim);
     const front = Math.max(0, trim);
     const radius = t.carveRadius + (t.driveRadius - t.carveRadius) * this.drive;
     const arc = radius + (t.snapRadius - radius) * tail;
-    // At the top, lead with the nose and release the rail while there is still room to come down.
+
+    // Unweight before the crest, allowing for the time to change rails and the distance to stop climbing.
     const uphill = Math.min(0, over);
-    const room = pos[0] - wave.crestX(time) + uphill * 0.18 - uphill ** 2 / (2 * G);
+    const room = pos[0] - wave.crestX(w.time) + uphill * 0.18 - uphill ** 2 / (2 * G);
     const lift = Math.max(0, side * this.edge) * (1 - smoothstep(0.6, 3.1, room)) * smoothstep(0, 2.5, -uphill);
+    const push = side * 1.7 * this.release * smoothstep(0, 0.6, climb);
+
+    // Lead the path with the nose. A snap lets the tail go until it slides far enough to catch again.
     const pivot = tail * smoothstep(0.35, 1, turning);
     const skid = smoothstep(0.65, 1.45, Math.abs(slip));
-    const turn = this.edge * clamp((0.8 * speed + 2.7) / arc, 1, 3.2 + 1.15 * pivot) * (1 - 0.3 * front);
+    const turn = this.edge * clamp((0.8 * speed + 2.7) / arc, 1, 3.2 + t.surfPivot * pivot) * (1 - 0.3 * front);
     const rate = (turn + (1 - Math.abs(edge)) * level) * hold;
-    const letGo = this.release * smoothstep(0, 0.6, climb);
-    this.yaw = -rate - slip * (5 - 4.65 * turning + 0.40 * lift + (4 - 1.6 * this.drive) * turning * (1 - smoothstep(3.5, 6.5, speed)) + 2.5 * skid - 1.15 * pivot) + side * 1.7 * letGo;
-    this.yaw = clamp(this.yaw, -4.8, 4.8);
+    const slow = (4 - 1.6 * this.drive) * turning * (1 - smoothstep(3.5, 6.5, speed));
+    const align = 5 - 4.65 * turning + 0.4 * lift + slow + 2.5 * skid - t.surfPivot * pivot;
+    this.yaw = clamp(-rate - slip * align + push, -4.8, 4.8);
 
-    // In a steady turn the push has to hold the rider up and bend the line.
-    const bank = Math.atan2(G * r[1] + (rate * (1 - 1.05 * lift) - side * 3.4 * letGo) * speed, G * Math.max(0.45, n[1]));
-    const limit = (t.surfTilt - 16 * (1 - Math.max(tail, this.drive)) - 10 * this.drive) * DEG;
-    this.bank = clamp(bank, -limit, limit) * hold * (1 - 0.30 * skid * pivot);
-    if (this.fresh) this.lean = Math.atan2(dot([rot[3], rot[4], rot[5]], r), dot([rot[3], rot[4], rot[5]], n));
-    this.lean = approach(this.lean, this.bank * 0.90, 3.2 * dt);
-    this.back = 0.1 * front - tail * (0.2 - 0.14 * turning) - 0.05 * this.release + 0.08 * skid * pivot;
-    this.pitch = (t.surfPitch - 3 * front + tail * (20 - 18 * turning)) * DEG;
-    this.fresh = false;
-
-    this.load = Math.max(this.load - dt * 3, turning, smoothstep(0.1, 0.8, climb));
-    if (this.crouched && !controls.crouch) this.spring = this.release;
-    this.crouched = controls.crouch;
-    if (airborne || this.crouched || this.legTarget >= STANDING + this.spring * 0.10) this.spring = 0;
-    const goal = STANDING - (this.crouched ? t.surfBend : 0) + this.spring * 0.10;
-    this.rise = dot(sample.velocity, n);
-    this.legTarget = approach(this.legTarget, goal, (1.1 + this.spring * t.surfPush) * dt);
+    // Lean into the resultant of support against gravity and the sideways push for the arc.
+    const lateral = (rate * (1 - 1.05 * lift) - 2 * push) * speed;
+    const bank = Math.atan2(G * r[1] + lateral, G * Math.max(0.45, n[1]));
+    const low = t.surfTilt + (t.driveTilt - t.surfTilt) * this.drive;
+    const limit = (low + (t.snapTilt - low) * tail) * DEG;
+    this.bank = clamp(bank, -limit, limit) * hold * (1 - 0.3 * skid * pivot);
+    if (this.fresh) {
+      const up: Vec3 = [rot[3], rot[4], rot[5]];
+      this.lean = Math.atan2(dot(up, r), dot(up, n));
+      this.fresh = false;
+    }
+    this.lean = approach(this.lean, this.bank * 0.9, t.surfLeanRate * dt);
+    this.ahead = 0.1 * front - tail * (0.2 - 0.14 * turning) - 0.05 * this.release + 0.08 * skid * pivot;
+    this.pitch = (t.surfPitch - 3 * front + tail * (t.surfStall * (1 - turning) + 2 * turning)) * DEG;
   }
 
-  /** Hips from the middle of the board, and the spin asked of the board, in world space. */
-  readonly hips: Vec3 = [0, 0, 0];
-  readonly spin: Vec3 = [0, 0, 0];
-
+  /** Shift the hips so the support under the board takes spin back from the arms. */
   stand(rot: Mat3, stance: number, deck: number, wet: number, wound: Vec3, dt: number): void {
     this.face(rot);
     const { n, f, r, hips, spin } = this;
@@ -131,14 +152,19 @@ export class Surfer {
     const bank = Math.atan2(dot(up, r), dot(up, n));
     const pitch = Math.asin(clamp(dot([rot[0], rot[1], rot[2]], n), -1, 1));
     const shift = clamp(dot(wound, [rot[6], rot[7], rot[8]]) * 0.0025, -0.23, 0.16);
-    const across = clamp(-dot(wound, f) * 0.002, -0.15, 0.15);
+    const reach = 0.15 + 0.13 * (1 - this.load) * smoothstep(0.33, 0.55, Math.abs(r[1]));
+    const across = clamp(-dot(wound, f) * 0.002, -reach, reach);
     this.shift += (shift - this.shift) * dt * 12;
     this.across += (across - this.across) * dt * 12;
     const roll = clamp(22 * (this.bank * (0.65 + 0.35 * wet) - bank), -7, 7);
-    const tip = clamp(24 * (this.pitch - pitch + clamp(dot(wound, r) * 0.00055, -0.10, 0.10)), -5, 5);
+    const tip = clamp(24 * (this.pitch - pitch + clamp(dot(wound, r) * 0.00055, -0.1, 0.1)), -5, 5);
+    const yaw = this.yaw + clamp(dot(wound, up) * 0.01, -0.6, 0.6) * (1 - 0.8 * Math.abs(this.edge));
+    const height = 0.92 - 0.41 * this.lean ** 2;
+    const lean = Math.sin(this.lean);
     for (let i = 0; i < 3; i++) {
-      hips[i] = (stance + this.back + this.shift) * f[i] + deck * up[i] + this.legTarget * ((0.92 - 0.41 * this.lean ** 2) * n[i] + Math.sin(this.lean) * r[i]) + this.across * (1 - 0.55 * this.drive) * r[i];
-      spin[i] = roll * f[i] + tip * r[i] + (this.yaw + clamp(dot(wound, up) * 0.01, -0.6, 0.6) * (1 - 0.8 * Math.abs(this.edge))) * n[i];
+      hips[i] = (stance + this.ahead + this.shift) * f[i] + deck * up[i]
+        + this.legTarget * (height * n[i] + lean * r[i]) + this.across * (1 - 0.55 * this.drive) * r[i];
+      spin[i] = roll * f[i] + tip * r[i] + yaw * n[i];
     }
   }
 }
