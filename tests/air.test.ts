@@ -1,19 +1,19 @@
 import { expect, test } from 'vitest';
 import type { Tuning } from '../src/sim/tuning.ts';
-import type { World } from '../src/sim/world.ts';
-import { DEG, ride, ropeOf, world } from './helpers.ts';
+import { ARMS_REACH, DRAWN_LOWER, HELD_AT, type World } from '../src/sim/world.ts';
+import { DEG, random, ride, ropeOf, world } from './helpers.ts';
 
-/** How far the body has tipped towards the tow, and how far the feet trail behind the hips, in degrees and m. */
+/** How far the body has tipped towards the tow, and how far the feet have swung back past straight under the hips, in degrees. */
 function posture(w: World) {
   const x = w.towX - w.riderPos[0];
   const z = -w.riderPos[2];
   const size = Math.hypot(x, z);
-  const behind = [0, 2].map((i) => w.riderPos[i] - w.boardPos[i]);
-  return { tipped: ((w.bodyTilt[0] * z - w.bodyTilt[2] * x) / size) * DEG, trailing: (behind[0] * x + behind[1] * z) / size };
+  const [ahead, up, across] = [0, 1, 2].map((i) => w.riderPos[i] - w.boardPos[i]);
+  return { tipped: ((w.bodyTilt[0] * z - w.bodyTilt[2] * x) / size) * DEG, legs: Math.atan2((ahead * x + across * z) / size, up) * DEG };
 }
 
 /** Cuts back until the rope is slack, and pops just before it catches. */
-function popAsRopeCatches(towSpeed: number, turn: number, back: number, before: number) {
+function popAsRopeCatches(towSpeed: number, turn: number, back: number, before: number, swing = true) {
   const edge = (t: number) => (t < turn ? 1 : t < back ? -1 : 0);
   let slackest = 0;
   let caught = 0;
@@ -25,46 +25,51 @@ function popAsRopeCatches(towSpeed: number, turn: number, back: number, before: 
   });
   expect(caught).toBeGreaterThan(0);
   const pop = caught - before;
-  return watch({ towSpeed }, pop, (t) => ({ edge: edge(t), crouch: t > pop - 0.4 && t < pop }));
+  return watch({ towSpeed }, pop, (t) => ({ edge: edge(t), crouch: t > pop - 0.4 && t < pop }), swing);
 }
 
-/** Rides a plan with one pop in it, and follows the body from take-off until 2 s after landing. */
-function watch(tuning: Partial<Tuning>, pop: number, plan: Parameters<typeof ride>[2]) {
+/** Rides a plan with one pop in it, and follows the body from take-off until 2 s after landing, with or without the legs swinging. */
+function watch(tuning: Partial<Tuning>, pop: number, plan: Parameters<typeof ride>[2], swing = true) {
   const w = world({ tuning });
+  if (!swing) Object.assign(w, { trailLegs: () => 0 });
   let up = 0;
   let down = 0;
-  const seen = { pull: 0, tipped: 0, trailing: [0, 0, 0], standing: Infinity, crash: null as string | null };
+  const seen = { pull: 0, tipped: 0, furthest: 0, legs: { start: 0, most: -90, landing: 0 }, standing: Infinity, crash: null as string | null };
   ride(w, pop + 3, plan, (t) => {
     if (t < pop || seen.crash) return;
     seen.crash = w.crashCause;
     const { airborne, clearance, tension } = w.telemetry;
-    const { tipped, trailing } = posture(w);
+    const { tipped, legs } = posture(w);
     if (!up && clearance > 0.02) {
       up = t;
-      seen.trailing[0] = trailing;
+      seen.legs.start = legs;
     }
-    if (up && !down && airborne) {
+    if (!up) return;
+    if (!down && airborne) {
       seen.pull = Math.max(seen.pull, tension);
       seen.tipped = tipped;
-      seen.trailing[1] = Math.max(seen.trailing[1], trailing);
-      seen.trailing[2] = trailing;
-    } else if (up && t - up > 0.12) down ||= t;
+      seen.legs.most = Math.max(seen.legs.most, legs);
+      seen.legs.landing = legs;
+    } else if (t - up > 0.12) down ||= t;
+    seen.furthest = Math.max(seen.furthest, tipped);
     if (down && Math.hypot(...w.bodyTilt) * DEG > 4) seen.standing = t - down;
   });
   return seen;
 }
 
-test.each([[8, 1.7, 3], [11, 2, 3.6]])('a slack rope that catches in the air tips the body towards it, and the rider stands up again, at %i m/s', (towSpeed, turn, back) => {
-  const { crash, pull, tipped, trailing, standing } = popAsRopeCatches(towSpeed, turn, back, 0.3);
+test.each([[8, 1.7, 3, 6], [11, 2, 3.6, 10]])('a slack rope that catches in the air tips the body towards it, and the rider stands up again, at %i m/s', (towSpeed, turn, back, further) => {
+  const { crash, pull, tipped, furthest, legs, standing } = popAsRopeCatches(towSpeed, turn, back, 0.2);
   expect(crash).toBeNull();
   expect(pull).toBeLessThan(900);
   expect(tipped).toBeGreaterThan(10);
-  expect(tipped).toBeLessThan(35);
+  expect(furthest).toBeGreaterThan(15);
+  expect(furthest).toBeLessThan(35);
   expect(standing).toBeLessThan(1);
-  // The feet swing back with the body, and are home before the board touches down.
-  const [start, most, landing] = trailing;
-  expect(most - start).toBeGreaterThan(0.03);
-  expect(most - landing).toBeGreaterThan(0.02);
+  // The legs fly back, much further than they would by themselves, and are home before the board touches down.
+  const still = popAsRopeCatches(towSpeed, turn, back, 0.2, false).legs;
+  expect(Math.abs(legs.start - still.start)).toBeLessThan(1);
+  expect(legs.most - legs.start).toBeGreaterThan(still.most - still.start + further);
+  expect(legs.landing).toBeLessThan(legs.most - further / 2);
 });
 
 test('a harder pull tips the body more', () => {
@@ -75,6 +80,46 @@ test('a harder pull tips the body more', () => {
   expect(steady.tipped).toBeLessThan(8);
   expect(harder.tipped).toBeGreaterThan(1.3 * steady.tipped);
   expect(hardest.tipped).toBeGreaterThan(1.3 * harder.tipped);
+});
+
+test('hopping and turning on a fast tow never tips the body very far', () => {
+  for (let seed = 1; seed <= 14; seed++) {
+    const next = random(seed * 97);
+    const keys: { until: number; edge: number; pop: number }[] = [];
+    for (let end = 0; end < 12;) {
+      const start = end;
+      end += 0.4 + 2 * next();
+      keys.push({ until: end, edge: [-1, 1, 0, -1, 1][Math.floor(5 * next())], pop: next() < 0.6 ? start + (end - start) * next() : -1 });
+    }
+    const w = world({ seed, tuning: { towSpeed: 14 } });
+    ride(w, 12, (t) => {
+      const { edge, pop } = keys.find(({ until }) => t < until)!;
+      return { edge, crouch: t > pop - 0.4 && t < pop };
+    }, () => {
+      if (w.mode === 'riding') expect(Math.hypot(...w.bodyTilt) * DEG).toBeLessThan(55);
+    });
+  }
+});
+
+test('a body tipped too far to get back up is a fall that says so', () => {
+  const w = ride(world(), 1);
+  w.bodyTilt[2] = -1.2;
+  ride(w, 0.1);
+  expect(w.mode).toBe('riding');
+  w.bodyTilt[2] = -1.4;
+  ride(w, 0.1);
+  expect(w.crashCause).toBe('pulled over');
+});
+
+test('the pull takes hold where the hands are, lower the further in they hold the handle', () => {
+  const w = world();
+  const height = (armsIn: number) => {
+    w.armsIn = armsIn;
+    return w['handleHeight']();
+  };
+  expect(height(0)).toBeCloseTo(HELD_AT, 6);
+  expect(height(ARMS_REACH / 2)).toBeCloseTo(HELD_AT - DRAWN_LOWER / 2, 6);
+  expect(height(ARMS_REACH)).toBeCloseTo(HELD_AT - DRAWN_LOWER, 6);
 });
 
 test('a fall starts from the way the body was tipped, and a restart stands it up', () => {
@@ -92,7 +137,7 @@ test('a fall starts from the way the body was tipped, and a restart stands it up
   expect(Math.hypot(...w.bodyTilt, ...w.tipping)).toBeLessThan(1e-6);
 });
 
-test.each([[8, 1.1], [11, 1.3]])('a pop off a hard edge goes higher than a flat one, if it is timed right, at %i m/s', (towSpeed, times) => {
+test.each([[8, 1.1, 1.03], [11, 1.45, 1.45]])('a pop off a hard edge goes higher than a flat one, if it is timed right, at %i m/s', (towSpeed, times, late) => {
   /** Pops after 1.5 s, with the edge let go this long after the legs start to push. */
   const height = (edge: number, letGo: number) => {
     const w = world({ tuning: { towSpeed } });
@@ -106,6 +151,7 @@ test.each([[8, 1.1], [11, 1.3]])('a pop off a hard edge goes higher than a flat 
   const flat = height(0, 0);
   for (const side of [-1, 1]) {
     expect(height(side, 0)).toBeGreaterThan(times * flat);
+    expect(height(side, 0.05)).toBeGreaterThan(late * flat);
     // Too early and the load has gone. Too late and the legs still push out to the side.
     expect(height(side, -0.4)).toBeLessThan(1.05 * flat);
     expect(height(side, 0.2)).toBeLessThan(flat);

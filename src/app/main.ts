@@ -25,6 +25,7 @@ const CAUSES: Record<CrashCause, string> = {
   flipped: 'The board flipped',
   'hard landing': 'Too hard a landing',
   overstretched: 'You lost the board',
+  'pulled over': 'The pull tipped you over',
 };
 
 function stopWith(text: string): void {

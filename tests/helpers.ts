@@ -61,10 +61,11 @@ export function ride(w: World, seconds: number, plan: (t: number) => Partial<Con
 export function ropeOf(w: World) {
   const rot = new Float64Array(9);
   rotationMatrix(w.boardRot, rot);
-  const x = w.towX - w.riderPos[0];
-  const z = -w.riderPos[2];
+  const over = w.tipped([0, 1, 0]).map((n) => n * w.pullHeight);
+  const x = w.towX - w.riderPos[0] - over[0];
+  const z = -w.riderPos[2] - over[2];
   const turn = (Math.atan2(rot[2], rot[0]) - Math.atan2(z, x)) * DEG;
-  const nearer = w.tuning.ropeLength - Math.hypot(x, TOW_HEIGHT - w.riderPos[1], z);
+  const nearer = w.tuning.ropeLength - Math.hypot(x, TOW_HEIGHT - w.riderPos[1] - over[1] + w.pullHeight, z);
   return {
     slack: nearer - w.armsIn,
     nearer,

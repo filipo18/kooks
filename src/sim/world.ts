@@ -85,7 +85,7 @@ const FULL_FOOTING = 450;
 const LEG_MIN = 0.38;
 const LEG_MAX = 1.06;
 /** Legs that have held a turn go on pushing for about this long as the lean comes off, s. A pop out of the turn uses that. */
-const LEGS_RELAX = 0.25;
+const LEGS_RELAX = 0.4;
 /** While the legs push off, riders letting go of the edge stand up this many times quicker than they lean in, and at most this fast, rad/s. */
 const STAND_QUICKER = 1.6;
 const STAND_SWING = 5;
@@ -103,8 +103,8 @@ const LANDING_LIMIT = 6500;
  * and is there in full at the second, m/s2. The arms give that way over their reach. While the rope is still slack it stands
  * in for the rope dragging through the water: a rider can come back faster than half a metre of arm can take up.
  */
-const SLACK_PULL_FROM = 0.8;
-const SLACK_PULL = 3.8;
+const SLACK_PULL_FROM = 1;
+const SLACK_PULL = 3.4;
 /** How far the rider can draw the handle in to the hip from where a steady pull holds it, m. */
 export const ARMS_REACH = 0.55;
 /** The fastest they can draw it in, m/s, and how long after the pull falls away they start, s. */
@@ -114,21 +114,53 @@ const ARMS_REACTION = 0.12;
 const ARMS_HOLD = 60;
 /** How much weaker a muscle gets as it shortens faster. 4 is the usual measured shape. */
 const ARMS_CURVE = 4;
+/** The most two fully bent arms hold still, N. Men pull just under 200 N an arm with a square elbow (Das and Wang, 2004). */
+const ARMS_STRENGTH = 400;
+/** Drawn out this fast, m/s, they hold this much more, as muscles do. */
+const ARMS_OUT = 2;
+const ARMS_BRAKE = 0.4;
+/** They give only while what is left of the room still stops the rider this gently, m/s2. */
+const ARMS_SPARE = 4;
 /** How far above the hips a pull on the rope takes hold, m. With no water under the feet it tips the body over. */
-const HELD_AT = 0.22;
+export const HELD_AT = 0.22;
+/** Drawn all the way in, the handle is held this much lower, m. */
+export const DRAWN_LOWER = 0.12;
 /** The same for a kite, which pulls on a harness. */
 const HOOKED_AT = 0.1;
-/** Back on the water the hips straighten the body: N m per radian, N m s to calm it, and the most they manage, N m. */
+/** Back on the water the rider stands up again: N m per radian, N m s to calm it. */
 const STRAIGHTEN = 140;
 const STRAIGHTEN_CALM = 50;
-const HIP_STRENGTH = 200;
-/** In the air the arms fight a pull that tips the body by hauling the handle down: N m per radian, N m s, and the most they manage, N m. */
-const HAUL = 150;
-const HAUL_CALM = 25;
+/** The arms do most of that, hauling the handle at most this far below the hips, m. */
+const HAUL_LOW = 0.2;
+/** The hips push off the board for this much of it, N m, and for more when no rope pulls. */
+const HIP_HELP = 2;
+const HIP_ALONE = 30;
+/** In the air the rider goes along with a pull until they would tip this far within this time, rad and s. */
+const LOOSE = 20 * DEG;
+const LOOSE_AHEAD = 0.25;
+/** Then the arms haul the handle down: N m for each radian past that, and the most they manage, N m. */
+const HAUL = 300;
 const ARM_STRENGTH = 45;
-/** The legs trail behind a tipped body, swung no harder than this, m/s2, and come back under the hips this long before landing, s. */
-const TRAIL_SWING = 20;
-const FEET_UNDER = 0.26;
+/** Heading further than this, the hips fold to brake the body too: N m for each radian past it, and the most they manage, N m. */
+const FOLD_FROM = 24 * DEG;
+const FOLD = 200;
+const HIP_STRENGTH = 120;
+/** Pulled over further than this, the rider can't get back up. */
+const PULLED_OVER = 75 * DEG;
+/** Every m/s the rope is about to come tight at counts as this much pull, N, to a rider who sees it coming. */
+const YANK = 350;
+/** A pull ahead sends the legs back behind the rider in the air: this far for each newton over the first, m, up to the last. */
+const TRAIL_FROM = 290;
+const TRAIL = 0.003;
+const TRAIL_MOST = 0.35;
+/** That also bends the knees, m for each m, so the board stays as high. */
+const TRAIL_KNEES = 0.3;
+/** The rider swings the legs no harder than this, m/s2, and has them home this long after the board could touch down, s. */
+const TRAIL_SWING = 50;
+const FEET_LATE = 0.04;
+/** They only start with this much time in the air, s, and with no more than this share of the body's swing used up. */
+const TRAIL_LEAST = 0.15;
+const TRAIL_CALM = 0.45;
 const RESTART_AFTER = 3;
 /** Slower than this, a fall is just getting wet, m/s. */
 const STOPPING_SPEED = 2.2;
@@ -276,7 +308,7 @@ const HEAD_AT = 1.55;
 
 /** Swimming is what happens when a rider stops: the board sinks, they slip off it and tread water. */
 export type Mode = 'riding' | 'crashed' | 'swimming';
-export type CrashCause = 'fell in' | 'flipped' | 'hard landing' | 'overstretched';
+export type CrashCause = 'fell in' | 'flipped' | 'hard landing' | 'overstretched' | 'pulled over';
 
 export interface Assists {
   steadyCarving: boolean;
@@ -441,6 +473,8 @@ export class World {
   private kicking = 0;
   /** Turning force of the pull on the body, N m. */
   private readonly pullTwist: Vec3 = [0, 0, 0];
+  /** What each newton on the rope does to tip the body, N m. Also how fast the hands move along the rope as it tips, m a radian. */
+  private readonly tug: Vec3 = [0, 0, 0];
   /** How far the legs trail behind the hips in the air, m. */
   private trailing = 0;
   private trailVel = 0;
@@ -539,7 +573,7 @@ export class World {
     this.boardSpin.fill(0);
     this.riderPos.splice(0, 3, this.boardPos[0] + STANCE_CENTRE - 0.1, this.boardPos[1] + this.board.deckHeight + STANDING - 0.08, 0);
     this.riderVel.splice(0, 3, towSpeed, 0, 0);
-    for (const v of [this.bodySpin, this.bodyTilt, this.tipping, this.pullTwist]) v.fill(0);
+    for (const v of [this.bodySpin, this.bodyTilt, this.tipping, this.pullTwist, this.tug]) v.fill(0);
     this.towX = this.riderPos[0] + Math.sqrt(ropeLength ** 2 - (TOW_HEIGHT - this.riderPos[1]) ** 2);
     this.edge = this.trim = 0;
     this.legTarget = STANDING;
@@ -1083,7 +1117,8 @@ export class World {
       const pace = kite ? stance.pace : 1;
       const eased = 1 - SLIDE_EASE * this.airDown * smoothstep(10 * DEG, 30 * DEG, Math.abs(slip));
       this.water.sample(riderPos[0], riderPos[1], riderPos[2], this.time, this.sample);
-      const hips = (SINK_AHEAD * (riderVel[1] - footing[4]) - this.sample.depth) / this.legTarget;
+      const hipHeight = -this.sample.depth;
+      const hips = (SINK_AHEAD * (riderVel[1] - footing[4]) + hipHeight) / this.legTarget;
       // A fresh stamp on the back foot in a slow turn, with no rope, spins the board round for as long as the keys are held.
       this.stamped = this.trim < -0.4 ? this.stamped + H : 0;
       this.comeRound = this.roped || into === 0 || this.comeRound * into < 0 ? 0 : this.comeRound - w[1] * H;
@@ -1160,7 +1195,7 @@ export class World {
       const wantedPress = steadyPress + (BRAKE_PRESS - steadyPress) * this.braking;
       const tailRoom = FOOT_SPREAD + BRAKE_ROOM * brake;
       const pressAhead = clamp(
-        wantedPress - STANCE_GAIN * (e - this.reach) + STANCE_CALM * aheadVel, -tailRoom, noseRoom);
+        wantedPress - STANCE_GAIN * (e - this.reach + this.trailing) + STANCE_CALM * (aheadVel - this.trailVel), -tailRoom, noseRoom);
       // The rider's own speed, because the rope shakes the board's.
       const sitting = BRAKE_HIPS + BRAKE_HIPS_SPEED * Math.min(Math.hypot(riderVel[0], riderVel[2]), BRAKE_FAST);
       const sat = this.braking - before;
@@ -1222,8 +1257,9 @@ export class World {
       const pitchSpin = this.bodySpin[0] * r0 + this.bodySpin[2] * r2;
       shoveAcross = -t.riderMass * hipDistance * (60 * leanError + 14 * leanVelError);
       shoveAcross = clamp(shoveAcross, -260, 260);
-      this.trailLegs((this.bodyTilt[0] * f2 - this.bodyTilt[2] * f0) * air, hipDistance);
-      shoveAhead = clamp(900 * (e - this.reach + this.trailing) - 160 * (aheadVel - this.trailVel), -220, 220);
+      upright = this.straighten(wetness, hipDistance);
+      const swing = this.trailLegs(this.telemetry.airborne ? this.yank(f0, f2) * air : 0, hipHeight, this.reach - e, aheadVel);
+      shoveAhead = clamp(900 * (e - this.reach + this.trailing) - 160 * (aheadVel - this.trailVel) + t.boardMass * swing, -220, 220);
       // Pushing sideways spins the body the other way, and a body can only take so much of that.
       const rollRoom = limit > 0 ? clamp(1 + (rollSpin * Math.sign(shoveAcross)) / limit, 0, 1) : 0;
       const pitchRoom = limit > 0 ? clamp(1 - (pitchSpin * Math.sign(shoveAhead)) / limit, 0, 1) : 0;
@@ -1235,7 +1271,6 @@ export class World {
         shoveAcross *= planted;
         shoveAhead *= planted;
       }
-      upright = this.straighten(wetness, hipDistance);
     }
 
     // --- The push itself, from the pressure point to the hips.
@@ -1257,7 +1292,7 @@ export class World {
     // Legs stretch in a carve, and reach for the water when the board goes light.
     const stretchOut = this.popping > 0 || this.wasCrouched ? 0 : Math.max(carve, 1 - wetness);
     const straighten = kite ? KITE_STRETCH : this.roped ? 1 : 1 - smoothstep(DROP_FROM, DROP, -footing[4]);
-    const standing = this.legTarget + (STRETCHED - STANDING) * stretchOut * straighten;
+    const standing = this.legTarget + (STRETCHED - STANDING) * stretchOut * straighten - TRAIL_KNEES * Math.max(0, this.trailing);
     if (!options.passiveLegs) this.soakUp(standing);
     const settled = options.passiveLegs ? this.legTarget : standing - this.knees;
     let push = t.legStiffness * (settled - legLength);
@@ -1351,6 +1386,12 @@ export class World {
     return ARMS_HOLD * (quick > 0 ? (1 - quick) / (1 + ARMS_CURVE * quick) : 1 - quick);
   }
 
+  /** The most the arms hold without giving, N. The straighter they are, the less the pull can bend them. */
+  private armStrength(): number {
+    const bent = this.armsIn / ARMS_REACH;
+    return ARMS_STRENGTH / Math.sqrt(bent * (2 - bent));
+  }
+
   /** Puts the hands `armsIn` metres in, and notes whether the pull has fallen away. */
   private moveHands(armsIn: number, tension: number): void {
     this.armsInVel = (armsIn - this.armsIn) / H;
@@ -1368,23 +1409,32 @@ export class World {
    * The pull is whatever meets those limits, solved together with everything the pull will move.
    */
   private pullRope(): number {
-    const { riderPos, riderVel, tuning: t, x, g, gx, a } = this;
-    const d: Vec3 = [riderPos[0] - this.towX, riderPos[1] - TOW_HEIGHT, riderPos[2]];
+    const { riderPos, riderVel, tipping, tug, tuning: t, x, g, gx, a } = this;
+    // A tipped body carries the hands from where they are over an upright one.
+    const held = this.heldAt();
+    const d: Vec3 = [riderPos[0] + held[0] - this.towX, riderPos[1] + held[1] - this.handleHeight() - TOW_HEIGHT, riderPos[2] + held[2]];
     const distance = length(d);
     g.fill(0);
     for (let i = 0; i < 3; i++) g[i + 6] = d[i] / distance;
-    /** How much nearer the tow the hips are than a tight rope and straight arms would hold them. */
+    tug.splice(0, 3, ...cross([g[6], g[7], g[8]], held));
+    const carried = tug[0] * tipping[0] + tug[2] * tipping[2];
+    /** How much nearer the tow the rider is than a tight rope and straight arms would hold them. */
     const nearer = t.ropeLength - distance;
-    // Closing any faster than this, a full pull could no longer stop it in the room left after this substep.
-    const perStep = SLACK_PULL * H;
-    const limit = nearer > 0 ? Math.sqrt(perStep ** 2 + 2 * SLACK_PULL * nearer) - perStep : (nearer / H) * 0.2;
-    const closing = g[6] * (x[6] - this.towSpeed) + g[7] * x[7] + g[8] * x[8];
-    let tooFast = closing - limit;
+    const closing = g[6] * (x[6] - this.towSpeed) + g[7] * x[7] + g[8] * x[8] - carried;
+    const before = g[6] * (riderVel[0] - this.towSpeed) + g[7] * riderVel[1] + g[8] * riderVel[2] - carried;
+    // Moving sideways on the end of a rope also carries the rider outwards.
+    const swing = Math.max(0, (x[6] - this.towSpeed) ** 2 + x[7] ** 2 + x[8] ** 2 - closing ** 2) / distance;
+    /** How much too fast the rider is closing to be stopped by this slowing down, m/s2, in the room left after this substep. */
+    const over = (slowing: number) => {
+      const perStep = slowing * H;
+      return closing - (nearer > 0 ? Math.sqrt(perStep ** 2 + 2 * slowing * nearer) - perStep - swing * H : (nearer / H) * 0.2);
+    };
+    // A rider whose arms have given is past a full pull. They are slowed down as evenly as the room left allows.
+    let tooFast = over(Math.max(SLACK_PULL, nearer > 0 ? Math.max(0, before) ** 2 / (2 * nearer) : 0));
     if (closing > 0 && nearer > closing * H) {
       // Before that the pull is a share of it, growing with the steady slowing down that would just use up the room.
       const slowing = Math.min(SLACK_PULL, closing ** 2 / (2 * (nearer - closing * H)));
       const share = clamp((slowing - SLACK_PULL_FROM) / (SLACK_PULL - SLACK_PULL_FROM), 0, 1);
-      const before = g[6] * (riderVel[0] - this.towSpeed) + g[7] * riderVel[1] + g[8] * riderVel[2];
       tooFast = Math.max(tooFast, Math.min(closing, share * (closing - before + slowing * H)));
     }
     /** As far in as the hands can be after this substep. If the hips end up further from the tow than that, the rope is tight. */
@@ -1395,12 +1445,17 @@ export class World {
       return 0;
     }
     choleskySolve(a, N, g, gx);
-    const ease = g[6] * gx[6] + g[7] * gx[7] + g[8] * gx[8];
+    // The body feels this pull in the next substep, and no more of it than it does in straighten().
+    const tips = ((1 - this.grounded) * (tug[0] ** 2 + tug[2] ** 2)) / BODY_INERTIA;
+    const ease = g[6] * gx[6] + g[7] * gx[7] + g[8] * gx[8] + tips;
     // On a tight rope the arms always pull a little, unless that would take the hands in faster than they can go.
     if (tight) tooFast = Math.max(tooFast, Math.min(this.armPull() * H * ease, closing - (nearer - furthest) / H));
-    const impulse = Math.max(0, tooFast) / ease;
+    // A pull the arms can't hold draws the handle out instead, and gets no further past them than it must.
+    const strength = this.armStrength() * H;
+    const impulse = Math.min(Math.max(0, tooFast) / ease, Math.max(strength * (1 + ARMS_BRAKE), over(ARMS_SPARE) / ease));
+    const giving = (Math.max(0, impulse / strength - 1) / ARMS_BRAKE) * ARMS_OUT * H;
     for (let i = 0; i < N; i++) x[i] -= gx[i] * impulse;
-    this.moveHands(clamp(nearer - (closing - impulse * ease) * H, 0, furthest), impulse / H);
+    this.moveHands(clamp(nearer - (closing - impulse * ease) * H, 0, Math.max(0, furthest - giving)), impulse / H);
     return impulse / H;
   }
 
@@ -1413,12 +1468,14 @@ export class World {
     this.water.sample(kite.position[0], kite.position[1], kite.position[2], this.time, sample);
     kite.fly(riderPos, t, sample.depth, H);
     g.fill(0);
+    this.tug.fill(0);
     let impulse = 0;
     if (this.roped && this.mode === 'riding') {
       const riderVel = x.subarray(6, 9);
       const parting = kite.leaving(riderVel) - kite.apart(riderVel, t.lineLength, H);
       if (parting > 0) {
         for (let i = 0; i < 3; i++) g[i + 6] = -kite.along[i];
+        this.tug.splice(0, 3, ...cross([g[6], g[7], g[8]], this.heldAt()));
         choleskySolve(a, N, g, gx);
         impulse = parting / (kite.give(H) + g[6] * gx[6] + g[7] * gx[7] + g[8] * gx[8]);
         for (let i = 0; i < N; i++) x[i] -= gx[i] * impulse;
@@ -1443,49 +1500,100 @@ export class World {
     return this.popping > 0 ? this.braced : load;
   }
 
-  /** A pull above the hips tips the body towards it, less whatever the arms can haul back. */
+  /** How far above the hips the pull takes hold, m. */
+  private handleHeight(): number {
+    return this.pullHeight - (DRAWN_LOWER * this.armsIn) / ARMS_REACH;
+  }
+
+  /** Where that is from the hips, m. */
+  private heldAt(): Vec3 {
+    return this.tipped([0, 1, 0]).map((n) => n * this.handleHeight()) as Vec3;
+  }
+
+  /** How hard the rope pulls the rider ahead, or is about to as the slack runs out, N. */
+  private yank(f0: number, f2: number): number {
+    if (!this.roped || this.kite) return 0;
+    const { g, riderVel } = this;
+    const closing = g[6] * (riderVel[0] - this.towSpeed) + g[7] * riderVel[1] + g[8] * riderVel[2];
+    return -(g[6] * f0 + g[8] * f2) * Math.max(this.telemetry.tension, YANK * closing);
+  }
+
+  /** How far past what the rider goes along with the body is heading, about the level axes, rad. */
+  private tooFar(free: number): Vec3 {
+    const { bodyTilt, tipping } = this;
+    const heading = bodyTilt.map((tilt, i) => tilt + LOOSE_AHEAD * tipping[i]) as Vec3;
+    const past = Math.max(0, 1 - free / (length(heading) + 1e-9));
+    return heading.map((n) => n * past) as Vec3;
+  }
+
+  /**
+   * In the air a pull above the hips tips the body towards it, less whatever the arms can haul back. On the water the
+   * handle is held at the hips, and a tipped rider hauls it lower still, so the pull stands them up again.
+   */
   private twistBody(tension: number): void {
-    const { bodyTilt, tipping, pullTwist, g } = this;
+    const { bodyTilt, tipping, pullTwist, g, grounded } = this;
     const twist = cross(this.tipped([0, 1, 0]), [-g[6], -g[7], -g[8]]);
     const size = length(twist) || 1;
-    const force = tension * this.pullHeight * size;
-    // Hauling can bring the handle as far below the hips as it was above, and no further.
-    const haul = clamp((HAUL * dot(bodyTilt, twist) + HAUL_CALM * dot(tipping, twist)) / size, 0, Math.min(ARM_STRENGTH, 2 * force));
+    const force = tension * this.handleHeight() * size * (1 - grounded);
+    // Hauling can bring the handle this far below the hips, and no further. A harness stays where it is.
+    const most = Math.min(ARM_STRENGTH, force + (this.kite ? 0 : tension * HAUL_LOW * size));
+    const back = (HAUL * (1 - grounded) * dot(this.tooFar(LOOSE), twist) + grounded * (STRAIGHTEN * dot(bodyTilt, twist) + STRAIGHTEN_CALM * dot(tipping, twist))) / size;
+    const haul = clamp(back, -grounded * most, most);
     for (let i = 0; i < 3; i++) pullTwist[i] = ((force - haul) * twist[i]) / size;
   }
 
   /**
-   * Tips the body with the pull while it is in the air. On the water the hips straighten it, pushing off the board.
-   * Returns that push on the hips. The board gets the opposite.
+   * Tips the body with the pull. All the hips can do about it in the air is throw the legs and arms round instead, as far
+   * as there is room for more of that spin. On the water they help the body up a little, pushing off the board. Returns
+   * that push on the hips. The board gets the opposite.
    */
   private straighten(wetness: number, hipDistance: number): Vec3 {
-    const { bodyTilt, tipping, pullTwist, energy } = this;
+    const { bodyTilt, tipping, pullTwist, bodySpin, energy, tuning: t } = this;
     const push: Vec3 = [0, 0, 0];
+    const tooFar = this.tooFar(FOLD_FROM);
+    const help = this.kite ? HIP_STRENGTH : HIP_ALONE + (HIP_HELP - HIP_ALONE) * Math.min(1, this.telemetry.tension / HOME_PULL);
     for (const i of [0, 2]) {
-      const effort = wetness * clamp(STRAIGHTEN * bodyTilt[i] + STRAIGHTEN_CALM * tipping[i], -HIP_STRENGTH, HIP_STRENGTH);
-      const pull = pullTwist[i] * (1 - wetness);
+      const fold = clamp(FOLD * tooFar[i], -HIP_STRENGTH, HIP_STRENGTH);
+      const effort = wetness * (clamp(STRAIGHTEN * bodyTilt[i] + STRAIGHTEN_CALM * tipping[i], -help, help) + fold);
+      const brake = (1 - wetness) * fold * clamp(1 - (bodySpin[i] * Math.sign(fold)) / (t.bodySwing + 1e-6), 0, 1);
+      const pull = pullTwist[i];
       const before = tipping[i];
-      tipping[i] += ((pull - effort) / BODY_INERTIA) * H;
+      tipping[i] += ((pull - effort - brake) / BODY_INERTIA) * H;
       bodyTilt[i] += tipping[i] * H;
+      bodySpin[i] += brake * H;
       push[2 - i] = ((i === 0 ? 1 : -1) * effort) / hipDistance;
       const turned = 0.5 * (before + tipping[i]) * H;
-      energy.rope += pull * turned;
-      energy.legs -= effort * turned;
-      energy.error -= (pull - effort) * turned;
+      // The tow pays for all the hands move. The arms haul some of that back.
+      const towed = this.telemetry.tension * this.tug[i];
+      energy.rope += towed * turned;
+      energy.arms += (pull - towed) * turned;
+      energy.legs -= (effort + brake) * turned;
+      energy.error -= (pull - effort - brake) * turned;
     }
     return push;
   }
 
-  /** Swings the legs back in line with a body tipped forward, while there is time and strength to bring them home. */
-  private trailLegs(tilt: number, hipDistance: number): void {
-    const rise = this.boardVel[1] - this.footing[4];
-    const left = (rise + Math.sqrt(rise * rise + 2 * GRAVITY * Math.max(0, this.telemetry.clearance))) / GRAVITY;
-    const spare = clamp(1 - length(this.bodySpin) / (this.tuning.bodySwing + 1e-6), 0, 1);
-    const wanted = hipDistance * Math.sin(clamp(tilt, 0, 1)) * spare * smoothstep(0.5 * FEET_UNDER, FEET_UNDER, left);
-    const gap = wanted - this.trailing;
+  /**
+   * Lets the legs fly back when the rope yanks the rider ahead, N, while there is time to bring them home again.
+   * `late` is how far they already hang back, m, and `lateVel` how fast that grows. Returns how hard they swing, m/s2.
+   */
+  private trailLegs(yank: number, hipHeight: number, late: number, lateVel: number): number {
+    const rise = this.riderVel[1] - this.footing[4];
+    const left = (rise + Math.sqrt(Math.max(0, rise * rise + 2 * GRAVITY * (hipHeight - STRETCHED)))) / GRAVITY;
+    let wanted = clamp(TRAIL * (yank - TRAIL_FROM), 0, TRAIL_MOST);
+    if (Math.abs(this.trailing) + Math.abs(this.trailVel) < 1e-6) {
+      if (wanted === 0 || left < TRAIL_LEAST || length(this.bodySpin) > TRAIL_CALM * this.tuning.bodySwing) return 0;
+      this.trailing = late;
+      this.trailVel = lateVel;
+    }
+    const { trailing, trailVel } = this;
+    const home = trailVel / TRAIL_SWING + 2 * Math.sqrt(Math.max(0, trailing + trailVel ** 2 / (2 * TRAIL_SWING)) / TRAIL_SWING);
+    if (trailVel < -0.5 || left < home - FEET_LATE) wanted = 0;
+    const gap = wanted - trailing;
     const speed = Math.min(Math.sqrt(2 * TRAIL_SWING * Math.abs(gap)), Math.abs(gap) / H);
-    this.trailVel = approach(this.trailVel, Math.sign(gap) * speed, TRAIL_SWING * H);
+    this.trailVel = approach(trailVel, Math.sign(gap) * speed, TRAIL_SWING * H);
     this.trailing += this.trailVel * H;
+    return (this.trailVel - trailVel) / H;
   }
 
   /** The same direction on the body once it is tipped. */
@@ -1610,6 +1718,7 @@ export class World {
     else if (rot[4] < -0.1 || upright < 0.3) cause = 'flipped';
     else if (this.telemetry.legForce > LANDING_LIMIT) cause = 'hard landing';
     else if (length(body) > LEG_MAX + 0.12) cause = 'overstretched';
+    else if (length(this.bodyTilt) > PULLED_OVER) cause = 'pulled over';
     // Sinking slowly into the water is stopping, not crashing.
     if (speed < STOPPING_SPEED && cause !== 'hard landing') {
       if (cause || sunk) this.comeLoose('swimming');
