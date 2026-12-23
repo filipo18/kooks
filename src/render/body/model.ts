@@ -88,6 +88,7 @@ export class Model {
   }
 
   move(blink: number, beach = false): void {
+    this.hair.closeUp(beach);
     this.dry.value = beach ? 0.235 : 0;
     this.skeleton.move(this.bones, this.bends.value);
     this.head.copy(this.bones[HEAD].matrixWorld);
@@ -112,7 +113,8 @@ export class Model {
     this.group.traverse((child) => {
       if (!(child instanceof Mesh)) return;
       if (child instanceof SkinnedMesh) child.skeleton.dispose();
-      child.geometry.dispose();
+      if (child === this.hair.mesh) this.hair.dispose();
+      else child.geometry.dispose();
       child.material.dispose();
     });
   }

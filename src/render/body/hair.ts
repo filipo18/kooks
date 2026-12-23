@@ -179,24 +179,45 @@ export class Hair {
   private readonly bones = [new Bone(), ...PARTS.map(() => new Bone()), new Bone(), new Bone()];
   private readonly tail = [new Sway(2.8, 0.65), new Sway(1.9, 0.55)];
   private readonly sways = PARTS.map(([, beats, calm]) => new Sway(beats, calm));
-  private readonly full: BufferGeometry;
+  private readonly portrait: BufferGeometry;
+  private readonly ride = new BufferGeometry();
   private readonly middle: Vector3;
   private readonly last = new Vector3();
   private readonly speed = new Vector3();
 
   constructor(body: BodyFile) {
     const { geometry, material } = make(body);
-    this.full = geometry;
+    this.portrait = geometry;
+    // At riding distance keep the whole ponytail and the main locks, joining
+    // alternate knots. Both drawings share the same vertices and bones.
+    for (const [key, attribute] of Object.entries(geometry.attributes)) this.ride.setAttribute(key, attribute);
+    const { knots, places } = body.hair;
+    const locks = places.length / (3 * knots) - WISPS;
+    const index = new Uint16Array(locks * (knots - 1) * 6);
+    for (let l = 0; l < locks; l++) for (let k = 0; k < knots - 1; k++) {
+      const a = 2 * l * (2 * knots - 1) + 4 * k;
+      index.set([a, a + 1, a + 4, a + 1, a + 5, a + 4], (l * (knots - 1) + k) * 6);
+    }
+    this.ride.setIndex(new BufferAttribute(index, 1));
     this.middle = body.joints.head.clone().lerp(body.joints.crown, 0.5);
-    this.mesh = new SkinnedMesh(geometry, material);
+    this.mesh = new SkinnedMesh(this.ride, material);
     this.mesh.bind(new Skeleton(this.bones, this.bones.map(() => new Matrix4())), new Matrix4());
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
 
+  closeUp(on: boolean): void {
+    this.mesh.geometry = on ? this.portrait : this.ride;
+  }
+
+  dispose(): void {
+    this.portrait.dispose();
+    this.ride.dispose();
+  }
+
   /** Keep the whole ponytail and a random sample of the scalp locks. */
   plain(on: boolean): void {
-    this.full.setDrawRange(0, on ? Math.floor(this.full.index!.count / 12) * 3 : Infinity);
+    this.ride.setDrawRange(0, on ? Math.floor(this.ride.index!.count / 6) * 3 : Infinity);
   }
 
   /** `middle` and `place` are the middle of the body in the picture and in the world. */

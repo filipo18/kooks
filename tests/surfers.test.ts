@@ -86,11 +86,14 @@ test('a late response cannot replace the last surfer, and switching frees the pr
   expect(wardrobe.model).toBe(model);
   const freed = vi.spyOn(model.body.full, 'dispose');
   const hair = vi.spyOn(model.hair.mesh.geometry, 'dispose');
+  model.hair.closeUp(true);
+  const portrait = vi.spyOn(model.hair.mesh.geometry, 'dispose');
   const bones = vi.spyOn(model.mesh.skeleton, 'dispose');
   vi.mocked(theBody).mockResolvedValueOnce(readBody(file('sal')));
   await figure.wear('sal');
   expect(freed).toHaveBeenCalledOnce();
   expect(hair).toHaveBeenCalledOnce();
+  expect(portrait).toHaveBeenCalledOnce();
   expect(bones).toHaveBeenCalledOnce();
   expect(wardrobe.model?.body.rider).toBe('sal');
 });
@@ -102,6 +105,11 @@ test.each(RIDER_IDS)('%s keeps both feet on the deck through turns, in full and 
   await figure.wear(id);
   const model = Wardrobe.for(renderer).model!;
   const { skeleton } = model;
+  const rideHair = model.hair.mesh.geometry;
+  skeleton.solve(resting(skeleton, id, 0));
+  model.move(0, true);
+  expect(model.hair.mesh.geometry.index!.count).toBeGreaterThan(rideHair.index!.count);
+  expect(model.hair.mesh.geometry.attributes.position).toBe(rideHair.attributes.position);
   let restart = 0;
   for (const plain of [false, true]) {
     figure.plain(plain);
@@ -117,6 +125,7 @@ test.each(RIDER_IDS)('%s keeps both feet on the deck through turns, in full and 
       figure.update(pose, 0, new Vector3(), 1 / 60);
       expect(model.mesh.geometry).toBe(plain ? model.body.simple : model.body.full);
       const hair = model.hair.mesh.geometry;
+      expect(hair).toBe(rideHair);
       expect(hair.drawRange.count < hair.index!.count).toBe(plain);
       for (const side of ['L', 'R']) {
         const ball = skeleton.at('foot' + side, 'toes' + side).applyQuaternion(new Quaternion(...pose.boardRot).invert());
