@@ -1,4 +1,4 @@
-import { DirectionalLight, Mesh, Vector3, WebGLRenderer } from 'three';
+import { Color, DirectionalLight, Mesh, Vector3, WebGLRenderer } from 'three';
 import { buildBoard } from '../sim/boardShape.ts';
 import type { Tuning } from '../sim/tuning.ts';
 import { TOW_HEIGHT } from '../sim/world.ts';
@@ -6,6 +6,7 @@ import { boardMesh } from './boardMesh.ts';
 import { ChaseCamera } from './camera.ts';
 import { Film } from './film.ts';
 import { KiteFigure, WindStreaks } from './kite.ts';
+import { Mirror } from './mirror.ts';
 import { Motion } from './motion.ts';
 import { PaddleCamera } from './paddler.ts';
 import type { Pose } from './pose.ts';
@@ -22,6 +23,7 @@ import { Tow } from './tow.ts';
 import { Wake, WakeMap } from './wake.ts';
 import { WaterSurface } from './water.ts';
 import { WaterLook } from './waterLook.ts';
+import { emptySample } from '../sim/water.ts';
 import { waveHeight } from '../sim/waves.ts';
 
 /** Never draw more than a 1080p screen's worth of pixels, however sharp the display is. */
@@ -43,11 +45,16 @@ export class View {
   private readonly kite = new KiteFigure();
   private readonly streaks: WindStreaks;
   private readonly motion = new Motion();
+  private readonly mirror = new Mirror();
+  private readonly sample = emptySample();
   private readonly wake = new Wake();
   private readonly towWake = new Wake(0.5);
   private readonly wakes = new WakeMap([this.wake, this.towWake]);
   private readonly sun = new DirectionalLight();
   private readonly sky: Sky;
+  /** The share of the sun and of the sky that reaches the rider. */
+  private readonly sunHere = new Color(1, 1, 1);
+  private open = 1;
   private readonly waterLook: WaterLook;
   private readonly water: WaterSurface;
   private board;
@@ -61,9 +68,9 @@ export class View {
 
     const { motion, sun } = this;
     this.sky = new Sky(this.renderer, motion);
-    this.film = new Film(this.renderer, motion);
+    this.film = new Film(this.renderer, motion, this.mirror);
     const { things, nature, flying } = this.film;
-    this.waterLook = new WaterLook(this.renderer, this.sky, motion, sun);
+    this.waterLook = new WaterLook(this.renderer, this.sky, motion, this.mirror, sun);
     this.water = new WaterSurface(this.waterLook, this.wakes);
     this.surfWave = new SurfWaveSurface(this.waterLook);
     this.spray = new SurfSpray(this.sky, motion, this.film);
@@ -71,13 +78,15 @@ export class View {
 
     sun.color.setRGB(...SUNLIGHT);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    // Tight round the rider, so a shadow meets what throws it.
+    sun.shadow.mapSize.set(2048, 2048);
     const reach = sun.shadow.camera;
-    reach.left = reach.bottom = -4;
-    reach.right = reach.top = 4;
-    reach.near = 1;
-    reach.far = 40;
-    sun.shadow.bias = -0.0008;
+    reach.left = reach.bottom = -3;
+    reach.right = reach.top = 3;
+    reach.near = 16;
+    reach.far = 30;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.008;
     things.add(sun, sun.target);
 
     const shape = buildBoard(tuning);
@@ -87,6 +96,7 @@ export class View {
     things.add(this.board, this.rider.group, this.surfer.group, this.tow.group, this.kite.group);
     nature.add(this.surfWave.mesh, this.water.mesh, this.sky.dome);
     flying.add(this.spray.drops, this.streaks.lines);
+    this.sizeBoard(tuning);
     this.resize();
   }
 
@@ -98,6 +108,11 @@ export class View {
     this.board.traverse((part) => part instanceof Mesh && part.geometry.dispose());
     this.board = boardMesh(shape, tuning.boardLength);
     this.film.things.add(this.board);
+    this.sizeBoard(tuning);
+  }
+
+  private sizeBoard({ boardLength, boardWidth }: Tuning): void {
+    this.waterLook.uniforms.boardSize.value.set(boardLength / 2, 0.03, boardWidth / 2);
   }
 
   /** Draws surf mode as lightly as it can. Otherwise it only leaves things out when the computer can't keep up. */
@@ -183,15 +198,35 @@ export class View {
     this.spray.update(pose, sheet, dt, originX, this.renderer.domElement.height);
     this.sun.target.position.copy(hips);
     this.sun.position.copy(hips).addScaledVector(this.sky.uniforms.sun.value, 20);
+    // Under the lip, and behind a wave that hides the sun, it is darker and greener.
+    const lit = this.surfWave.lightAt(...pose.riderPos, pose.time);
+    const soon = restarted ? 1 : 1 - Math.exp(-9 * dt);
+    this.sunHere.lerp(lit.sun, soon);
+    this.open += (lit.open - this.open) * soon;
+    this.sun.color.setRGB(...SUNLIGHT).multiply(this.sunHere);
+    this.film.things.environmentIntensity = 0.25 + 0.75 * this.open;
     this.quality.look(dt);
     const { pixels, fine, whitewater } = this.quality.step;
     this.film.scale = pixels;
     this.film.spills = whitewater;
     this.waterLook.uniforms.fine.value = fine ? 1 : 0;
     this.surfWave.heap(whitewater);
-    this.waterLook.look(camera, this.board.position, pose.time);
+    this.waterLook.look(camera, this.board, pose.time);
     this.spray.look(camera.position);
-    this.film.shoot(camera, surfing ? this.surfWave.cloud : null, pose.time, originX);
+    this.film.shoot(camera, surfing ? this.surfWave.cloud : null, { rider: hips, ...this.waterBy(pose, originX) }, pose.time, originX);
+  }
+
+  /** The nearest water to the board, and the way it faces. */
+  private waterBy(pose: Pose, originX: number): { water: Vector3; out: Vector3 } {
+    const [x, y, z] = pose.boardPos;
+    if (pose.wave) {
+      const { sample } = this;
+      pose.wave.sample(x, y, z, pose.time, sample);
+      const out = new Vector3(...sample.normal).normalize();
+      return { water: new Vector3(x - originX, y, z).addScaledVector(out, sample.depth), out };
+    }
+    const at = (dx: number, dz: number) => waveHeight(pose.sea, x + dx, z + dz);
+    return { water: new Vector3(x - originX, at(0, 0), z), out: new Vector3(at(-0.5, 0) - at(0.5, 0), 1, at(0, -0.5) - at(0, 0.5)).normalize() };
   }
 
   /** Where the kite is on screen, from -1 to 1 each way, and whether it's in the picture. */

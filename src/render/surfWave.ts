@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, DataTexture, FloatType, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RGBAFormat,
+  BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, FloatType, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RGBAFormat,
   ShaderMaterial, Vector2, Vector3, Vector4, type PerspectiveCamera, type Texture, type WebGLRenderer, type WebGLRenderTarget,
 } from 'three';
 import type { SurfWave } from '../sim/surf/wave.ts';
@@ -205,6 +205,33 @@ export class SurfWaveSurface implements Cloud {
     uniforms.unproject.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
     uniforms.pixelAngle.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / into.height;
     paint(renderer, this.whitewater, into);
+  }
+
+  /**
+   * How much of the sun reaches a spot by the wave, colour by colour, and how much of the sky it sees, 0 to 1. Things
+   * with ordinary materials don't know about the wave, so the light on the rider has to be told.
+   */
+  lightAt(x: number, y: number, z: number, time: number): { sun: Color; open: number } {
+    const { sheet, uniforms } = this;
+    const sun = new Color(1, 1, 1);
+    if (!sheet) return { sun, open: 1 };
+    const ahead = x - sheet.wave.crestX(time);
+    const way = uniforms.sun.value;
+    let crossed = 0;
+    let gone = 0.25;
+    for (let i = 0; i < 9; i++) {
+      const step = 0.22 + 0.09 * i;
+      const at = gone + step / 2;
+      if (sheet.nearest(ahead + way.x * at, y + way.y * at, z + way.z * at, time).depth > 0) crossed += step;
+      gone += step;
+    }
+    const { absorb, scatter } = uniforms;
+    for (const k of ['r', 'g', 'b'] as const) sun[k] = Math.exp(-(absorb.value[k] + 0.25 * scatter.value[k]) * crossed) * (crossed > 0 ? 0.6 : 1);
+    if (!sheet.baked) return { sun, open: 1 };
+    const near = sheet.nearest(ahead, y, z, time);
+    const spot = (Math.round(sheet.row(z, time)) * sheet.table.columns + Math.round(near.column)) * 4;
+    const [first, last] = [1, 2].map((i) => DataUtils.fromHalfFloat(sheet.baked!.light[spot + i]));
+    return { sun, open: Math.min(1, Math.max(0, 0.5 * (Math.cos(first) - Math.cos(last)))) };
   }
 
   /** Lets the player see a rider the wave has covered. Much runs from 0 to 1. */

@@ -1,12 +1,14 @@
 import {
   AddEquation, AdditiveBlending, CustomBlending, DepthTexture, HalfFloatType, LinearFilter, Matrix4, NearestFilter, OneFactor, RedFormat, RGBAFormat, RGFormat, Scene,
-  SrcAlphaFactor, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, ZeroFactor, type PerspectiveCamera, type Texture, type WebGLRenderer,
+  SrcAlphaFactor, SrcColorFactor, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, ZeroFactor, type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from 'three';
 import type { CardTimer } from './cardTimer.ts';
 import type { Motion } from './motion.ts';
+import type { Mirror } from './mirror.ts';
 import { fullscreen, paint } from './passes.ts';
 import { FINISH, GROW, LAY_OVER, SHRINK } from './shaders/camera.ts';
 import { RESOLVE } from './shaders/motion.ts';
+import { PART, SHADE } from './shaders/shade.ts';
 
 /** How much light the camera lets in. */
 const EXPOSURE = 0.62;
@@ -26,6 +28,16 @@ export interface Cloud {
   /** How it moves, m/s. */
   readonly rolls: Vector3;
 }
+
+/** The rider, for everything that is only done round them. */
+export interface About {
+  /** The middle of the rider, and the nearest water with the way it faces. */
+  rider: Vector3;
+  water: Vector3;
+  out: Vector3;
+}
+/** Soft shade is worked out this far round the rider, m. */
+const SHADED = 1.9;
 
 /** The pictures of one frame on its way. The first four are different ways to draw into the same three. */
 interface Rolls {
@@ -57,6 +69,8 @@ export class Film {
   readonly flying = new Scene();
   /** For what flies: how far off everything behind it is. */
   readonly behind = { depthMap: { value: null as Texture | null }, reach: { value: new Vector2() } };
+  /** From a spot in the picture to a place, and where it is seen from. */
+  private readonly places = { unproject: { value: new Matrix4() }, eye: { value: new Vector3() } };
   /** Share of the screen's width and height that is really drawn. Laying pictures over each other brings the rest back. */
   scale = 1;
   spills = true;
@@ -64,6 +78,10 @@ export class Film {
   timer: CardTimer | null = null;
   private readonly renderer: WebGLRenderer;
   private readonly motion: Motion;
+  private readonly mirror: Mirror;
+  /** Whether the water mirrors the rider, and whether soft shade is worked out. */
+  mirrors = true;
+  shades = true;
   private readonly size = new Vector2();
   private readonly drawn = new Vector2();
   private readonly from = { value: null as Texture | null };
@@ -72,18 +90,23 @@ export class Film {
   private readonly shrink = fullscreen(SHRINK, { picture: this.from, pixel: this.pixel, first: this.first });
   private readonly grow = fullscreen(GROW, { picture: this.from, pixel: this.pixel });
   private readonly layOver;
+  private readonly shade;
   private readonly resolve;
   private readonly finish = fullscreen(FINISH, { picture: { value: null }, spill: { value: null }, exposure: { value: EXPOSURE }, time: { value: 0 }, spills: { value: 0 } });
   private rolls: Rolls | null = null;
 
-  constructor(renderer: WebGLRenderer, motion: Motion) {
+  constructor(renderer: WebGLRenderer, motion: Motion, mirror: Mirror) {
     this.renderer = renderer;
+    this.mirror = mirror;
+    // Where nothing is drawn the water mirrors only sky.
+    renderer.setClearColor(0x000000, 0);
     this.motion = motion;
     this.grow.blending = AdditiveBlending;
     this.grow.transparent = true;
-    this.layOver = fullscreen(LAY_OVER, {
-      ...motion.uniforms, ...this.behind, volume: { value: null }, volumeFar: { value: null }, unproject: { value: new Matrix4() }, rolled: { value: new Vector3() }, eye: { value: new Vector3() },
-    });
+    this.layOver = fullscreen(LAY_OVER, { ...motion.uniforms, ...this.behind, ...this.places, volume: { value: null }, volumeFar: { value: null }, rolled: { value: new Vector3() } });
+    this.shade = fullscreen(SHADE, { ...motion.uniforms, ...this.behind, ...this.places, about: { value: new Vector4() }, tall: { value: 1 }, part: { value: new Vector4() } });
+    this.shade.vertexShader = PART;
+    Object.assign(this.shade, { transparent: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: ZeroFactor, blendDst: SrcColorFactor });
     Object.assign(this.layOver, LAID_OVER);
     this.resolve = fullscreen(RESOLVE, { ...motion.uniforms, ...this.behind, picture: { value: null }, movedMap: { value: null }, history: { value: null }, fresh: { value: 1 } });
   }
@@ -130,7 +153,7 @@ export class Film {
   }
 
   /** Takes one picture. originX is where the picture's zero is in the world. */
-  shoot(camera: PerspectiveCamera, cloud: Cloud | null, time: number, originX: number): void {
+  shoot(camera: PerspectiveCamera, cloud: Cloud | null, about: About, time: number, originX: number): void {
     const rolls = this.fit();
     const { renderer, motion, layOver, resolve, finish, behind } = this;
     const { depth, steps } = rolls;
@@ -138,6 +161,8 @@ export class Film {
     motion.begin(camera, time, originX, this.drawn.x, this.drawn.y, this.scale);
     behind.depthMap.value = null;
     behind.reach.value.set(camera.near, camera.far);
+    this.places.unproject.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
+    this.places.eye.value.copy(camera.position);
     this.timed('things', () => {
       renderer.setRenderTarget(rolls.all);
       renderer.clear();
@@ -145,20 +170,21 @@ export class Film {
       renderer.render(this.things, camera);
       renderer.setRenderTarget(rolls.ways);
       motion.draw(renderer, this.things, camera);
+      if (this.mirrors) this.mirror.draw(renderer, this.things, camera, about.rider, about.water, about.out);
+      else this.mirror.empty();
     });
     this.timed('nature', () => {
       renderer.setRenderTarget(rolls.all);
       renderer.render(this.nature, camera);
     });
     behind.depthMap.value = depth;
+    if (this.shades) this.timed('shade', () => this.shadeRound(camera, about.rider, rolls.over));
     if (cloud) {
       this.timed('whitewater', () => {
         cloud.paint(renderer, rolls.cloud, depth, camera);
         const { uniforms } = layOver;
         uniforms.volume.value = rolls.cloud.textures[0];
         uniforms.volumeFar.value = rolls.cloud.textures[1];
-        uniforms.unproject.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
-        uniforms.eye.value.copy(camera.position);
         uniforms.rolled.value.copy(cloud.rolls).multiplyScalar(motion.uniforms.since.value);
         paint(renderer, layOver, rolls.over);
       });
@@ -186,6 +212,21 @@ export class Film {
     this.timed('film', () => paint(renderer, finish, null));
     renderer.autoClear = true;
     this.timer?.collect();
+  }
+
+  /** Darkens folds and touching things near the rider. Only the part of the picture round them is gone through. */
+  private shadeRound(camera: PerspectiveCamera, rider: Vector3, into: WebGLRenderTarget): void {
+    const { about, tall, part } = this.shade.uniforms;
+    const at = rider.clone().applyMatrix4(camera.matrixWorldInverse);
+    if (-at.z < SHADED) return;
+    const [wide, high] = [camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]];
+    const [x, y] = [(at.x * wide) / -at.z, (at.y * high) / -at.z];
+    const [dx, dy] = [(SHADED * wide) / (-at.z - SHADED * 0.5), (SHADED * high) / (-at.z - SHADED * 0.5)];
+    part.value.set(Math.max(-1, x - dx), Math.max(-1, y - dy), Math.min(1, x + dx), Math.min(1, y + dy));
+    if (part.value.x >= part.value.z || part.value.y >= part.value.w) return;
+    about.value.set(rider.x, rider.y, rider.z, SHADED);
+    tall.value = high / 2;
+    paint(this.renderer, this.shade, into);
   }
 
   /** Bright light runs over into what is next to it. Halved again and again, then added back up. */
