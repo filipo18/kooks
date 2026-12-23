@@ -281,7 +281,7 @@ test('a steered launch opens the arms, folds on impact and settles back into tri
   const world = new World({ switches: { surf: true }, seed: 0 });
   const up = world.wave!.side;
   const pose = emptyPose();
-  const frames: { clearance: number; upright: number; front: number; back: number }[] = [];
+  const frames: { clearance: number; load: number; upright: number; front: number; back: number }[] = [];
   let tick = 0;
   ride(world, 4.5, (t) => ({
     edge: t < 1.5 ? 0 : t < 2.15 ? up : t < 2.45 ? -up : t < 2.65 ? up : 0,
@@ -291,13 +291,31 @@ test('a steered launch opens the arms, folds on impact and settles back into tri
     readPose(world, pose);
     surfer.update(pose, 0, TOW, 1 / 60);
     const { now, skeleton } = inside(surfer);
+    const inverse = new Quaternion(...pose.boardRot).invert();
+    const local = (v: Vector3) => v.clone().sub(new Vector3(...pose.boardPos)).applyQuaternion(inverse);
+    for (const side of ['L', 'R']) {
+      const ball = local(skeleton.at('foot' + side, 'toes' + side));
+      expect(ball.y - skeleton.joints.toesL.y).toBeCloseTo(footingAt(board, tuning.boardLength, ball.x, ball.z), 3);
+      if (pose.clearance > 0.7) {
+        const hip = skeleton.at('thigh1' + side, 'hip' + side);
+        const ankle = skeleton.at('foot' + side, 'foot' + side);
+        expect(hip.distanceTo(ankle)).toBeLessThan(0.85 * (skeleton.thigh + skeleton.shin));
+        expect(local(now.hips).y).toBeGreaterThan(0.35);
+      }
+    }
     frames.push({
-      clearance: pose.clearance, upright: now.chestUp.y,
+      clearance: pose.clearance, load: pose.load, upright: now.chestUp.y,
       front: skeleton.at('handL', 'handL').y - now.hips.y,
       back: skeleton.at('handR', 'handR').y - now.hips.y,
     });
   });
-  const [turn, air, landing, trim] = [2.1, 2.8, 3.5, 4.5].map((t) => frames[t * 60 - 1]);
+  const turn = frames[125];
+  const air = frames.reduce((a, b) => a.clearance > b.clearance ? a : b);
+  const apex = frames.indexOf(air);
+  const touchdown = frames.findIndex((frame, i) => i > apex && frame.clearance <= 0 && frame.load > 2);
+  expect(touchdown).toBeGreaterThan(0);
+  const landing = frames[touchdown + 12];
+  const trim = frames[frames.length - 1];
   expect(world.mode).toBe('riding');
   expect(air.clearance).toBeGreaterThan(0.25);
   expect(air.front - turn.front).toBeGreaterThan(0.2);

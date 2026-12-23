@@ -89,7 +89,8 @@ export class SurferFigure extends RiderFigure {
 
     // The front foot points part of the way to the nose. The back one is square, and its heel comes up as the knee drops in.
     this.plant(out, 0, ground, STANCE_CENTRE + FRONT_FOOT, side.clone().multiplyScalar(0.8).addScaledVector(nose, 0.6), (0.18 + 0.12 * drive) * low * low, skeleton);
-    this.plant(out, 1, ground, STANCE_CENTRE + BACK_FOOT, side.clone().addScaledVector(nose, 0.1), Math.max(0.055, (0.1 + 0.32 * low + 0.19 * drive) * (1 - 0.8 * heels) * (1 - 0.65 * stall)), skeleton);
+    const lift = (0.1 + 0.32 * low + 0.19 * drive) * (1 - 0.8 * flight) * (1 - 0.8 * heels) * (1 - 0.65 * stall);
+    this.plant(out, 1, ground, STANCE_CENTRE + BACK_FOOT, side.clone().addScaledVector(nose, 0.1), Math.max(0.055, lift), skeleton);
     out.knees[0].copy(side).multiplyScalar(0.75).addScaledVector(nose, 0.6 + 0.32 * drive).addScaledVector(top, 0.25);
     out.knees[1].copy(side).multiplyScalar(0.8).addScaledVector(nose, 0.28 + 0.47 * low + 0.34 * drive + 0.19 * toes).addScaledVector(top, 0.1);
 
@@ -148,6 +149,11 @@ export class SurferFigure extends RiderFigure {
       out.grip[i] = i === 0 ? 0.08 : 0.16;
     });
     // Keep a little flex in both knees on a loaded rail. Let the legs extend on release.
-    settle(out, middle, skeleton, false, 0.045 * Math.abs(lead) * (1 - Math.max(0, extension)));
+    // The rounded body mass fractions total 1.01. Solve around the rider so distance
+    // travelled down the line cannot pull the hips away from the simulated centre.
+    const places = [out.hips, ...out.hands, ...out.feet];
+    for (const point of places) point.sub(middle);
+    settle(out, new Vector3(), skeleton, false, 0.045 * Math.abs(lead) * (1 - Math.max(0, extension)));
+    for (const point of places) point.add(middle);
   }
 }
