@@ -1,39 +1,93 @@
-import { BufferAttribute, BufferGeometry, Color, DataTexture, FloatType, Mesh, MeshStandardMaterial, NearestFilter, RGBAFormat, Vector4 } from 'three';
+import {
+  BufferAttribute, BufferGeometry, DataTexture, FloatType, Mesh, MeshStandardMaterial, NearestFilter, RGBAFormat, Vector2, Vector3, Vector4, type WebGLRenderer,
+} from 'three';
 import type { SurfWave } from '../sim/surf/wave.ts';
-import { WHITE_LINES } from './surfLines.ts';
+import type { Pose } from './pose.ts';
+import { WATER_COLOUR, WATER_GLOW, WATER_NORMAL, WATER_ROUGHNESS, WATER_UNIFORMS, WATER_VARYINGS } from './surfLook.ts';
+import { SurfSheet } from './surfSheet.ts';
+import { REPEAT, surfTexture } from './surfTextures.ts';
+import { SurfTrack } from './surfTrack.ts';
 
-/** How far along the wave it is drawn, m, and how far apart the corners are. */
-const LONG = 320;
-const APART = 0.8;
+/** Corners are this far apart along the wave near the rider, m, out to here, and then further and further apart. */
+const APART = 0.4;
+const NEAR = 24;
+const FURTHER = 1.06;
+/** How far the drawing reaches each way along the wave, m. */
+const LONG = 680;
+/** The sheet's two ends carry on as flat sea, with corners this far past them, m. */
+const PAST = [2, 5, 10, 20, 40, 80, 160, 320, 680];
 
 /** Reads the wave's own table on the graphics card, so the picture is the shape the physics rides. */
 const TABLE_CODE = `
 uniform sampler2D waveTable;
+uniform sampler2D waveDrift;
+uniform sampler2D surfTile;
 /** crest along x, break along z, side, middle of the drawing along z */
 uniform vec4 waveAt;
 /** rows, columns, metres to the first row, metres between rows */
 uniform vec4 waveSize;
-vec4 waveCell(float row, float column) {
-  return texelFetch(waveTable, ivec2(int(clamp(column, 0.0, waveSize.y - 1.0)), int(clamp(row, 0.0, waveSize.x - 1.0))), 0);
+/** the crest and the picture's z, counted from a spot near by where every texture starts again */
+uniform vec2 waveRest;
+uniform float waveTime;
+float waveRow(float z) {
+  return clamp(((z - waveAt.y) * waveAt.z - waveSize.z) / waveSize.w, 0.0, waveSize.x - 1.0);
 }
-/** Metres ahead of the crest, height and foam, for a column and a spot along the wave. */
-vec4 waveSheet(float column, float z) {
-  float row = clamp(((z - waveAt.y) * waveAt.z - waveSize.z) / waveSize.w, 0.0, waveSize.x - 1.0);
-  return mix(waveCell(floor(row), column), waveCell(floor(row) + 1.0, column), fract(row));
+vec4 waveRead(sampler2D from, float column, float row) {
+  int c = int(clamp(column, 0.0, waveSize.y - 1.0));
+  int r = int(floor(row));
+  return mix(texelFetch(from, ivec2(c, r), 0), texelFetch(from, ivec2(c, min(r + 1, int(waveSize.x) - 1)), 0), fract(row));
 }
 `;
 
-function sheet(columns: number): BufferGeometry {
-  const along = Math.round(LONG / APART) + 1;
-  const position = new Float32Array(columns * along * 3);
-  const index: number[] = [];
-  for (let j = 0; j < along; j++) {
-    for (let i = 0; i < columns; i++) {
-      const at = j * columns + i;
-      position.set([i, 0, (j - (along - 1) / 2) * APART], at * 3);
-      if (i && j) index.push(at - columns - 1, at - columns, at - 1, at - 1, at - columns, at);
-    }
+/**
+ * Metres ahead of the crest, height and foam for a corner, and the slopes both ways. Past the ends of the sheet the
+ * water settles to a flat sea, so the wave and the sea around it are one surface with no seam.
+ */
+const SHAPE_CODE = `
+  float wz = position.z + waveAt.w;
+  float row = waveRow(wz);
+  float column = position.x;
+  float past = position.y;
+  float settle = exp(-abs(past) / 6.0);
+  vec4 here = waveRead(waveTable, column, row);
+  vec4 drift = waveRead(waveDrift, column, row);
+  vec4 ahead = waveRead(waveTable, column - 1.0, row);
+  vec4 behind = waveRead(waveTable, column + 1.0, row);
+  float reach = max(0.25, 0.5 * waveSize.w);
+  vec4 up = waveRead(waveTable, column, waveRow(wz + reach));
+  vec4 down = waveRead(waveTable, column, waveRow(wz - reach));
+  vec3 across = past == 0.0 ? vec3(ahead.xy - behind.xy, 0.0) : vec3(1.0, 0.0, 0.0);
+  across = dot(across, across) > 1e-10 ? normalize(across) : vec3(1.0, 0.0, 0.0);
+  vec3 along = vec3(up.xy - down.xy, 2.0 * reach);
+  vec3 objectNormal = normalize(cross(along, across));
+  if (past != 0.0) objectNormal = vec3(0.0, 1.0, 0.0);
+  vec3 spot = vec3(here.x + past, here.y * settle, wz);
+  // Whitewater boils: it heaps up in lumps that roll down its front.
+  float boil = smoothstep(0.55, 1.0, here.z) * settle;
+  if (boil > 0.0) {
+    vec2 at = vec2(wz / 6.4, (drift.z - 2.2 * waveTime) / 6.4);
+    spot += objectNormal * boil * 0.42 * (textureLod(surfTile, at, 2.0).g - 0.35);
   }
+  vWave = vec4(spot.xy, here.z * settle, drift.w);
+  vRest = vec2(waveRest.x + spot.x - drift.x, wz - waveRest.y - drift.y);
+  vRoll = vec2(wz - waveRest.y, drift.z);
+  vAcross = across;
+  vUpright = objectNormal;
+`;
+
+function sheet(columns: number): BufferGeometry {
+  const along = [0];
+  for (let step = APART; along.at(-1)! < LONG; along.push(along.at(-1)! + step)) if (along.at(-1)! > NEAR) step *= FURTHER;
+  const lines = [...along.slice(1).reverse().map((z) => -z), ...along];
+  const across = [...[...PAST].reverse().map((past) => [0, past]), ...Array.from({ length: columns }, (_, i) => [i, 0]), ...PAST.map((past) => [columns - 1, -past])];
+  const wide = across.length;
+  const position = new Float32Array(wide * lines.length * 3);
+  const index: number[] = [];
+  lines.forEach((z, j) => across.forEach(([column, past], i) => {
+    const at = j * wide + i;
+    position.set([column, past, z], at * 3);
+    if (i && j) index.push(at - wide - 1, at - wide, at - 1, at - 1, at - wide, at);
+  }));
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(position, 3));
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array(position.length).fill(1), 3));
@@ -41,34 +95,58 @@ function sheet(columns: number): BufferGeometry {
   return geometry;
 }
 
-/** The wave being surfed. */
+function numbers(data: Float32Array, columns: number, rows: number): DataTexture {
+  const table = new DataTexture(data, columns, rows, RGBAFormat, FloatType);
+  table.minFilter = table.magFilter = NearestFilter;
+  table.needsUpdate = true;
+  return table;
+}
+
+/** Puts our own lines at a spot in three.js's shader. If that spot is gone, the water would quietly look wrong. */
+function swap(code: string, spot: string, lines: string): string {
+  if (!code.includes(spot)) throw new Error(`three.js has no ${spot} in this shader any more`);
+  return code.replace(spot, () => lines);
+}
+
+const lap = (metres: number) => metres - Math.floor(metres / REPEAT) * REPEAT;
+
+/** The wave being surfed, and the sea all around it. */
 export class SurfWaveSurface {
   readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
-  private readonly at = { value: new Vector4() };
-  private readonly size = { value: new Vector4() };
-  private readonly table = { value: null as DataTexture | null };
-  private wave: SurfWave | null = null;
+  /** Reads the same table for the camera and the spray. Null when not surfing. */
+  sheet: SurfSheet | null = null;
+  readonly track = new SurfTrack();
+  private readonly uniforms = {
+    waveTable: { value: null as DataTexture | null },
+    waveDrift: { value: null as DataTexture | null },
+    surfTile: { value: surfTexture() },
+    surfTrack: { value: this.track.target.texture },
+    waveAt: { value: new Vector4() },
+    waveSize: { value: new Vector4() },
+    waveRest: { value: new Vector2() },
+    waveTime: { value: 0 },
+    waveHeight: { value: 1 },
+    veil: { value: 0 },
+    veilAt: { value: new Vector3() },
+  };
 
   constructor() {
-    const material = new MeshStandardMaterial({ color: new Color('#1c7f8c'), roughness: 0.35, side: 2 });
+    const material = new MeshStandardMaterial({
+      roughness: 1, side: 2, envMapIntensity: 0.8,
+      // A planing board presses a hollow into the water. The water here has none, so it is drawn slightly
+      // further away than it is, which keeps it from covering the deck.
+      polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 5000,
+    });
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { waveTable: this.table, waveAt: this.at, waveSize: this.size });
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${TABLE_CODE}\nvarying vec4 vWave;`)
-        .replace('#include <beginnormal_vertex>', `
-          float wz = position.z + waveAt.w;
-          vec4 here = waveSheet(position.x, wz);
-          vec4 ahead = waveSheet(position.x - 1.0, wz);
-          vec4 behind = waveSheet(position.x + 1.0, wz);
-          vec4 further = waveSheet(position.x, wz + 0.5);
-          vec3 across = vec3(ahead.xy - behind.xy, 0.0);
-          vec3 along = vec3(further.xy - here.xy, 0.5);
-          vec3 objectNormal = normalize(cross(along, across));
-          vWave = vec4(here.xy, wz, here.z);`)
-        .replace('#include <begin_vertex>', 'vec3 transformed = vec3(here.x + waveAt.x, here.y, wz);');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec4 vWave;')
-        .replace('#include <color_fragment>', `#include <color_fragment>\n${WHITE_LINES}`);
+      Object.assign(shader.uniforms, this.uniforms);
+      let code = swap(shader.vertexShader, '#include <common>', `#include <common>\n${TABLE_CODE}\n${WATER_VARYINGS}`);
+      code = swap(code, '#include <beginnormal_vertex>', SHAPE_CODE);
+      shader.vertexShader = swap(code, '#include <begin_vertex>', 'vec3 transformed = vec3(spot.x + waveAt.x, spot.yz);');
+      code = swap(shader.fragmentShader, '#include <common>', `#include <common>\n${WATER_UNIFORMS}\n${WATER_VARYINGS}`);
+      code = swap(code, '#include <color_fragment>', WATER_COLOUR);
+      code = swap(code, '#include <roughnessmap_fragment>', WATER_ROUGHNESS);
+      code = swap(code, '#include <normal_fragment_maps>', WATER_NORMAL);
+      shader.fragmentShader = swap(code, '#include <emissivemap_fragment>', WATER_GLOW);
     };
     this.mesh = new Mesh(new BufferGeometry(), material);
     this.mesh.frustumCulled = false;
@@ -79,19 +157,54 @@ export class SurfWaveSurface {
   /** z is the rider's, and originX is where the picture's zero is. */
   follow(wave: SurfWave | null, time: number, z: number, originX: number): void {
     this.mesh.visible = wave !== null;
-    if (!wave) return;
-    if (wave !== this.wave) {
-      this.wave = wave;
+    const { uniforms } = this;
+    if (!wave) {
+      this.sheet = null;
+      return;
+    }
+    if (wave !== this.sheet?.wave) {
+      this.sheet = new SurfSheet(wave, time);
       const { rows, columns, from, spacing, data } = wave.table;
-      this.table.value?.dispose();
-      const table = new DataTexture(data, columns, rows, RGBAFormat, FloatType);
-      table.minFilter = table.magFilter = NearestFilter;
-      table.needsUpdate = true;
-      this.table.value = table;
-      this.size.value.set(rows, columns, from, spacing);
+      uniforms.waveTable.value?.dispose();
+      uniforms.waveDrift.value?.dispose();
+      uniforms.waveTable.value = numbers(data, columns, rows);
+      uniforms.waveDrift.value = numbers(this.sheet.drift, columns, rows);
+      uniforms.waveSize.value.set(rows, columns, from, spacing);
+      uniforms.waveHeight.value = wave.height;
       this.mesh.geometry.dispose();
       this.mesh.geometry = sheet(columns);
+      this.track.clear();
     }
-    this.at.value.set(wave.crestX(time) - originX, wave.breakZ(time), wave.side, Math.round(z / APART) * APART);
+    const crest = wave.crestX(time);
+    uniforms.waveAt.value.set(crest - originX, wave.breakZ(time), wave.side, Math.round(z / APART) * APART);
+    uniforms.waveRest.value.set(lap(crest), z - lap(z));
+    // Kept short, so it stays exact on a long ride. Everything it moves repeats in this time.
+    uniforms.waveTime.value = time % (REPEAT * 10);
+  }
+
+  /** Lets the player see a rider the wave has covered. At is the rider as the camera sees them, and much runs from 0 to 1. */
+  seeThrough(at: Vector3, much: number): void {
+    this.uniforms.veilAt.value.copy(at);
+    this.uniforms.veil.value = much;
+  }
+
+  /** Paints the board's track on the water it is riding over. */
+  mark(renderer: WebGLRenderer, pose: Pose, dt: number): void {
+    const { sheet } = this;
+    if (!sheet || dt <= 0) return;
+    const [x, y, z] = pose.boardPos;
+    const { time } = pose;
+    const crest = sheet.wave.crestX(time);
+    const near = sheet.nearest(x - crest, y, z, time);
+    const row = sheet.row(z, time);
+    const wet = pose.mode === 'riding' && pose.clearance < 0.02 ? Math.min(1, pose.speed / 4) : 0;
+    const hard = Math.min(1, Math.abs(pose.bank) * 0.9 + Math.abs(pose.slide) * 0.8);
+    // A thin line on both sides, and a torn white edge on the outside of a turn.
+    const over = Math.max(-1, Math.min(1, pose.bank * 2.5));
+    const foam = [over, -over].map((side) => wet * (0.42 + 0.5 * hard * Math.max(0, side) - 0.2 * hard * Math.max(0, -side)));
+    this.track.paint(
+      renderer, crest + near.ahead - sheet.driftAt(row, near.column, 0), z - sheet.driftAt(row, near.column, 1),
+      0.85 + 0.7 * hard, wet, [foam[0], foam[1]], dt,
+    );
   }
 }

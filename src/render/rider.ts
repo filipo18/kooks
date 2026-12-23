@@ -3,16 +3,16 @@ import { smoothstep } from '../sim/math.ts';
 import { ARMS_REACH, DRAWN_LOWER, FOOT_SPREAD, HELD_AT, STANCE_CENTRE } from '../sim/world.ts';
 import type { Pose } from './pose.ts';
 
-const UP = new Vector3(0, 1, 0);
-const THIGH = 0.49;
-const SHIN = 0.49;
-const UPPER_ARM = 0.29;
-const FOREARM = 0.29;
+export const UP = new Vector3(0, 1, 0);
+export const THIGH = 0.49;
+export const SHIN = 0.49;
+export const UPPER_ARM = 0.29;
+export const FOREARM = 0.29;
 /** How long the hands take to leave the handle, s. */
 const LET_GO = 0.3;
 
 /** Where a knee or elbow goes, given both ends, the two lengths and the way it bends. */
-function joint(from: Vector3, to: Vector3, a: number, b: number, bend: Vector3, out: Vector3): Vector3 {
+export function joint(from: Vector3, to: Vector3, a: number, b: number, bend: Vector3, out: Vector3): Vector3 {
   const line = to.clone().sub(from);
   const distance = Math.max(0.05, line.length());
   line.divideScalar(distance);
@@ -26,12 +26,14 @@ function joint(from: Vector3, to: Vector3, a: number, b: number, bend: Vector3, 
 /** A plain mannequin. Its feet and hips come from the physics, and the rest is worked out from those. */
 export class RiderFigure {
   readonly group = new Group();
-  private readonly limbs: Record<string, Mesh> = {};
-  private readonly head: Mesh;
+  protected readonly limbs: Record<string, Mesh> = {};
+  protected readonly head: Mesh;
   private readonly suit = new MeshStandardMaterial({ color: '#e4572e', roughness: 0.7 });
-  private readonly dark = new MeshStandardMaterial({ color: '#1d2b33', roughness: 0.8 });
-  private readonly skin = new MeshStandardMaterial({ color: '#c98f6b', roughness: 0.8 });
-  private time = 0;
+  protected readonly dark = new MeshStandardMaterial({ color: '#1d2b33', roughness: 0.8 });
+  protected readonly skin = new MeshStandardMaterial({ color: '#c98f6b', roughness: 0.8 });
+  protected time = 0;
+  /** How far from the physics' own middle of the body the hips are drawn, m. */
+  protected readonly sunk = new Vector3();
   /** Where the hands hold the rope, in picture space. */
   readonly handle = new Vector3();
   /** Where the hands were, from the hips, when they last held it, and how long ago that is, s. */
@@ -60,7 +62,7 @@ export class RiderFigure {
     this.group.add(this.head);
   }
 
-  private stretch(name: string, a: Vector3, b: Vector3): void {
+  protected stretch(name: string, a: Vector3, b: Vector3): void {
     const mesh = this.limbs[name];
     const line = b.clone().sub(a);
     const size = Math.max(0.01, line.length());
@@ -72,7 +74,7 @@ export class RiderFigure {
   update(pose: Pose, originX: number, tow: Vector3, dt: number): void {
     this.time += dt;
     const at = (p: ArrayLike<number>) => new Vector3(p[0] - originX, p[1], p[2]);
-    const hips = at(pose.riderPos);
+    const hips = at(pose.riderPos).add(this.sunk);
     const feet = [new Vector3(), new Vector3()];
     const knees = [new Vector3(), new Vector3()];
     const hands = [new Vector3(), new Vector3()];
