@@ -17,6 +17,8 @@ const TICK = 1 / 20;
 /** Seconds the closing section takes to get going, and how fast it runs, next to the wave. */
 const CLOSING = 3;
 const CLOSE_OUT = 1.35;
+/** A tucked rider in a small barrel can keep up with the old beach closeout. Minimum for the season, m/s. */
+const CLOSING_SPEED = 12;
 /** Water drawn up the face also drifts towards the break, by this share. */
 const DRAWN_IN = 0.12;
 /** How hard whitewater churns, next to the wave's speed. */
@@ -60,7 +62,7 @@ const COAST: Record<BreakId, { first: number; length: number; reach: number; pee
   point: { first: 2, length: 1.04, reach: 0.9, peel: 3.75, swing: 0.28, seconds: 78, runs: 9 },
   jetty: { first: 1.85, length: 0.92, reach: 1.02, peel: 4.2, swing: 0.2, seconds: 32, runs: 7 },
   shelf: { first: 2.25, length: 0.94, reach: 1.19, peel: 3.85, swing: 0.18, seconds: 45, runs: 7 },
-  widow: { first: 2.6, length: 0.97, reach: 1.13, peel: 3.3, swing: 0.2, seconds: 53, runs: 8 },
+  widow: { first: 2.6, length: 0.97, reach: 1.13, peel: 4.45, swing: 0.25, seconds: 53, runs: 8 },
 };
 
 function atBreak(id: BreakId, seed: number, next: () => number) {
@@ -203,6 +205,7 @@ export class BreakingWave implements SurfWave {
     this.speed = speedOf(height);
     this.lasts = sections.reduce((sum, section) => sum + section.lasts, 0);
     this.table = drawBreak(character);
+    const closeOut = breakOf(seed) ? Math.max(CLOSE_OUT, CLOSING_SPEED / this.speed) : CLOSE_OUT;
     const count = Math.round((this.lasts + CLOSING) / TICK) + 1;
     this.peels = new Float64Array(count);
     this.run = new Float64Array(count);
@@ -214,7 +217,7 @@ export class BreakingWave implements SurfWave {
       // The break never changes its speed at once.
       if (t < this.lasts) peel += (sections[section].peel - peel) * TICK * 1.1;
       const closing = smoothstep(this.lasts, this.lasts + CLOSING, t);
-      this.peels[i] = this.speed * (peel + (CLOSE_OUT - peel) * closing);
+      this.peels[i] = this.speed * (peel + (closeOut - peel) * closing);
       if (i) this.run[i] = this.run[i - 1] + ((this.peels[i - 1] + this.peels[i]) / 2) * TICK;
     }
     const { rows, columns, from, spacing, data, start } = this.table;

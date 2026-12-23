@@ -33,3 +33,8 @@ test('the Nursery spills without forming a roof anywhere along the wave', () => 
   }
   expect(steepest).toBeGreaterThan(0);
 });
+
+test('the Jetty closes fast enough to catch a rider tucked in a barrel', () => {
+  const wave = makeWave(waveSeed('jetty', 3));
+  expect(wave.peelSpeed(wave.lasts + 4)).toBeGreaterThan(11);
+});
