@@ -7,6 +7,8 @@ export interface BodyFile {
   rider: RiderId;
   photo?: ImageBitmap;
   lashes: number[];
+  /** Indices up to the teeth, which come last in full detail. */
+  beforeTeeth: number;
   joints: Record<string, Vector3>;
   full: BufferGeometry;
   simple: BufferGeometry;
@@ -18,7 +20,7 @@ export interface BodyFile {
 export function readBody(file: ArrayBuffer): BodyFile {
   const size = new DataView(file).getUint32(0, true);
   const about = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))) as {
-    rider: RiderId; lashes: number[]; shapes: number[]; bones: number; points: number; triangles: number; simple: number; locks: number; knots: number; joints: Record<string, [number, number, number]>;
+    rider: RiderId; lashes: number[]; beforeTeeth: number; shapes: number[]; bones: number; points: number; triangles: number; simple: number; locks: number; knots: number; joints: Record<string, [number, number, number]>;
   };
   let at = 4 + size;
   const take = <T extends ArrayBufferView>(kind: { new (buffer: ArrayBuffer, offset: number, length: number): T; BYTES_PER_ELEMENT: number }, length: number): T => {
@@ -67,7 +69,7 @@ export function readBody(file: ArrayBuffer): BodyFile {
   full.computeVertexNormals();
   joinSeams(full);
   simple.setAttribute('normal', full.getAttribute('normal'));
-  return { rider: about.rider, lashes: about.lashes, joints: Object.fromEntries(Object.entries(about.joints).map(([name, p]) => [name, new Vector3(...p)])), full, simple, hair };
+  return { rider: about.rider, lashes: about.lashes, beforeTeeth: about.beforeTeeth, joints: Object.fromEntries(Object.entries(about.joints).map(([name, p]) => [name, new Vector3(...p)])), full, simple, hair };
 }
 
 /** The body's picture is cut open down the back. Points on both sides of a cut need the same normal, or it shows. */

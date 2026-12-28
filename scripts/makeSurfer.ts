@@ -169,10 +169,17 @@ async function make(rider: RiderId) {
     face({ 'eye-#-closure': 1 }),
     face({ 'eyebrows-#-down': 0.65, 'nose-#-dilatation': 0.38, 'mouth-pursing': 0.12, 'mouth-depression': 0.35 }),
     face({ 'eyebrows-#-up': 0.58, 'mouth-open': 0.12, 'mouth-pursing': 0.1 }),
-    face({ 'eyebrows-#-down': 0.75, 'nose-#-elevation': 0.46, 'mouth-depression': 0.47, 'mouth-retraction': 0.34 }),
+    face({ 'eyebrows-#-down': 1, 'nose-#-elevation': 0.88, 'mouth-depression': 0.86, 'mouth-depression-retraction': 0.18, 'mouth-retraction': 0.44 }),
     face({ 'eyebrows-#-extern-up': 0.31, 'mouth-corner-puller': 0.54, 'mouth-upward-retraction': 0.22, 'mouth-part-later': 0.22 }),
     face({ 'eye-#-opened-up': 0.93 }),
   ];
+
+  // In a wince one corner of the mouth pulls down harder than the other.
+  for (const i of inBody) {
+    const [x, y, z] = v[i];
+    const corner = Math.hypot(x - joints.corner[0], y - joints.corner[1], Math.abs(z) - Math.abs(joints.corner[2]));
+    expressions[3][i][1] -= (z > 0 ? 0.006 : 0.003) * smooth(0.026, 0.005, corner) / scale;
+  }
 
   // Weights, from MakeHuman's many bones to these.
   const NAMES: [RegExp, string][] = [
@@ -462,19 +469,21 @@ async function make(rider: RiderId) {
   }
   await skinPicture(from, rider, points, index, suit);
 
-  // The upper teeth stay with the skull when the lower lip drops. Round the
-  // ends of each crown, with the smaller teeth set back around the arch.
+  const beforeTeeth = index.length;
+  // Tuck the crowns under the upper lip. Expose the rounded ends as the lips part.
   for (const sign of [-1, 1]) {
     const edges = [0, 0.0083, 0.015, 0.0206, 0.025];
     for (let k = 0; k < edges.length - 1; k++) {
       for (const t of [0, 0.12, 0.5, 0.88, 1]) {
         const z = edges[k] + t * (edges[k + 1] - edges[k]);
         const end = (t * 2 - 1) ** 6;
-        const x = joints.lip[0] - 0.0105 - 23 * z * z - 0.00055 * end;
-        const y = joints.lip[1] - 0.0026 + 5.5 * z * z + 0.00062 * end;
+        const x = joints.lip[0] - 0.003 - 27 * z * z - 0.00055 * end;
+        const y = joints.lip[1] + 0.002 + 5.5 * z * z + 0.00062 * end;
         const a = points.length;
         for (const h of [0, 1]) {
           const p = v.push([x, y + 0.008 * h, z * sign]) - 1;
+          expressions[2][p] = [0, -0.006 / scale, -0.003 / scale];
+          expressions[4][p] = [0, (rider === 'sal' ? -0.008 : -0.0058) / scale, rider === 'noa' ? 0.001 / scale : 0];
           weights.push(new Map([['head', 1]]));
           suit.push(-0.2);
           points.push({ p, u: [0.978 + t * 0.017, 0.949 + 0.018 * h], part: 0 });
@@ -653,7 +662,7 @@ async function make(rider: RiderId) {
     kind[i * 2 + 1] = which === 1 ? 1 : -Math.round(127 * (nails[p] ?? 0));
   });
   const parts = [place, picture, new Uint8Array(bones), kind, new Uint16Array(index), new Uint16Array(simple), Int16Array.from(hair, (x) => Math.round(x * 16000)), shadow, ...shapes.map(shape => new Int16Array(shape))];
-  const about = Buffer.from(JSON.stringify({ rider, lashes, bones: bones.length, shapes: shapes.map(shape => shape.length), points: count, triangles: index.length / 3, simple: simple.length / 3, locks: LOCKS, knots: KNOTS, joints: Object.fromEntries(Object.entries(joints).map(([n, p]) => [n, p.map((x) => +x.toFixed(4))])) }));
+  const about = Buffer.from(JSON.stringify({ rider, lashes, beforeTeeth, bones: bones.length, shapes: shapes.map(shape => shape.length), points: count, triangles: index.length / 3, simple: simple.length / 3, locks: LOCKS, knots: KNOTS, joints: Object.fromEntries(Object.entries(joints).map(([n, p]) => [n, p.map((x) => +x.toFixed(4))])) }));
   const pad = (b: Buffer) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, 32)]);
   const size = Buffer.alloc(4);
   size.writeUInt32LE(pad(about).length);

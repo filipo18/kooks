@@ -44,7 +44,9 @@ Reduced motion turns off velocity blur at any quality. The temporal filter keeps
 
 ## The surfers
 
-The full body has six relative shapes for a blink, effort, surprise, a wince, a grin and raised eyelids. A blink can close the eyes without changing the mouth. Each file stores only the points that move. Bone weights take less space because the last weight is whatever is left of 255. The face reacts to the ride in `body/face.ts`. Changing waves, restarting or putting on a different body clears its memory. On the beach only the blink and gaze move.
+The full body has six relative shapes for a blink, effort, surprise, a wince, a grin and raised eyelids. A blink can close the eyes without changing the mouth. Each file stores only the points that move. Bone weights take less space because the last weight is whatever is left of 255. The teeth come last in the full mesh. A grin or a gasp brings them down from behind the upper lip. With the mouth closed the draw stops before the teeth, so a gap smaller than a pixel cannot show a white speck.
+
+The face reacts to the ride in `body/face.ts`. A push down the line can dip the nose as fast as a drop, so the eyes take more speed to widen during a pump. A smile follows a steady landing or an exit from the barrel. The picture uses the judge's limits but samples the board and cover once per frame, so the two can disagree right at a threshold. A fall cuts the smile short. Changing waves, restarting or putting on a different body clears the face's memory. On the beach only the blink and gaze move.
 
 The full body casts shadows and reflects with the same shapes. At riding distance the eyes and mouth move by a fraction of a pixel per frame, so the velocity pass follows the head bone. The lightest picture leaves out the face shapes. Teo's hems and calves use bones in both levels of detail, including for shadows, reflections and motion. The two hems swing relative to the board. The cut leaves room for the lining and the back of each hem rises when the knee folds.
 

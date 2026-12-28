@@ -71,7 +71,7 @@ export class Model {
     this.lashes.matrixWorldNeedsUpdate = true;
     const [effort, wide, wince, grin] = feeling;
     const amount = { maya: 0.82, teo: 0.71, noa: 1, sal: 0.39 }[this.body.rider];
-    const squint = Math.min(1, amount * (0.32 * effort + 0.94 * wince + 0.15 * grin));
+    const squint = Math.min(1, amount * (0.32 * effort + 0.48 * wince + 0.15 * grin));
     const closed = 0.04 + 0.96 * (blink + (1 - blink) * squint);
     // At riding distance both lids fit in a pixel. Leave the close-up meshes off the rider.
     if (beach && !this.lashes.parent) this.group.add(this.lashes);
@@ -83,6 +83,9 @@ export class Model {
     shapes[3] = amount * wince;
     shapes[4] = amount * grin;
     shapes[5] = shapes[2] * (1 - blink);
+    // A subpixel crack along closed lips would let specks of enamel through.
+    const { full, beforeTeeth } = this.body;
+    full.setDrawRange(0, shapes[2] + shapes[4] > 0.16 ? full.index!.count : beforeTeeth);
     this.lashes.morphTargetInfluences = shapes;
     if (beach) this.hair.beard(shapes);
     const { lid, lower } = this.body.joints;
