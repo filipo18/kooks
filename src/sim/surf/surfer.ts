@@ -1,3 +1,4 @@
+import type { Controls } from '../controls.ts';
 import { approach, clamp, cross, DEG, dot, length, smoothstep, type Mat3, type Vec3 } from '../math.ts';
 import type { Tuning } from '../tuning.ts';
 import { emptySample } from '../water.ts';
@@ -40,6 +41,7 @@ export class Surfer {
   private load = 0;
   private release = 0;
   private flight = 0;
+  private turnedDown = false;
   landingSideways = false;
   /** The last push that was meant as a pump or an air, or null. A new object for each one. */
   timed: Timed | null = null;
@@ -47,6 +49,7 @@ export class Surfer {
   private launchLoad = 0;
   /** The load a recent climb has left in the bent legs. */
   private poise = 0;
+  private climbing = false;
   /** Seconds still to ride before the next push. */
   private unsettled = 0;
   /** Time loaded on the back foot, weighted by how far back the rider leans. */
@@ -76,10 +79,11 @@ export class Surfer {
     this.n.splice(0, 3, 0, 1, 0);
     this.fresh = true;
     this.flight = 0;
+    this.turnedDown = false;
     this.landingSideways = false;
     this.timed = null;
     this.launchLoad = this.launch = this.poise = this.unsettled = this.back = this.stroke = 0;
-    this.crouched = false;
+    this.crouched = this.climbing = false;
     this.shift = this.across = this.line = this.edge = 0;
     this.release = this.drive = this.spring = this.load = 0;
     this.legTarget = legs;
@@ -139,7 +143,9 @@ export class Surfer {
   }
 
   /** The weight takes a moment to follow the keys, so shifting says whether the rider is asking for a shift now. */
-  feel(w: World, rot: Mat3, crouch: boolean, shifting: boolean, dt: number): void {
+  feel(w: World, rot: Mat3, controls: Controls, dt: number): void {
+    const { crouch } = controls;
+    const shifting = Math.abs(controls.trim) > 0.05;
     const { n, f, r, sample } = this;
     const { boardPos: pos, riderVel: vel, edge, trim, tuning: t } = w;
     const wave = w.wave!;
@@ -176,12 +182,20 @@ export class Surfer {
     // The climb dies away over the last few tenths before the crest. Legs still
     // loaded from it can push off until the board stops rising.
     this.poise = Math.max(this.poise - POISE_FADE * dt, crouch && ready ? smoothstep(6.1, 7.05, along) * ramp : 0);
-    if (this.crouched && !crouch && ready && !shifting && Math.abs(trim) < 0.05 && climb > 0.2) {
+    const letGo = this.crouched && !crouch && !shifting && Math.abs(trim) < 0.05;
+    if (letGo && ready && climb > 0.2) {
       const redirect = climb > 0.75 ? smoothstep(0, 0.4, -side * this.edge) * smoothstep(4, 5.3, along) : 0;
       this.launchLoad = Math.max(this.poise, redirect);
       this.poise = 0;
       if (this.launchLoad > 0.1) this.launch = EXTEND + TUCK;
     }
+    if (letGo && this.unsettled === 0 && (this.pushingOff || this.climbing)) {
+      const timing = this.pushingOff ? 'good' : climb > 0.2 && !w.telemetry.airborne ? 'early' : 'late';
+      this.timed = { move: 'air', timing, at: w.time, worth: this.pushingOff ? this.launchLoad : 0 };
+    }
+    // Remember a deliberate drive uphill even when the last part of the climb flattens out.
+    this.climbing = crouch && !shifting && this.unsettled === 0 &&
+      (this.climbing || (side * edge > 0.5 && bent > 0.5 && climb > 0.5));
     this.bend(crouch, -trim * (1 - Math.abs(edge)), bent, climb, w.telemetry.airborne, t, dt);
     if (this.launch > 0 && !this.pushingOff) this.legTarget = 0.42;
     const turning = Math.abs(this.edge);
@@ -246,10 +260,14 @@ export class Surfer {
     this.landingSideways = this.flight > 0.15 && dot(through, n) < -1 && speed > 3 && Math.abs(across) > forward * give;
     // Give the rider time to draw up the board before twisting it.
     if (this.flight > 0) {
-      this.yaw = -3.15 * edge * smoothstep(0, 0.11, this.flight);
+      // The push has already swung the nose toward shore. Shorten the
+      // twist in that direction as the board turns across its path.
+      this.turnedDown ||= controls.edge * side < 0;
+      const acrossPath = this.turnedDown && edge * side < 0 ? smoothstep(0.1, 0.55, side * slip) : 0;
+      this.yaw = -3.15 * edge * smoothstep(0, 0.11, this.flight) * (1 - 0.72 * acrossPath);
       this.bank = 0.22 * edge;
       this.pitch += (6 * tail - 6 * front) * DEG;
-    }
+    } else this.turnedDown = false;
   }
 
   /** Shift the hips so the support under the board takes spin back from the arms. */

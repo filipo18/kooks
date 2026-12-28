@@ -143,7 +143,45 @@ const riding = (id: BreakId, number: number, rider: RiderId, board: BoardId, key
   return new World({ switches: { surf: true }, wave, tuning: { ...geared(defaultTuning(), rider, board), ...keys } });
 };
 
-test('a weight shift at release stays a pump, even as the weight crosses the middle', () => {
+test('only releasing Space on a deliberate climb reports air timing', () => {
+  for (const [hold, timing] of [[0.3, 'early'], [0.55, 'good'], [1, 'late']] as const) {
+    const { w } = pop('jetty', 1.2, 9, 'release', 0, undefined, 1.2 + hold);
+    const timed = w.surfer!.timed;
+    expect(timed).toMatchObject({ move: 'air', timing });
+    expect(timed!.at).toBeCloseTo(1.2 + hold + STEP);
+    expect(timed!.worth > 0).toBe(timing === 'good');
+  }
+  const w = riding('jetty', 0, 'maya', 'shortboard');
+  script(w, 240, (i) => ({ edge: i < 50 ? -1 : 0, crouch: i < 50 }));
+  expect(w.surfer!.timed).toBeNull();
+});
+
+test('a short turn toward shore at take-off still lands on the Widow', () => {
+  const turn = (seconds: number) => {
+    const w = riding('widow', 0, 'maya', 'shortboard');
+    const judge = new Judge();
+    let release = Infinity;
+    let nose = 0;
+    script(w, 540, (i) => {
+      if (i > 180 && w.boardPos[1] > 0.85 * w.wave!.height && w.riderVel[1] > 0) release = Math.min(release, i);
+      return {
+        trim: i < 144 ? 1 : 0,
+        crouch: i > 144 && i < release,
+        edge: i <= 144 ? 0 : i < release ? 1 : i < release + seconds * 120 ? -1 : 0,
+      };
+    }, (i) => {
+      judge.look(w, null);
+      if (i === release + 48) nose = w.surfer!.f[0];
+    });
+    return { nose, landed: judge.moves.some((m) => m.name === 'air'), crash: w.crashCause };
+  };
+  const brief = turn(0.3);
+  expect(brief.nose).toBeGreaterThan(turn(0).nose + 0.08);
+  expect(brief.landed).toBe(true);
+  expect(turn(0.75).crash).toBe('hard landing');
+});
+
+test('shifting weight at release rules out a launch, even as the weight crosses the middle', () => {
   const pump = riding('jetty', 0, 'maya', 'shortboard');
   let pushed = false;
   let clear = 0;
@@ -157,6 +195,7 @@ test('a weight shift at release stays a pump, even as the weight crosses the mid
   });
   expect(pushed).toBe(false);
   expect(clear).toBeLessThan(0.1);
+  expect(pump.surfer!.timed).toBeNull();
 
   const slow = riding('jetty', 0, 'maya', 'shortboard', { surfKeys: 4 });
   pushed = false;
