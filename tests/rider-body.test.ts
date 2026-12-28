@@ -17,7 +17,7 @@ vi.mock('../src/render/body/bodyFile.ts', async (real) => {
   const body = module.readBody(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
   return { ...module, theBody: () => Promise.resolve(body) };
 });
-vi.mock('../src/render/body/skin.ts', () => ({ suitMaterial: () => new MeshStandardMaterial() }));
+vi.mock('../src/render/body/skin.ts', () => ({ prepareSkin: () => [], suitMaterial: () => new MeshStandardMaterial() }));
 
 const { SurferFigure } = await import('../src/render/surfRider.ts');
 const { RiderFigure } = await import('../src/render/rider.ts');

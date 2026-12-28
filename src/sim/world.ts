@@ -823,7 +823,7 @@ export class World {
     this.edge = approach(this.edge, wanted, (wanted * this.edge <= 0 ? 1.5 : 1) * this.tuning.surfKeys * STEP);
     this.trim = approach(this.trim, clamp(controls.trim, -1, 1), this.tuning.surfKeys * STEP);
     rotationMatrix(this.boardRot, this.rot);
-    surfer.feel(this, this.rot, controls.crouch, STEP);
+    surfer.feel(this, this.rot, controls.crouch, Math.abs(controls.trim) > 0.05, STEP);
     this.legTarget = surfer.legTarget;
   }
 
@@ -1463,12 +1463,12 @@ export class World {
     const high = dot(riderPos, n) - dot(boardPos, n) - dot(hips, n);
     // Softer along the normal. Absorb the landing, then let the hips rise on extension.
     const give = t.riderMass * GRAVITY * n[1] + 2500 * high - (880 - 520 * surfer.spring) * clamp(rising, -1, 1);
-    const kick = surfer.pushingOff ? t.surfLaunch * this.grounded : 0;
+    const extension = this.pressed > 0 ? t.surfLaunch * surfer.launchEffort * this.grounded : 0;
     const damp = SURF_LEGS * H;
     for (let i = 0; i < 3; i++) {
       const offset = riderPos[i] - boardPos[i];
       leg[i] = offset - foot[i];
-      const push = 9000 * (hips[i] - offset) + (give + kick) * n[i];
+      const push = 9000 * (hips[i] - offset) + (give + extension) * n[i];
       const torque = SURF_FEET * spin[i];
       this.legForceOnRider[i] = push;
       this.legTwistOnBoard[i] = torque;

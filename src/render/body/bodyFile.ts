@@ -1,15 +1,17 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import type { RiderId } from '../../sim/surf/gear.ts';
+import { HEIGHT, TILE, TILES } from './ponytail.ts';
 
 /** The surfer's body as the file keeps it: one set of points with a full and a simple set of triangles between them. */
 export interface BodyFile {
   rider: RiderId;
+  photo?: ImageBitmap;
   lashes: number[];
   joints: Record<string, Vector3>;
   full: BufferGeometry;
   simple: BufferGeometry;
   /** The middles of the locks of hair, root to tip, m. */
-  hair: { knots: number; places: Float32Array };
+  hair: { knots: number; places: Float32Array; strands?: Uint8Array<ArrayBuffer> };
 }
 
 /** Reads what scripts/makeSurfer.ts wrote. */
@@ -31,6 +33,7 @@ export function readBody(file: ArrayBuffer): BodyFile {
     uv: new BufferAttribute(take(Uint16Array, n * 2), 2, true),
     skinIndex: new BufferAttribute(take(Uint8Array, n * 4), 4),
     skinWeight: new BufferAttribute(take(Uint8Array, n * 4), 4, true),
+    // x is signed distance inside the suit in half millimetres. y is 1 for an eye, 0 for skin or cloth, -127..-1 for nails.
     kind: new BufferAttribute(take(Int8Array, n * 2), 2),
   };
   const shape = (index: Uint16Array) => {
@@ -57,9 +60,12 @@ export function readBody(file: ArrayBuffer): BodyFile {
 function joinSeams(geometry: BufferGeometry): void {
   const place = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
+  const uv = geometry.getAttribute('uv');
   const same = new Map<string, number[]>();
   for (let i = 0; i < place.count; i++) {
-    const key = `${place.getX(i)},${place.getY(i)},${place.getZ(i)}`;
+    // Keep the folded lip sharp where it meets the outside of a sleeve or trouser leg.
+    const lining = uv.getX(i) > 0.975 && uv.getY(i) > 0.975;
+    const key = `${lining},${place.getX(i)},${place.getY(i)},${place.getZ(i)}`;
     const list = same.get(key);
     if (list) list.push(i);
     else same.set(key, [i]);
@@ -76,7 +82,17 @@ function joinSeams(geometry: BufferGeometry): void {
 
 /** Every body is a separate local asset. Only the current choice is fetched. */
 export async function theBody(rider: RiderId = 'maya', signal?: AbortSignal): Promise<BodyFile> {
-  const response = await fetch(new URL(`./${rider}.bin`, import.meta.url), { signal });
-  if (!response.ok) throw new Error(`The surfer's body did not load: ${response.status}`);
-  return readBody(await response.arrayBuffer());
+  const [response, atlas, picture] = await Promise.all([
+    fetch(new URL(`./${rider}.bin`, import.meta.url), { signal }),
+    fetch(new URL('./strands.rgba', import.meta.url), { signal }),
+    fetch(new URL(`./${rider}.webp`, import.meta.url), { signal }),
+  ]);
+  if (!response.ok || !atlas.ok || !picture.ok) throw new Error(`The surfer did not load (${response.status}, ${atlas.status}, ${picture.status})`);
+  const [file, strands, blob] = await Promise.all([response.arrayBuffer(), atlas.arrayBuffer(), picture.blob()]);
+  // Some hosts answer a missing file with a page and say all is well.
+  if (strands.byteLength !== TILE * TILES * HEIGHT * 4) throw new Error(`The hair did not load whole (${strands.byteLength} bytes)`);
+  const body = readBody(file);
+  body.hair.strands = new Uint8Array(strands);
+  body.photo = await createImageBitmap(blob, { imageOrientation: 'flipY', colorSpaceConversion: 'none' });
+  return body;
 }

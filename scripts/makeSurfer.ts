@@ -7,11 +7,14 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { skinPicture } from './skinPicture.ts';
 import { BONES } from '../src/render/body/bones.ts';
 import { RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
-import { TAIL_LOCKS, TIE, WISPS } from '../src/render/body/ponytail.ts';
+import { drawStrands } from './strands.ts';
+import { BASE_END, BODY_END, BREAK_END, ESCAPES, FLY_END, LOCKS, TAIL_LOCKS, TIE } from '../src/render/body/ponytail.ts';
+import { dress, type Point } from './clothes.ts';
+import { add, build, contours, cross, dot, restFingers, smooth, sub, unit, type P } from './shape.ts';
 
-type P = [number, number, number];
 const from = process.argv[2];
 if (!from) throw new Error('Which folder has the MakeHuman files?');
 const read = (name: string) => readFileSync(join(from, name), 'utf8');
@@ -23,10 +26,10 @@ function portrait(rider: RiderId) {
   const origin = rider === 'noa' ? 'african' : 'caucasian';
   const expression = 'expression/units/' + origin + '/';
   const [muscle, slim, older, ideal, smile, squint] = {
-    maya: [0.6, 0.4, 0, 0.7, 0.49, 0.37],
-    teo: [0.84, 0.08, 0, 0.58, 0.34, 0.21],
-    noa: [0.68, 0.3, 0, 0.45, 0.52, 0.34],
-    sal: [0.52, 0.37, 0.72, 0.35, 0.32, 0.22],
+    maya: [0.6, 0.4, 0, 0.7, 0.19, 0.13],
+    teo: [0.84, 0.08, 0, 0.58, 0.17, 0.09],
+    noa: [0.68, 0.3, 0, 0.45, 0.21, 0.11],
+    sal: [0.52, 0.37, 0.72, 0.35, 0.18, 0.08],
   }[rider];
   const targets: [string, number][] = [];
   for (const [age, share] of [['young', 1 - older], ['old', older]] as const) {
@@ -40,41 +43,49 @@ function portrait(rider: RiderId) {
         ['macrodetails/proportions/' + stem + '-averageweight-idealproportions', share * part * ideal]);
     }
   }
-  targets.push(['head/head-oval', rider === 'maya' ? 0.58 : 0.15], ['head/head-square', rider === 'teo' ? 0.45 : 0],
-    ['chin/chin-width-incr', woman ? 0 : 0.24], ['mouth/mouth-angles-up', 0.39],
-    ['mouth/mouth-lowerlip-volume-incr', woman ? 0.2 : 0], ['mouth/mouth-upperlip-volume-incr', woman ? 0.29 : 0],
-    ['mouth/mouth-laugh-lines-in', 0.4 * older], ['mouth/mouth-dimples-in', 0.2],
-    [expression + 'mouth-corner-puller', smile], [expression + 'eyebrows-left-extern-up', 0.16],
-    [expression + 'eye-left-slit', squint], [expression + 'eye-right-slit', squint]);
-  for (const side of ['l', 'r']) {
-    targets.push(['cheek/' + side + '-cheek-bones-incr', 0.32], ['eyes/' + side + '-eye-bag-incr', 0.35 * older],
-      ['eyes/' + side + '-eye-corner2-up', woman ? 0.22 : 0]);
+  const shape: Record<RiderId, [string, number][]> = {
+    maya: [['head/head-oval', 0.44], ['chin/chin-width-decr', 0.32], ['chin/chin-height-decr', 0.04],
+      ['nose/nose-curve-concave', 0.24], ['nose/nose-point-up', 0.22], ['nose/nose-scale-depth-decr', 0.15],
+      ['mouth/mouth-scale-horiz-incr', 0.24], ['mouth/mouth-cupidsbow-incr', 0.17],
+      ['mouth/mouth-upperlip-volume-incr', 0.18], ['mouth/mouth-lowerlip-volume-incr', 0.12]],
+    teo: [['head/head-square', 0.53], ['chin/chin-width-incr', 0.27], ['chin/chin-prominent-incr', 0.3],
+      ['nose/nose-hump-incr', 0.28], ['nose/nose-width2-incr', 0.16], ['eyebrows/eyebrows-trans-forward', 0.2],
+      ['mouth/mouth-scale-horiz-incr', 0.17], ['mouth/mouth-upperlip-height-incr', 0.16]],
+    noa: [['head/head-diamond', 0.31], ['chin/chin-triangle', 0.2], ['chin/chin-height-decr', 0.13],
+      ['nose/nose-flaring-incr', 0.23], ['nose/nose-point-width-incr', 0.24], ['nose/nose-point-up', 0.12],
+      ['mouth/mouth-upperlip-volume-incr', 0.21], ['mouth/mouth-lowerlip-height-incr', 0.16], ['mouth/mouth-scale-horiz-incr', 0.25]],
+    sal: [['head/head-rectangular', 0.4], ['chin/chin-width-incr', 0.18], ['chin/chin-cleft-incr', 0.23],
+      ['nose/nose-curve-convex', 0.26], ['nose/nose-point-down', 0.16], ['nose/nose-volume-incr', 0.29],
+      ['mouth/mouth-laugh-lines-in', 0.25], ['mouth/mouth-scale-horiz-incr', 0.19]],
+  };
+  const side = rider === 'teo' || rider === 'noa' ? 'r' : 'l';
+  targets.push(...shape[rider], ['asym/asym-nose-1-' + side, 0.17], ['asym/asym-jaw-2-' + side, 0.11],
+    ['asym/asym-cheek-1-' + side, 0.14], ['mouth/mouth-angles-up', 0.15],
+    [expression + 'mouth-corner-puller', smile], [expression + 'eyebrows-left-extern-up', 0.08],
+    [expression + 'eye-left-slit', squint], [expression + 'eye-right-slit', squint + 0.04]);
+  for (const s of ['l', 'r']) {
+    targets.push(['cheek/' + s + '-cheek-bones-incr', rider === 'maya' ? 0.36 : rider === 'noa' ? 0.46 : 0.27],
+      ['cheek/' + s + '-cheek-volume-incr', rider === 'noa' ? 0.23 : 0.04], ['eyes/' + s + '-eye-bag-incr', 0.28 * older],
+      ['eyes/' + s + '-eye-corner2-up', woman ? 0.17 : 0]);
   }
   return { targets, expression };
 }
 
-/** Where the suit ends: above the wrist, at the hip, and up the neck, m. */
+/** Wrist clearance, rise at the side of the thigh and collar height, m. */
 const WRIST = 0.03;
-const HIP_RISE = 0.165;
-const COLLAR = 0.05;
-/** How thick the suit is, m, and how far from its edge it is that thick. */
-const THICK = 0.0035;
-const EDGE = 0.012;
+const HIP_RISE = 0.047;
+const COLLAR = 0.039;
 /** Where the eyes' own picture is, in the empty corner of the body's. */
 const EYE = [0.9, 0.9, 0.07];
 /** Triangles left in the simple body. */
 const SIMPLE = 7000;
 
-const sub = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const add = (a: P, b: P, s = 1): P => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
-const dot = (a: P, b: P) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: P, b: P): P => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: P): P => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Name surfers after the folder to make only those. Run one of these for each surfer at the same time to finish sooner. */
+const wanted = process.argv.slice(3);
+drawStrands();
+for (const rider of RIDER_IDS) if (!wanted.length || wanted.includes(rider)) await make(rider);
 
-for (const rider of RIDER_IDS) make(rider);
-
-function make(rider: RiderId) {
+async function make(rider: RiderId) {
   const { targets, expression } = portrait(rider);
   // The mesh.
   let v: P[] = [];
@@ -102,7 +113,9 @@ function make(rider: RiderId) {
   for (const i of inBody) [low, high] = [Math.min(low, v[i][1]), Math.max(high, v[i][1])];
   const scale = 1.8 / (high - low);
   // Forward along x, up along y, and the right hand towards z.
-  v = v.map(([x, y, z]) => [z * scale, (y - low) * scale, -x * scale]);
+  const breadth = { maya: 0.014, noa: 0.019, sal: 0.015, teo: 0.011 }[rider];
+  const inset = { maya: 0.016, noa: 0.019, sal: 0.02, teo: 0.023 }[rider];
+  v = v.map(([x, y, z]) => build([z * scale, (y - low) * scale, -x * scale], breadth, inset));
 
   // Joints, which MakeHuman gives as the middles of groups of points.
   const rig = JSON.parse(read('rigs/default.mhskel')) as { bones: Record<string, { head: string; tail: string }>; joints: Record<string, number[]> };
@@ -121,6 +134,7 @@ function make(rider: RiderId) {
       [`toeTip${s}`]: [2, 3, 4].reduce<P>((p, n) => add(p, tail(`toe${n}-3.${s}`), 1 / 3), [0, 0, 0]),
     });
     for (let f = 1; f <= 5; f++) {
+      joints[`tip${f}${s}`] = tail(`toe${f}-${f === 1 ? 2 : 3}.${s}`);
       for (let k = 1; k <= 3; k++) joints[`finger${f}${k}${s}`] = head(`finger${f}-${k}.${s}`);
       joints[`finger${f}4${s}`] = tail(`finger${f}-3.${s}`);
     }
@@ -131,6 +145,15 @@ function make(rider: RiderId) {
   joints.corner = v[442];
   joints.lid = v[1];
   joints.lower = v[44];
+  if (rider === 'maya') {
+    // Narrow the jaw below the cheekbones, keeping the ears and mouth in place.
+    for (const i of inBody) {
+      const [x, y, z] = v[i];
+      const below = joints.eyeR[1] - y;
+      const jaw = smooth(0.018, 0.061, below) * smooth(0.128, 0.084, below);
+      v[i][2] -= Math.sign(z) * 0.0044 * jaw * smooth(0.026, 0.056, Math.abs(z)) * smooth(0.032, 0.068, x);
+    }
+  }
   const blink: P[] = v.map(() => [0, 0, 0]);
   for (const side of ['left', 'right']) apply(expression + 'eye-' + side + '-closure', 1, blink);
 
@@ -174,7 +197,8 @@ function make(rider: RiderId) {
     const has = (like: RegExp) => [...of].some(([n, w]) => w > 0.02 && like.test(n));
     if (rider === 'teo') {
       if (has(/^(upper|fore|hand|finger|elbow|shoulder)/)) return -0.2;
-      return Math.min(p[1] - joints.kneeR[1] - 0.084, joints.hipR[1] + 0.114 - p[1] - 0.09 * p[0]);
+      // The leg continues 45 mm up inside the open hem.
+      return Math.min(p[1] - joints.kneeR[1] - 0.113, joints.hipR[1] + 0.114 - p[1] - 0.09 * p[0]);
     }
     let inside = 0.2;
     for (const s of ['L', 'R']) {
@@ -187,16 +211,23 @@ function make(rider: RiderId) {
       }
     }
     if (has(/^(pelvis|spine1|hipHalf|thigh|kneeHalf|shin|foot|toes)/)) {
-      // The leg opening rises to the side of the hip, with more coverage across the seat.
-      const front = smooth(-0.1, 0.08, p[0]);
-      const rise = HIP_RISE * smooth(0.043 - 0.028 * front, 0.17 - 0.025 * front, Math.abs(p[2]));
-      const hem = rider === 'sal' ? joints.footR[1] + 0.036 : rider === 'noa' ? joints.kneeR[1] + 0.19 : 0.79 + rise;
+      // Keep the entire opening on the thigh, clear of the fold at the hip.
+      const rise = HIP_RISE * smooth(0.028, 0.19, Math.abs(p[2]));
+      const hem = rider === 'sal' ? joints.footR[1] + 0.036 : rider === 'noa' ? joints.kneeR[1] + 0.19 : 0.747 + rise;
       inside = Math.min(inside, p[1] - hem);
     }
     if (has(/^(neck\d|head|chest|clavicle.)$/)) {
       // The collar slopes down to the throat.
       const way = unit([0.42, 1, 0]);
       inside = Math.min(inside, COLLAR - dot(sub(p, joints.neck1), way));
+      // Keep the head in the four strongest influences all around the collar.
+      const collar = smooth(0.055, 0.021, Math.abs(inside)) * smooth(0.12, 0.07, Math.abs(p[2]));
+      for (const name of ['clavicleL', 'clavicleR']) {
+        const w = of.get(name);
+        if (!collar || !w) continue;
+        of.set(name, w * (1 - collar));
+        of.set('chest', (of.get('chest') ?? 0) + w * collar);
+      }
     }
     return inside;
   });
@@ -212,12 +243,14 @@ function make(rider: RiderId) {
     }
     return n.map(unit);
   };
-  // Soften the transition from the shoulder blade to the upper arm over a few rings of skin.
+  // Spread the rotation over both sides of the joint, especially on the outside of a bend.
   for (let pass = 0; pass < 5; pass++) {
     const previous = weights.slice();
     for (const i of inBody) {
-      const d = Math.hypot(...sub(v[i], v[i][2] > 0 ? joints.shoulderR : joints.shoulderL));
-      const blur = 0.62 * smooth(0.165, 0.07, d);
+      const s = v[i][2] > 0 ? 'R' : 'L';
+      const around = (bone: string, radius: number) => smooth(radius, radius * 0.48, Math.hypot(...sub(v[i], joints[bone + s])));
+      const blur = Math.max(0.53 * around('shoulder', 0.16), 0.32 * around('elbow', 0.105),
+        0.36 * around('hip', 0.16), 0.37 * around('knee', 0.12));
       if (!blur) continue;
       const mixed = new Map<string, number>();
       const take = (j: number, share: number) => {
@@ -225,57 +258,31 @@ function make(rider: RiderId) {
       };
       take(i, 1 - blur);
       for (const j of near[i]) take(j, blur / near[i].size);
+      for (const joint of ['elbow', 'knee', 'hip', 'shoulder']) {
+        const half = joint + 'Half' + s;
+        const w = mixed.get(half) ?? 0;
+        if (w) mixed.set(half, w * (1 + 0.14 * (1 - w)));
+      }
+      const total = [...mixed.values()].reduce((a, b) => a + b);
+      for (const [bone, w] of mixed) mixed.set(bone, w / total);
       weights[i] = mixed;
     }
   }
-  // Rubber pulls smooth over the body, so what is under it shows softly. Every second pass grows it back.
-  for (let pass = 0; pass < 24; pass++) {
-    v = v.map((p, i) => {
-      const share = smooth(0, 0.03, suit[i]) * (pass % 2 ? -0.53 : 0.5);
-      if (!inBody.has(i) || !share) return p;
-      let m: P = [0, 0, 0];
-      for (const j of near[i]) m = add(m, v[j], 1 / near[i].size);
-      return add(p, sub(m, p), share);
-    });
+  restFingers(v, joints, weights);
+  const normals = normalsOf(v);
+  const nails = new Float32Array(v.length);
+  for (const i of inBody) {
+    const { place, nail } = contours(v[i], normals[i], joints, weights[i]);
+    v[i] = place;
+    nails[i] = nail;
   }
-  // Thicker lining over the chest hides the fine anatomy under the neoprene.
-  if (rider !== 'teo') {
-    for (let pass = 0; pass < 28; pass++) {
-      v = v.map((p, i) => {
-        const cover = smooth(0.109, 0.147, p[0]) * smooth(0.19, 0.085, Math.abs(p[2])) * smooth(0.16, 0.07, Math.abs(p[1] - 1.31));
-        if (!cover || !inBody.has(i)) return p;
-        const mean = [...near[i]].reduce((x, j) => x + v[j][0], 0) / near[i].size;
-        return [p[0] + (mean - p[0]) * 0.52 * cover, p[1], p[2]];
-      });
-    }
-  }
-  // It bridges the hollow of the seat instead of going into it.
-  for (let pass = 0; pass < 90; pass++) {
-    v = v.map((p, i) => {
-      const share = 0.6 * smooth(0.075, 0.03, Math.abs(p[2])) * smooth(0.74, 0.8, p[1]) * smooth(1.1, 1.02, p[1]) * smooth(0.045, -0.01, p[0]);
-      if (!inBody.has(i) || !share) return p;
-      let m: P = [0, 0, 0];
-      for (const j of near[i]) m = add(m, v[j], 1 / near[i].size);
-      return add(p, sub(m, p), share);
-    });
-  }
-  // Board shorts hang from the waist, leaving a little room around the thighs.
-  if (rider === 'teo') {
-    v = v.map((p, i) => {
-      if (!inBody.has(i) || suit[i] < 0) return p;
-      const loose = smooth(1.02, 0.72, p[1]);
-      const round = unit([p[0] - 0.015, 0, p[2] - Math.sign(p[2]) * 0.095]);
-      return add(p, round, Math.min(0.019, Math.abs(p[2]) * 0.16) * loose * (1 + 0.19 * Math.cos(p[2] * 127 + p[1] * 7)));
-    });
-  }
-  const out = normalsOf(v);
-  v = v.map((p, i) => (inBody.has(i) ? add(p, out[i], THICK * smooth(-0.002, EDGE, suit[i])) : p));
+  const normal = normalsOf(v);
 
   // One point for each place on the body and in its picture.
   const eyes = { L: joints.eyeL, R: joints.eyeR };
   const known = new Map<string, number>();
-  const points: { p: number; u: [number, number]; part: 0 | 1 }[] = [];
-  const index: number[] = [];
+  const points: Point[] = [];
+  const triangles: number[] = [];
   for (const { part: which, at } of faces) {
     const ids = at.map(([p, t]) => {
       let u = vt[t];
@@ -294,8 +301,10 @@ function make(rider: RiderId) {
       }
       return known.get(key)!;
     });
-    for (let k = 2; k < ids.length; k++) index.push(ids[0], ids[k - 1], ids[k]);
+    for (let k = 2; k < ids.length; k++) triangles.push(ids[0], ids[k - 1], ids[k]);
   }
+
+  const index = dress({ rider, joints, v, weights, suit, near, normal }, points, triangles);
 
   /** Fewer triangles between the same points: takes out the edge that changes the shape least, again and again. */
   function simpler(all: number[], wanted: number): number[] {
@@ -378,8 +387,46 @@ function make(rider: RiderId) {
     return tris.filter((t) => t !== null).flat();
   }
   const simple = simpler(index, SIMPLE);
+  // Round the longest facets on the jaw and cheeks. A cubic edge with
+  // tangents from the smooth normals sets the midpoint of each shared edge.
+  const curves = new Map<number, { a: number; b: number; lift: P; count: number }>();
+  for (let t = 0; t < index.length; t += 3) for (let k = 0; k < 3; k++) {
+    const a = index[t + k], b = index[t + (k + 1) % 3];
+    const i = points[a].p, j = points[b].p;
+    const cheek = ([x, y, z]: P) => x > 0.073 && Math.abs(z) > 0.022 && y > joints.lip[1] - 0.047 && y < joints.eyeR[1] + 0.05;
+    if (!cheek(v[i]) || !cheek(v[j]) || points[a].part || !near[i]?.has(j)) continue;
+    const key = Math.min(a, b) * 65536 + Math.max(a, b);
+    const edge = curves.get(key);
+    if (edge) edge.count++;
+    else {
+      const d = sub(v[j], v[i]);
+      const lift = add(add([0, 0, 0], normal[i], -dot(d, normal[i]) / 8), normal[j], dot(d, normal[j]) / 8);
+      curves.set(key, { a, b, lift, count: 1 });
+    }
+  }
+  const bends = [...curves.values()].filter(({ count }) => count === 2);
+  bends.sort((a, b) => dot(b.lift, b.lift) - dot(a.lift, a.lift));
+  for (const { a, b, lift } of bends.slice(0, 90)) {
+    const i = points[a].p, j = points[b].p, p = v.length;
+    const u = points[a].u, w = points[b].u, mid = points.length;
+    v.push(add(add(v[i], sub(v[j], v[i]), 0.5), lift));
+    // The clothes added points without neighbours, so these go in by number.
+    near[p] = new Set([i, j]);
+    normal[p] = unit(add(normal[i], normal[j]));
+    weights.push(weights[i]);
+    suit.push(suit[i]);
+    points.push({ p, u: [(u[0] + w[0]) / 2, (u[1] + w[1]) / 2], part: 0 });
+    for (let t = 0; t < index.length; t += 3) {
+      const tri = [index[t], index[t + 1], index[t + 2]];
+      if (!tri.includes(a) || !tri.includes(b)) continue;
+      index[t + tri.indexOf(b)] = mid;
+      tri[tri.indexOf(a)] = mid;
+      index.push(...tri);
+    }
+  }
+  await skinPicture(from, rider, points, index, suit);
 
-  // Wet hair, combed back by the wind and the water: locks that each start on the scalp and follow the head.
+  // Draw the guides in the resting head so every layer follows its own skull.
   let seed = 11;
   const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -395,6 +442,7 @@ function make(rider: RiderId) {
       const normal = cross(sub(b, a), sub(c, a));
       return { ab: cross(a, b), bc: cross(b, c), ca: cross(c, a), normal, height: dot(a, normal) };
     })).filter((t) => t.height > 0);
+  const gathered = rider === 'maya';
   function scalp(ray: P, lift: number) {
     let radius = Infinity;
     for (const { ab, bc, ca, normal, height } of skull) {
@@ -402,73 +450,104 @@ function make(rider: RiderId) {
       radius = Math.min(radius, height / dot(normal, ray));
     }
     if (!Number.isFinite(radius)) radius = 0.09;
-    const ear = smooth(0.48, 0.18, Math.abs(ray[0])) * smooth(0.12, -0.16, ray[1]) * smooth(0.28, 0.68, Math.abs(ray[2]));
+    const ear = gathered
+      ? smooth(0.42, 0.15, Math.abs(ray[0] + 0.04)) * smooth(-0.1, -0.27, ray[1])
+      : smooth(0.48, 0.26, Math.abs(ray[0] + 0.045)) * smooth(0.005, -0.19, ray[1]);
+    const rim = gathered ? 0.083 + 0.78 * lift : 0.066 + 0.16 * lift;
     const p = add(centre, ray, radius + lift);
-    p[2] = Math.sign(p[2]) * mix(Math.abs(p[2]), Math.min(Math.abs(p[2]), 0.068), ear);
+    p[2] = Math.sign(p[2]) * mix(Math.abs(p[2]), Math.min(Math.abs(p[2]), rim), ear * smooth(0.28, 0.68, Math.abs(ray[2])));
     return p;
   }
-  const LOCKS = 1330;
   const KNOTS = 10;
   const hair: number[] = [];
   const tails = rider === 'maya' ? TAIL_LOCKS : 0;
-  // Layers of wet hair fan from the tie, then gather into tapered, wavy ends.
+  // A shared bend carries the tail down from the tie. The ends separate into waves.
   for (let l = 0; l < tails; l++) {
     const phase = l * 2.4;
     const radius = Math.sqrt(chance());
-    const length = mix(0.24, 0.39, chance());
+    const length = mix(0.235, 0.39, chance());
     for (let k = 0; k < KNOTS; k++) {
       const t = k / (KNOTS - 1);
-      const spread = radius * (0.014 + 0.031 * Math.sin(2.6 * t));
-      const wave = 0.011 * t * Math.sin(t * 12 + phase);
-      hair.push(TIE[0] - 0.104 * (1 - Math.exp(-6 * t)) + spread * Math.cos(phase) * t + wave,
-        TIE[1] + 0.048 * Math.sin(4 * t) - length * t ** 1.55 + spread * Math.cos(phase) * (1 - t),
-        spread * Math.sin(phase) + wave);
+      const spread = radius * (0.012 + 0.023 * Math.sin(2.6 * t));
+      const wave = 0.022 * t * Math.sin(t * 11 + phase);
+      hair.push(TIE[0] + 0.012 - 0.1 * (1 - Math.exp(-5 * t)) + spread * Math.cos(phase) * t + wave + 0.018 * Math.sin(t * 6),
+        TIE[1] + 0.026 * Math.sin(4 * t) - length * t ** 1.48 + spread * Math.cos(phase) * (1 - t),
+        spread * Math.sin(phase) + wave + 0.031 * Math.sin(t * 8) * t);
     }
   }
-  // A broken, rounded hairline, with a dip over the temples and a clear arch around the ear.
-  // Seed extra locks along the edge where they are seen against skin.
+
+  const toTie = unit(sub([...TIE], centre));
   for (let l = tails; l < LOCKS; l++) {
-    const wisp = l >= LOCKS - WISPS;
-    const angle = l * 2.399963 + 0.08 * (chance() - 0.5);
+    const base = l < BASE_END;
+    const fly = l >= BREAK_END && l < FLY_END;
+    const wisp = l >= FLY_END;
+    const escaped = rider === 'maya' && l >= LOCKS - ESCAPES;
+    const angle = escaped ? (l % 2 ? 1 : -1) * ((l % 3 ? 1.116 : 2.04) + 0.052 * chance())
+      : l * 2.399963 + 0.066 * (chance() - 0.5);
     const x = Math.cos(angle), z = Math.sin(angle);
-    const recede = rider === 'sal' ? 0.2 * smooth(0.2, 0.65, x) : 0;
-    const edge = -0.96 + 0.81 * smooth(-0.73, -0.1, x) - 0.35 * smooth(0.08, 0.32, x)
-      + 0.69 * smooth(0.31, 0.58, x) + 0.31 * smooth(0.58, 0.96, x) + recede;
-    const latitude = wisp ? edge - 0.075 * chance()
-      : mix(edge, 1.57, l % 5 === 0 ? 0 : chance() ** 1.42) + 0.115 * (chance() - 0.5);
+    const recede = rider === 'sal' ? 0.18 * smooth(0.35, 0.68, x) * smooth(1.02, 0.8, x) + 0.064 : 0;
+    // Raise the gathered roots off the neck. Let shorter hairs reach below the main sweep.
+    const neck = gathered ? smooth(-0.36, -0.8, x) : 0;
+    const edge = -0.91 + neck * (0.225 + 0.063 * Math.sin(angle * 19))
+      + 0.72 * smooth(-0.74, -0.07, x) - (gathered ? 0.052 : 0.27) * smooth(0.04, 0.34, x)
+      + (gathered ? 0.372 : 0.59) * smooth(0.32, 0.57, x) + 0.40 * smooth(0.57, 0.91, x) + recede
+      + 0.025 * Math.sin(angle * 17) + 0.019 * Math.sin(angle * 9 + 1);
+    const latitude = escaped ? (x > 0 ? -0.12 : -0.28) + 0.07 * chance()
+      : wisp ? edge - (0.09 + 0.11 * neck) * chance()
+      : mix(edge, 1.56, l % 5 === 0 ? 0 : chance() ** 1.4) + 0.105 * (chance() - 0.45);
     const root: P = [x * Math.cos(latitude), Math.sin(latitude), z * Math.cos(latitude)];
-    const crest = smooth(0.02, 0.65, root[1]);
+    const crest = smooth(0.02, 0.75, root[1]);
     const turn = chance() - 0.5;
     const phase = chance() * 6.28;
-    const wave = rider === 'teo' ? 0.008 : 0.002;
-    const wavePhase = rider === 'teo' ? root[0] * 8 + root[2] * 6 + 0.26 * phase : phase;
-    const temple = smooth(0.44, 0.25, root[0]) * smooth(0.15, -0.1, root[1]);
-    const length = mix(0.52, 0.98, chance()) * (1 + crest * 0.38);
-    const lift = wisp ? mix(0.0015, 0.0034, chance())
-      : mix(0.006, 0.014, chance()) + crest * (rider === 'teo' ? 0.024 : 0.008);
-    const toTie = unit(sub([...TIE], centre));
-    const sweep: P = rider === 'maya' ? toTie : [-0.68, -0.66 + 0.92 * crest, turn * 0.49 + 0.63 * crest];
+    const temple = smooth(0.51, 0.28, root[0]) * smooth(0.1, -0.21, root[1]) * smooth(-0.1, 0.2, root[0]);
+    const length = mix(0.52, 1.09, chance()) * (1 + crest * 0.33);
+    const volume = (rider === 'teo' ? 0.028 : rider === 'noa' ? 0.021 : 0.009) * crest;
+    const lift = wisp ? mix(0.0023, 0.005, chance()) : base ? 0.006 + (rider === 'noa' ? 0.78 : 0.41) * volume
+      : (mix(0.007, 0.014, chance()) + volume + (l >= BODY_END ? 0.004 : 0) + (fly ? 0.004 : 0)) * (1 - 0.47 * temple);
+    // Send the sides down behind the ears. Turn the crown back and a little across.
+    const front = smooth(0.42, 0.89, x);
+    const back = smooth(-0.18, -0.78, root[0]);
+    const sweep: P = rider === 'maya' ? toTie : [
+      -0.86 + 0.2 * back, -0.64 + crest * 0.92 + 0.52 * front - 0.25 * back,
+      turn * 0.29 + (rider === 'sal' ? 0.19 : 0.44) * crest + 0.36 * root[2] * back,
+    ];
     const tangent = unit(add(sweep, root, -dot(sweep, root)));
     const across = cross(tangent, root);
-    const arc = wisp ? mix(0.19, 0.44, chance()) : rider === 'maya' ? Math.min(1.47, Math.acos(dot(root, toTie))) : length * (1 - 0.64 * temple);
-    const base = scalp(root, 0);
+    const nape = smooth(-0.2, -0.63, root[0]);
+    const remaining = Math.max(0.07, latitude + 0.82);
+    const arc = wisp ? mix(0.18, 0.43, chance()) : rider === 'maya' ? Math.min(1.85, Math.acos(dot(root, toTie)))
+      : mix(length * (1 - 0.72 * temple), Math.min(length * 1.16, remaining * (0.9 + turn * 0.2)), nape);
+    const start = scalp(root, 0);
+    const wave = rider === 'teo' ? 0.007 : 0.0025;
+    const offset = rider === 'teo' ? root[0] * 8 + root[2] * 6 + 0.21 * phase : phase;
     for (let k = 0; k < KNOTS; k++) {
       const t = k / (KNOTS - 1);
-      const bend = Math.sin(wavePhase + 6.7 * t);
-      if (rider === 'noa') {
-        // Tightly wound, with the last half turn curling back into the crown.
-        const curl = t * (10.7 + 2.1 * turn) + phase;
-        const radius = (wisp ? 0.002 : 0.0048 + 0.003 * turn) * (0.74 + 0.5 * t);
-        const rise = wisp ? lift + 0.003 : lift + 0.013 * crest + 0.006;
-        const p = add(base, root, Math.sin(t * 1.99) * rise - 0.002);
+      const bend = Math.sin(offset + 7.4 * t);
+      if (escaped) {
+        const flow = t * ((x > 0 ? 0.076 : 0.064) + 0.017 * turn);
+        const curl = Math.sin(t * 7.4 + 0.14 * phase);
+        hair.push(start[0] + 0.006 * curl * t + (x > 0 ? 0.016 : -0.02) * t,
+          start[1] - flow, start[2] + Math.sign(z) * (0.009 * Math.sin(4.1 * t) + 0.004 * t * curl + 0.003));
+      } else if (rider === 'noa' && !base) {
+        const curl = t * (10.4 + 3.2 * turn) + phase;
+        const radius = (wisp ? 0.0014 : 0.0046 + 0.0026 * turn) * (0.74 + 0.5 * t);
+        const rise = lift + (wisp ? 0.002 : 0.005);
+        const p = add(add(start, root, Math.sin(t * 2.30) * rise - 0.001), tangent, t * 0.011);
         hair.push(...add(add(p, tangent, Math.cos(curl) * radius), across, Math.sin(curl) * radius));
       } else {
-        const twist = (rider === 'maya' ? 0.27 * Math.sin(root[2] * 4 - 0.8) * crest : 0) + turn * 0.34;
-        const drift = wisp ? turn * 0.17 + 0.012 * bend : twist + wave * 14 * bend;
-        const way = add(add(root, tangent, Math.tan(t * arc)), across, t * drift);
-        const up = Math.sin(Math.min(1, t * 1.9) * 1.57) * (lift + (wisp ? 0 : wave * bend * (0.32 + crest * 0.68)));
-        const p = scalp(unit(way), up * (1 - (wisp ? 0.5 : 0.28) * t) - 0.0007);
-        if (rider !== 'maya' && rider !== 'sal' && p[1] < eye[1] - 0.055) p[1] = eye[1] - 0.055 + 0.15 * (p[1] - eye[1] + 0.055);
+        const twist = (rider === 'maya' ? 0.14 * Math.sin(root[2] * 4 - 0.8) * crest : 0) + turn * 0.22;
+        const drift = wisp ? turn * 0.11 : twist + wave * 10 * bend;
+        const way = add(add([0, 0, 0], root, Math.cos(t * arc)), tangent, Math.sin(t * arc));
+        const dir = unit(add(way, across, Math.sin(t * arc) * drift));
+        const up = Math.sin(t * 2.29) * (lift + (wisp || base ? 0 : wave * bend * (0.35 + crest * 0.65)));
+        // End the sweep before a ray can meet the neck or the far side of the head.
+        if (dir[1] < -0.747) {
+          dir[1] = -0.747 + 0.08 * (dir[1] + 0.747);
+          const scale = Math.sqrt((1 - dir[1] ** 2) / (dir[0] ** 2 + dir[2] ** 2));
+          dir[0] *= scale;
+          dir[2] *= scale;
+        }
+        const p = scalp(dir, up - 0.00015);
         hair.push(...p);
       }
     }
@@ -479,17 +558,19 @@ function make(rider: RiderId) {
   const picture = new Uint16Array(count * 2);
   const bones = new Uint8Array(count * 4);
   const share = new Uint8Array(count * 4);
-  /** How far inside the suit, in half millimetres, and which part: 0 for the body, 1 for the eyes. */
+  /** Signed distance inside the suit in half millimetres, then 1 for eyes, 0 for skin or cloth, -127..-1 for nails. */
   const kind = new Int8Array(count * 2);
   const lids: number[] = [];
   const shadow = new Uint8Array(count);
-  const lashes = [102, 60, 57, 54, 1, 0, 6, 9, 12, 15, 18].map((id) => points.findIndex(({ p }) => p === id));
+  // Upper and lower rims from the tear duct outwards, right eye then left.
+  const rim = [102, 60, 57, 54, 1, 0, 6, 9, 12, 15, 18, 72, 53, 50, 47, 44, 41, 36, 33, 30, 27, 24];
+  const lashes = [0, 6784].flatMap((side) => rim.map((id) => points.findIndex(({ p }) => p === id + side)));
   points.forEach(({ p, u, part: which }, i) => {
-    const [x, y, z] = blink[p];
+    const [x, y, z] = blink[p] ?? [0, 0, 0];
     if (x || y || z) lids.push(i, ...[z, y, -x].map((d) => Math.round(d * scale * 100000)));
     // Small hollows that a screen space shadow misses, especially in the face and between fingers.
     let hollow = 0;
-    for (const j of near[p]) hollow += dot(out[p], unit(sub(v[j], v[p]))) / near[p].size;
+    if (which === 0 && near[p]) for (const j of near[p]) hollow += dot(normal[p], unit(sub(v[j], v[p]))) / near[p].size;
     shadow[i] = 255 * Math.max(0.25, Math.min(1, 1 - 1.75 * hollow));
     v[p].forEach((x, k) => (place[i * 3 + k] = Math.round(x * 16000)));
     u.forEach((x, k) => (picture[i * 2 + k] = Math.round(x * 65535)));
@@ -503,8 +584,9 @@ function make(rider: RiderId) {
       rest -= share[i * 4 + k] = Math.round((w / all) * 255);
     });
     share[i * 4] += rest;
-    kind[i * 2] = which === 1 ? -127 : Math.max(-127, Math.min(127, Math.round(suit[p] * 2000)));
-    kind[i * 2 + 1] = which;
+    const distance = Math.min(127, Math.max(1, Math.round(Math.abs(suit[p]) * 2000)));
+    kind[i * 2] = which === 1 ? -127 : which === 0 ? -distance : distance;
+    kind[i * 2 + 1] = which === 1 ? 1 : -Math.round(127 * (nails[p] ?? 0));
   });
   const parts = [place, picture, bones, share, kind, new Uint16Array(index), new Uint16Array(simple), Int16Array.from(hair, (x) => Math.round(x * 16000)), shadow, new Int16Array(lids)];
   const about = Buffer.from(JSON.stringify({ rider, lashes, lids: lids.length, points: count, triangles: index.length / 3, simple: simple.length / 3, locks: LOCKS, knots: KNOTS, joints: Object.fromEntries(Object.entries(joints).map(([n, p]) => [n, p.map((x) => +x.toFixed(4))])) }));

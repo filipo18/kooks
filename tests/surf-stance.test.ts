@@ -1,0 +1,259 @@
+import { readFileSync } from 'node:fs';
+import { Line3, MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer } from 'three';
+import { expect, test, vi } from 'vitest';
+import { footingAt } from '../src/render/boardMesh.ts';
+import { attention, resting } from '../src/render/body/beach.ts';
+import { readBody, theBody } from '../src/render/body/bodyFile.ts';
+import { Wardrobe } from '../src/render/body/model.ts';
+import { Skeleton } from '../src/render/body/skeleton.ts';
+import { emptyPose, readPose } from '../src/render/pose.ts';
+import { SurferFigure } from '../src/render/surfRider.ts';
+import { buildBoard, surfBoard } from '../src/sim/boardShape.ts';
+import { neutralControls } from '../src/sim/controls.ts';
+import { BOARD_IDS, geared, RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
+import { waveSeed } from '../src/sim/surf/breaks.ts';
+import { makeWave } from '../src/sim/surf/wave.ts';
+import { defaultTuning } from '../src/sim/tuning.ts';
+import { World } from '../src/sim/world.ts';
+
+vi.mock('../src/render/body/bodyFile.ts', { spy: true });
+vi.mock('../src/render/body/skin.ts', () => ({ prepareSkin: () => [], suitMaterial: () => new MeshStandardMaterial() }));
+
+function body(id: RiderId) {
+  const data = readFileSync(new URL(`../src/render/body/${id}.bin`, import.meta.url));
+  return readBody(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer);
+}
+
+async function surfer(id: RiderId) {
+  const renderer = {} as WebGLRenderer;
+  const settings = surfBoard(defaultTuning());
+  const figure = new SurferFigure(renderer, buildBoard(settings), settings.boardLength);
+  vi.mocked(theBody).mockResolvedValueOnce(body(id));
+  await figure.wear(id);
+  const { skeleton } = Wardrobe.for(renderer).model!;
+  return { figure, skeleton };
+}
+
+const tow = new Vector3();
+const dt = 1 / 60;
+
+test.each(RIDER_IDS)('%s looks into the turn within three frames, before the hips follow', async (id) => {
+  const { figure, skeleton } = await surfer(id);
+  const pose = emptyPose();
+  pose.roped = false;
+  pose.riderPos = [-0.2, 0.81, 0];
+  const turns = () => ['head', 'chest', 'pelvis'].map((name) => skeleton.turn(name));
+  for (const sign of [-1, 1]) {
+    pose.restarts++;
+    pose.edge = 0;
+    figure.update(pose, 0, tow, dt);
+    const before = turns();
+    for (let frame = 1; frame <= 3; frame++) {
+      pose.edge = sign * frame * dt * defaultTuning().surfKeys;
+      figure.update(pose, 0, tow, dt);
+    }
+    const [head, chest, hips] = turns().map((q, i) => q.angleTo(before[i]));
+    expect(head).toBeGreaterThan(0.15);
+    expect(chest).toBeGreaterThan(0.045);
+    expect(head).toBeGreaterThan(chest);
+    expect(chest).toBeGreaterThan(hips);
+  }
+});
+
+test.each(RIDER_IDS)('%s keeps feet planted, joints bent and hands clear on each board', async (id) => {
+  const { figure, skeleton } = await surfer(id);
+  const pose = emptyPose();
+  let restart = 0;
+  for (const board of BOARD_IDS) {
+    const tuning = geared(defaultTuning(), id, board);
+    const shape = buildBoard(surfBoard(tuning));
+    figure.setBoard(shape, tuning.boardLength);
+    const world = new World({ switches: { surf: true }, seed: 0, tuning });
+    const previous = new Map<string, Vector3>();
+    const worst: Record<string, number> = {};
+    const limit = (name: string, value: number) => {
+      worst[name] = Math.max(worst[name] ?? -Infinity, value);
+    };
+    restart++;
+    for (let frame = 0; frame < 270; frame++) {
+      const t = frame * dt;
+      const keys = { ...neutralControls(), edge: t < 1.5 ? 0 : t < 2.15 ? 1 : t < 2.45 ? -1 : t < 2.65 ? 1 : 0, crouch: t >= 1.5 && t < 2.35 };
+      world.step(keys);
+      world.step(keys);
+      if (world.mode !== 'riding') break;
+      readPose(world, pose);
+      pose.restarts = restart;
+      figure.update(pose, 0, tow, dt);
+      const origin = new Vector3(...pose.boardPos);
+      const inverse = new Quaternion(...pose.boardRot).invert();
+      const local = (v: Vector3) => v.clone().sub(origin).applyQuaternion(inverse);
+      const trunk = new Line3(skeleton.at('pelvis', 'pelvis'), skeleton.at('chest', 'neck1'));
+      const distance = (v: Vector3, line: Line3) => line.closestPointToPoint(v, true, new Vector3()).distanceTo(v);
+      const movement = (key: string, v: Vector3) => {
+        const rel = v.clone().sub(new Vector3(...pose.riderPos));
+        const last = previous.get(key);
+        if (last) limit(key, rel.distanceTo(last));
+        previous.set(key, rel);
+      };
+      movement('head', skeleton.at('head', 'crown'));
+      limit('neck', skeleton.turn('head').angleTo(skeleton.turn('chest')));
+      for (const s of ['L', 'R']) {
+        const joint = (bone: string, name = bone) => skeleton.at(bone + s, name + s);
+        const hip = joint('thigh1', 'hip'), knee = joint('shin1', 'knee'), ankle = joint('foot');
+        const shoulder = joint('upper1', 'shoulder'), elbow = joint('fore1', 'elbow'), wrist = joint('hand');
+        const flex = (a: Vector3, b: Vector3, c: Vector3) => a.clone().sub(b).angleTo(b.clone().sub(c));
+        limit('knee', flex(hip, knee, ankle));
+        limit('elbow', flex(shoulder, elbow, wrist));
+        limit('straight', -flex(shoulder, elbow, wrist));
+        const ball = local(joint('foot', 'toes'));
+        limit('sole', Math.abs(ball.y - skeleton.joints.toesL.y - footingAt(shape, tuning.boardLength, ball.x, ball.z)));
+        movement('knee' + s, knee);
+        movement('wrist' + s, wrist);
+        movement('elbow' + s, elbow);
+        const thigh = new Line3(hip, knee);
+        for (const hand of [wrist, joint('finger31'), joint('finger33', 'finger34'), joint('finger13', 'finger14')]) {
+          limit('trunk', -distance(hand, trunk));
+          limit('thigh', -distance(hand, thigh));
+          const p = local(hand);
+          if (Math.abs(p.z) < tuning.boardWidth / 2 && Math.abs(p.x) < tuning.boardLength / 2) {
+            limit('deck', footingAt(shape, tuning.boardLength, p.x, p.z) - p.y);
+          }
+        }
+      }
+    }
+    expect(world.time).toBeGreaterThan(2);
+    // Limits are radians, clearances are metres, motion is relative to the rider at 60 Hz.
+    expect(worst.sole, board).toBeLessThan(0.001);
+    expect(worst.neck, board).toBeLessThan(1.35);
+    expect(worst.knee, board).toBeLessThan(2.56);
+    expect(worst.elbow, board).toBeLessThan(2.45);
+    expect(-worst.straight, board).toBeGreaterThan(0.3);
+    expect(-worst.thigh, board).toBeGreaterThan(0.12);
+    expect(-worst.trunk, board).toBeGreaterThan(0.18);
+    if ('deck' in worst) expect(-worst.deck, board).toBeGreaterThan(0.025);
+    expect(worst.head, board).toBeLessThan(0.14);
+    for (const side of ['L', 'R']) {
+      expect(worst['knee' + side], board).toBeLessThan(0.13);
+      expect(worst['elbow' + side], board).toBeLessThan(0.15);
+      expect(worst['wrist' + side], board).toBeLessThan(0.17);
+    }
+  }
+});
+
+test.each(RIDER_IDS)('%s changes weight on the sand with both soles still', (id) => {
+  const skeleton = new Skeleton(body(id).joints);
+  const start = resting(skeleton, id, 0);
+  let min = Infinity, max = -Infinity, blinks = 0, closed = false;
+  let slip = 0, clearance = Infinity, boardSide = Infinity, slope = Infinity;
+  for (let frame = 0; frame < 72 * 20; frame++) {
+    const gaze = attention(id, frame / 20);
+    const pose = resting(skeleton, id, frame / 20, gaze);
+    skeleton.solve(pose);
+    min = Math.min(min, pose.hips.z);
+    max = Math.max(max, pose.hips.z);
+    if (!closed && gaze.blink > 0.8) blinks++;
+    closed = gaze.blink > 0.8;
+    for (const [i, side] of ['L', 'R'].entries()) {
+      const collarbone = skeleton.at('clavicle' + side, 'clavicle' + side);
+      const shoulder = skeleton.at('upper1' + side, 'shoulder' + side);
+      slope = Math.min(slope, collarbone.y - shoulder.y);
+      slip = Math.max(slip, skeleton.at('foot' + side, 'foot' + side).distanceTo(start.feet[i]));
+      const thigh = new Line3(skeleton.at('thigh1' + side, 'hip' + side), skeleton.at('shin1' + side, 'knee' + side));
+      for (const bone of ['hand', 'finger13', 'finger33', 'finger53']) {
+        const point = skeleton.at(bone + side, bone + side);
+        clearance = Math.min(clearance, thigh.closestPointToPoint(point, true, new Vector3()).distanceTo(point));
+        boardSide = Math.min(boardSide, point.z);
+      }
+    }
+  }
+  expect(slope).toBeGreaterThan(0.015);
+  expect(slip).toBeLessThan(0.001);
+  expect(clearance).toBeGreaterThan(0.095);
+  expect(boardSide).toBeGreaterThan(-0.4);
+  expect(max - min).toBeGreaterThan(0.095);
+  expect(blinks).toBeGreaterThan(10);
+});
+
+test.each([0.45, 0.95])('the rider unfolds before landing from a %ss air', async (duration) => {
+  const { figure, skeleton } = await surfer('maya');
+  const pose = emptyPose();
+  pose.roped = false;
+  // Hold the simulated stance fixed so only the flight can change the pose.
+  const heights = [];
+  for (let frame = -5; frame <= Math.round(60 * duration); frame++) {
+    const t = Math.max(0, frame * dt);
+    pose.clearance = 4.9 * t * (duration - t);
+    pose.boardVel[1] = 4.9 * (duration - 2 * t);
+    pose.boardPos[1] = pose.clearance;
+    pose.riderPos = [-0.2, 0.82 + pose.clearance, 0];
+    figure.update(pose, 0, tow, dt);
+    if (frame >= 0) heights.push({
+      hips: skeleton.at('pelvis', 'pelvis').y - pose.clearance,
+      wrist: skeleton.at('handR', 'handR').y - pose.clearance,
+    });
+  }
+  const apex = heights[Math.floor(heights.length / 2)];
+  const end = heights.at(-1)!;
+  expect(heights[0].hips - apex.hips).toBeGreaterThan(0.035);
+  expect(end.hips - apex.hips).toBeGreaterThan(0.025);
+  expect(apex.wrist - end.wrist).toBeGreaterThan(0.08);
+});
+
+test.each([['teo', 'jetty', 'shortboard'], ['noa', 'shelf', 'fish'], ['maya', 'widow', 'needle'], ['sal', 'point', 'door']] as const)('%s keeps up with wild reversals at %s', async (id, place, board) => {
+  const { figure, skeleton } = await surfer(id);
+  const tuning = geared(defaultTuning(), id, board);
+  figure.setBoard(buildBoard(surfBoard(tuning)), tuning.boardLength);
+  for (const number of [0, 1, 2]) {
+    const world = new World({ switches: { surf: true }, wave: makeWave(waveSeed(place, number)), tuning });
+    const pose = emptyPose();
+    const last = new Map<string, Vector3>();
+    let hand = 0;
+    let neck = 0;
+    for (let i = 0; i < 960 && world.mode === 'riding'; i++) {
+      world.step({ ...neutralControls(), trim: -1, edge: Math.floor(i / 60) % 2 ? -1 : 1, crouch: i % 100 < 45 });
+      if (i % 2 || world.mode !== 'riding') continue;
+      readPose(world, pose);
+      pose.restarts = number + 1;
+      figure.update(pose, 0, tow, dt);
+      neck = Math.max(neck, skeleton.turn('head').angleTo(skeleton.turn('chest')));
+      for (const wrist of ['handL', 'handR']) {
+        const now = skeleton.at(wrist, wrist).sub(new Vector3(...pose.riderPos));
+        const before = last.get(wrist);
+        if (before) hand = Math.max(hand, now.distanceTo(before));
+        last.set(wrist, now);
+      }
+    }
+    expect(neck, `neck ${number}`).toBeLessThan(1.35);
+    // Keys no rider would press. Going round the knee and the board may still hurry a hand a little.
+    expect(hand, `hand ${number}`).toBeLessThan(0.2);
+  }
+});
+
+test('the trailing arms clear the chest and knees through a tumbling fall', async () => {
+  const { figure, skeleton } = await surfer('teo');
+  const world = new World({ switches: { surf: true }, seed: 0 });
+  const pose = emptyPose();
+  const up = world.wave!.side;
+  let frames = 0, nearestKnee = Infinity, nearestChest = Infinity;
+  for (let tick = 0; tick < 540; tick++) {
+    const t = tick / 120;
+    const edge = t < 1.5 ? 0 : t < 2.15 ? up : t < 2.45 ? -up : t < 3.2 ? up : 0;
+    world.step({ ...neutralControls(), edge, crouch: t >= 1.5 && t < 2.35 });
+    if (tick % 2 === 0) continue;
+    readPose(world, pose);
+    figure.update(pose, 0, tow, dt);
+    if (pose.mode !== 'crashed') continue;
+    frames++;
+    const chest = new Line3(skeleton.at('pelvis', 'pelvis'), skeleton.at('chest', 'neck1'));
+    for (const side of ['L', 'R']) {
+      const knee = skeleton.at('shin1' + side, 'knee' + side);
+      for (const point of [skeleton.at('hand' + side, 'hand' + side), skeleton.at('finger33' + side, 'finger34' + side)]) {
+        nearestKnee = Math.min(nearestKnee, point.distanceTo(knee));
+        nearestChest = Math.min(nearestChest, chest.closestPointToPoint(point, true, new Vector3()).distanceTo(point));
+      }
+    }
+  }
+  expect(frames).toBeGreaterThan(20);
+  expect(nearestKnee).toBeGreaterThan(0.13);
+  expect(nearestChest).toBeGreaterThan(0.18);
+});

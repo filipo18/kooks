@@ -166,3 +166,10 @@ test('a recording is scored just as the rides were at the time', () => {
   }
   expect(judged).toBeGreaterThan(6);
 });
+
+test('a small bounce earns nothing and a bigger air keeps gaining up to 1.3 m', () => {
+  const air = (height: number) => judge([rest, { for: 0.7, air: height }, rest]).moves[0];
+  expect(air(0.28)).toBeUndefined();
+  expect(air(1.3).worth).toBeGreaterThan(air(1.1).worth);
+  expect(air(1.6).worth).toBeCloseTo(air(1.3).worth);
+});

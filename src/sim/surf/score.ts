@@ -30,7 +30,7 @@ export const LIMITS = {
   /** Under the lip: this deep inside, for this long, s. Popping out for a moment doesn't end it. */
   barrel: { inside: 0.5, lasts: [0.4, 2.5], gap: 0.25 },
   /** Clear of the water by this much, m, for this long, s, and going up from where it left by this much, m. */
-  air: { clear: [0.25, 1.1], lasts: 0.3, rise: 0.1, landed: 0.35 },
+  air: { clear: [0.3, 1.3], lasts: 0.3, rise: 0.1, landed: 0.35, hop: 0.05 },
   /** Metres a second. At the first a move is worth half as much as at the second. */
   speed: [5, 9.5],
   /** Full marks up to the first, and hardly any past the second. */
@@ -152,7 +152,7 @@ export class Judge {
   private rate = 0;
   private turn: Turn | null = null;
   private flight: Flight | null = null;
-  /** An air only counts once the rider has stood on the water again for a moment. */
+  /** An air only counts once the rider has stood on the water again for a moment. A hop starts that moment again. */
   private landing: { move: Move; left: number } | null = null;
   private floating: Tally | null = null;
   private barrel: { tally: Tally; outside: number } | null = null;
@@ -182,16 +182,16 @@ export class Judge {
     const head = (i: number) => p[i] + HEAD_AT * (hips[i] - p[i]);
     const covered = wave.barrelAt(head(0), head(1), head(2), time);
     this.hide(covered);
-    if (this.landing && (this.landing.left -= STEP) <= 0) {
-      this.moves.push(this.landing.move);
-      this.landing = null;
-    }
     if (telemetry.airborne) {
       this.floating = null;
       this.fly(world);
       return;
     }
     if (this.flight) this.land(p[0] - wave.crestX(time) > -0.5 * wave.height);
+    if (this.landing && (this.landing.left -= STEP) <= 0) {
+      this.moves.push(this.landing.move);
+      this.landing = null;
+    }
 
     wave.sample(p[0], p[1], p[2], time, this.sample);
     const [nx, ny] = this.sample.normal;
@@ -275,8 +275,10 @@ export class Judge {
     const { tally, from, top, clear, spin } = this.flight!;
     const { air } = LIMITS;
     this.flight = null;
+    if (this.landing && clear > air.hop) this.landing.left = air.landed;
     // A bounce is over before the turn it happened in.
     if (tally.time < air.lasts) return;
+    this.landing = null;
     this.turn = this.direction = null;
     this.rate = 0;
     if (!onTheWave || clear < air.clear[0] || top - from < air.rise) return;

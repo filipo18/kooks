@@ -70,7 +70,7 @@ export const STORY: Record<string, Chapter> = {
   'jetty-2': {
     before: [
       { who: 'noa', text: 'You’re stopping at the top. Why? The wave stops there. You don’t have to.' },
-      { who: 'noa', text: 'Crouch on the way up, turn down just before the lip, and let go while you’re still climbing. Then think of something nice.' },
+      { who: 'noa', text: 'Crouch on the way up, and let go of everything while you’re still climbing. Then think of something nice.' },
     ],
     passed: [{ who: 'noa', text: 'See? Nothing up there but you. Now do it when it counts, against me.' }],
     failed: [{ who: 'noa', text: 'You let go too late. Up there is easy. It’s leaving that takes nerve.' }],

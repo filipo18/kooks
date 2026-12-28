@@ -48,6 +48,9 @@ export function joint(from: Vector3, to: Vector3, a: number, b: number, bend: Ve
 }
 
 /** Turns a pose into the place of every bone. Knows the body's own lengths, so limbs never stretch. */
+/** The furthest the head turns against the chest, radians. */
+const NECK = 1.3;
+
 export class Skeleton {
   readonly joints: Joints;
   readonly thigh: number;
@@ -103,8 +106,9 @@ export class Skeleton {
     this.turns[bone] = turn;
   }
 
-  solve(pose: Stance): void {
+  solve(pose: Stance, deckUp?: Vector3, brace = 0): void {
     const { joints: J, places, rest } = this;
+    const freeArms = deckUp !== undefined || brace > 0;
     const standing = new Quaternion();
     const upright = (up: Vector3, facing: Vector3) => {
       const x = facing.clone().addScaledVector(up, -facing.dot(up) / up.lengthSq());
@@ -112,7 +116,9 @@ export class Skeleton {
     };
     const hips = upright(pose.hipsUp, pose.hipsFacing);
     const chest = upright(pose.chestUp, pose.chestFacing);
-    const head = frame(pose.look, pose.crown);
+    const wanted = frame(pose.look, pose.crown);
+    // The eyes go the rest of the way.
+    const head = chest.clone().slerp(wanted, Math.min(1, NECK / Math.max(0.01, chest.angleTo(wanted))));
 
     // Up the back from the hips. Each bone turns a little more towards the chest.
     const middle = J.hipL.clone().add(J.hipR).multiplyScalar(0.5);
@@ -131,13 +137,19 @@ export class Skeleton {
 
     SIDES.forEach((s, i) => {
       const out = i === 0 ? -1 : 1;
+      const hip = J[`hip${s}`].clone().sub(middle).applyQuaternion(hips).add(pose.hips);
+      const foot = pose.feet[i].clone();
+      const leg = foot.clone().sub(hip);
+      const tallest = (this.thigh + this.shin) * STRAIGHTEST;
+      if (leg.length() > tallest) foot.copy(hip).addScaledVector(leg.normalize(), tallest);
+      const knee = joint(hip, foot, this.thigh, this.shin, pose.knees[i]);
       // The shoulder blade follows the arm: up when it is raised, and forward when it reaches.
       const base = J[`clavicle${s}`].clone().sub(J.chest).applyQuaternion(chest).add(places.chest);
       const toShoulder = J[`shoulder${s}`].clone().sub(J[`clavicle${s}`]);
       const reach = pose.hands[i].clone().sub(toShoulder.clone().applyQuaternion(chest).add(base)).applyQuaternion(chest.clone().invert());
       const far = clamp(reach.length() / (this.upper + this.fore), 0, 1);
       reach.normalize();
-      const lift = clamp(0.12 + 0.42 * reach.y, -0.06, 0.5) * (0.4 + 0.6 * far);
+      const lift = clamp(0.12 + 0.42 * reach.y, -0.06, 0.5) * (0.4 + 0.6 * far) - pose.shoulderDrop;
       const forward = clamp(0.42 * reach.x * far, -0.3, 0.42);
       const blade = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -out * lift)
         .premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -out * -forward)).premultiply(chest);
@@ -145,9 +157,40 @@ export class Skeleton {
       const shoulder = toShoulder.applyQuaternion(blade).add(base);
 
       const hand = pose.hands[i].clone();
+      // Allow for the palm and fingertips after the arm has swung past its target.
+      if (freeArms) {
+        const outside = new Vector3(0, 0, out).applyQuaternion(chest);
+        const facing = new Vector3(1, 0, 0).applyQuaternion(chest);
+        // The spinning chest can overtake a trailing arm in a fall.
+        // Keep the wrist on its own side until the hand catches up.
+        if (brace) {
+          const side = hand.clone().sub(shoulder).dot(outside);
+          hand.addScaledVector(outside, brace * Math.max(0, (i ? 0.09 : 0.26) - side));
+          if (i === 0) {
+            const high = hand.clone().sub(shoulder).dot(pose.chestUp);
+            hand.addScaledVector(pose.chestUp, brace * Math.max(0, 0.04 - high));
+          }
+          const front = hand.clone().sub(shoulder).dot(facing);
+          hand.addScaledVector(facing, brace * Math.max(0, 0.17 - front));
+        } else if (deckUp) {
+          // On a steep bank, put the palm beyond the knee on the water side.
+          const tilt = clamp((-outside.dot(deckUp) - 0.22) / 0.69, 0, 1);
+          const clear = hand.clone().sub(knee).dot(pose.chestUp);
+          hand.addScaledVector(pose.chestUp, Math.max(0, 0.265 * tilt - clear) * tilt);
+          const ahead = hand.clone().sub(shoulder).dot(facing);
+          hand.addScaledVector(facing, Math.max(0, 0.04 - ahead));
+          const beside = hand.clone().sub(knee).dot(outside);
+          const close = clamp(1 - (hand.distanceTo(knee) - 0.16) / 0.32, 0, 1);
+          hand.addScaledVector(outside, Math.max(0, 0.255 - beside) * close);
+          const height = hand.clone().sub(foot).dot(deckUp);
+          hand.addScaledVector(deckUp, Math.max(0, 0.148 - height));
+        }
+      }
       const arm = hand.clone().sub(shoulder);
-      const longest = (this.upper + this.fore) * STRAIGHTEST;
-      if (arm.length() > longest) hand.copy(shoulder).addScaledVector(arm.normalize(), longest);
+      const length = this.upper + this.fore;
+      const longest = length * (freeArms ? (i ? 0.92 : 0.955) : STRAIGHTEST);
+      if (freeArms) hand.copy(shoulder).add(arm.clampLength(length * 0.42, longest));
+      else if (arm.length() > longest) hand.copy(shoulder).addScaledVector(arm.normalize(), longest);
       const elbow = joint(shoulder, hand, this.upper, this.fore, pose.elbows[i]);
       const poke = elbow.clone().sub(shoulder.clone().add(hand).multiplyScalar(0.5));
       if (poke.length() < 0.02) poke.copy(pose.elbows[i]);
@@ -164,7 +207,8 @@ export class Skeleton {
       this.put(`fore1${s}`, elbow, fore);
 
       // The forearm turns with the hand, more the nearer it is to it. A wrist only bends so far.
-      const grip = frame(pose.fingers[i], pose.palms[i]).multiply(rest[`hand${s}`]);
+      const fingers = freeArms ? hand.clone().sub(elbow).normalize().lerp(pose.fingers[i], 0.21) : pose.fingers[i];
+      const grip = frame(fingers, pose.palms[i]).multiply(rest[`hand${s}`]);
       const foreWay = J[`hand${s}`].clone().sub(J[`elbow${s}`]).normalize();
       const between = fore.clone().invert().multiply(grip);
       const roll = twist(between, foreWay);
@@ -176,12 +220,6 @@ export class Skeleton {
       this.put(`hand${s}`, hand, grip);
       this.curl(s, i, grip, hand, pose.grip[i]);
 
-      const hip = J[`hip${s}`].clone().sub(middle).applyQuaternion(hips).add(pose.hips);
-      const foot = pose.feet[i].clone();
-      const leg = foot.clone().sub(hip);
-      const tallest = (this.thigh + this.shin) * STRAIGHTEST;
-      if (leg.length() > tallest) foot.copy(hip).addScaledVector(leg.normalize(), tallest);
-      const knee = joint(hip, foot, this.thigh, this.shin, pose.knees[i]);
       const point = knee.clone().sub(hip.clone().add(foot).multiplyScalar(0.5));
       if (point.length() < 0.02) point.copy(pose.knees[i]);
       const thigh = frame(knee.clone().sub(hip), point).multiply(rest[`thigh${s}`]);
