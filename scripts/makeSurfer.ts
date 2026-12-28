@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { skinPicture } from './skinPicture.ts';
-import { BONES } from '../src/render/body/bones.ts';
+import { WITH_SHORTS } from '../src/render/body/bones.ts';
 import { RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
 import { drawStrands } from './strands.ts';
 import { BASE_END, BODY_END, BREAK_END, ESCAPES, FLY_END, LOCKS, TAIL_LOCKS, TIE } from '../src/render/body/ponytail.ts';
@@ -154,7 +154,7 @@ async function make(rider: RiderId) {
       v[i][2] -= Math.sign(z) * 0.0044 * jaw * smooth(0.026, 0.056, Math.abs(z)) * smooth(0.032, 0.068, x);
     }
   }
-  // Blink, effort, surprise, wince and grin. Keep a little more lift on one side.
+  // Blink, effort, surprise, wince, grin and the extra lid lift in surprise.
   const face = (parts: Record<string, number>) => {
     const delta: P[] = v.map(() => [0, 0, 0]);
     for (const [part, share] of Object.entries(parts)) {
@@ -168,9 +168,10 @@ async function make(rider: RiderId) {
   const expressions = [
     face({ 'eye-#-closure': 1 }),
     face({ 'eyebrows-#-down': 0.65, 'nose-#-dilatation': 0.38, 'mouth-pursing': 0.12, 'mouth-depression': 0.35 }),
-    face({ 'eyebrows-#-up': 0.58, 'eye-#-opened-up': 0.93, 'mouth-open': 0.12, 'mouth-pursing': 0.1 }),
+    face({ 'eyebrows-#-up': 0.58, 'mouth-open': 0.12, 'mouth-pursing': 0.1 }),
     face({ 'eyebrows-#-down': 0.75, 'nose-#-elevation': 0.46, 'mouth-depression': 0.47, 'mouth-retraction': 0.34 }),
     face({ 'eyebrows-#-extern-up': 0.31, 'mouth-corner-puller': 0.54, 'mouth-upward-retraction': 0.22, 'mouth-part-later': 0.22 }),
+    face({ 'eye-#-opened-up': 0.93 }),
   ];
 
   // Weights, from MakeHuman's many bones to these.
@@ -642,7 +643,7 @@ async function make(rider: RiderId) {
     shares[0] += 255 - shares.reduce((a, b) => a + b);
     const used = shares.filter(Boolean).length;
     for (let k = 0; k < used; k++) {
-      const id = BONES.indexOf(top[k][0]);
+      const id = WITH_SHORTS.indexOf(top[k][0]);
       if (id < 0 || id >= 128) throw new Error('Bad bone ' + top[k][0]);
       if (k === used - 1) bones.push(id | 128);
       else bones.push(id, shares[k]);

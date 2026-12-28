@@ -148,12 +148,14 @@ export class RiderFigure {
     this.swing(pose, dt, holding);
     copyStance(drawn, now, ground.middle);
     const brace = this.leashed && pose.mode === 'crashed' ? smoothstep(0, 0.18, this.elapsed) : 0;
+    model.shorts?.makeRoom(now, skeleton, pose.mode === 'paddling' && standing);
     skeleton.solve(now, this.leashed && pose.mode === 'riding' ? ground.top : undefined, brace);
     if (this.leashed) {
       const eyes = attention(this.rider, pose.time);
       model.gaze.value.set(eyes.x * 0.33 - 6 * pose.edge, eyes.y * 0.33).multiplyScalar(0.07 / 180);
       model.move(eyes.blink, false, this.face.react(pose, this.covered, this.fresh, dt));
     } else model.move(0);
+    model.shorts?.follow(pose, ground.board, this.fresh, dt);
     model.hair.follow(model.head, ground.middle, pose.riderPos, this.fresh, dt);
     if (this.leashed) model.leash.follow(skeleton, ground, pose, this.fresh, dt);
     if (holding) {

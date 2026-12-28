@@ -347,7 +347,7 @@ test('the face reacts to a push, a drop, a landing and a fall, then relaxes', ()
   const hold = (change: Partial<Pose>, frames: number) => {
     Object.assign(pose, change);
     for (let i = 0; i < frames; i++) surfer.update(pose, 0, TOW, 1 / 60);
-    return (surfer as unknown as { mesh: import('three').SkinnedMesh }).mesh.morphTargetInfluences!.slice(1);
+    return (surfer as unknown as { mesh: import('three').SkinnedMesh }).mesh.morphTargetInfluences!.slice(1, 5);
   };
   expect(hold({}, 1)).toEqual([0, 0, 0, 0]);
   expect(hold({ trim: 1 }, 7)[0]).toBeGreaterThan(0.5);
