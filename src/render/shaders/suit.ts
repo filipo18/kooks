@@ -175,6 +175,9 @@ export const SUIT_FRAGMENT = /* glsl */ `
       colour *= 1.0 - vec3(0.63, 0.92, 1.0) * spots * strength * exposed;
       float tZone = fade(0.01, 0.04, q.z) * front * fade(0.044, 0.075, abs(d.y));
       shine = 0.555 + 0.47 * grainShade - 0.056 * tZone - 0.04 * lips + 0.41 * lips * line(dy, 0.0032) + 0.28 * stubble - 0.04 * runs;
+      float underHair = max(scalp, smoothstep(-0.022, 0.0, q.y - hairline) * smoothstep(-0.05, 0.0, d.x));
+      colour *= 1.0 - 0.36 * underHair;
+      shine = mix(shine, 0.98, underHair);
     }
     vec3 detail = handDetail(q);
     colour *= vec3(1.0) + vec3(0.044, -0.084, -0.088) * detail.x - 0.23 * detail.y;

@@ -20,6 +20,15 @@ function dressed(id: RiderId) {
   return body;
 }
 
+test('the strand atlas stays premultiplied when the GPU averages texels', () => {
+  const pixels = dressed('maya').hair.strands!;
+  let excess = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    excess = Math.max(excess, Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) - pixels[i + 3]);
+  }
+  expect(excess).toBe(0);
+});
+
 test.each(RIDER_IDS)('%s keeps hair within the asset budget and releases the atlas on a switch', async (id) => {
   const body = dressed(id);
   const { knots, places, strands } = body.hair;
