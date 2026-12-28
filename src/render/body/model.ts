@@ -74,7 +74,7 @@ export class Model {
     this.mesh.bind(new Bones(this.bones, this.bones.map(() => new Matrix4())), new Matrix4());
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.hair = new Hair(body);
+    this.hair = new Hair(body, this.skeleton);
     this.leash = new Leash(body);
     this.lashes = eyelashes(body);
     if (body.rider === 'maya') {

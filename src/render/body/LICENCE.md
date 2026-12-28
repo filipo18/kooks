@@ -17,3 +17,8 @@ Run `node scripts/makeSurfer.ts /path/to/makehuman/data` to make `maya.bin`,
   `portrait` and `make` in the script.
 
 The hair paths, lashes, skin, eyes and clothes are drawn in code.
+
+The same command writes `strands.rgba`. The eight pictures are original
+procedural drawings made by `scripts/strands.ts`, shared by all four surfers.
+They need no downloaded hair assets. The guides in each body and the beard
+and stubble in `facialHair.ts` use the CC0 scalp and face surfaces above.
