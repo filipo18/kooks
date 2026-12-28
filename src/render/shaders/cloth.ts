@@ -1,0 +1,128 @@
+/** Baked once into the surfer's map. All measurements follow the standing body, in metres. */
+export const CLOTH = /* glsl */ `
+  float sleeve(vec3 q) { return q.z - (0.075 + max(0.0, 1.5 - q.y) * 0.5); }
+  float waist(vec3 q) { return hip.y + 0.114 - q.y - 0.09 * q.x; }
+  float sidePanel(vec3 q) { return q.x - 0.054 + 0.025 * sin((q.y - 1.12) * 10.0); }
+  float yoke(vec3 q) { return q.y - shoulder.y + 0.028 - 0.22 * q.z; }
+  float belt(vec3 q) { return q.y - 1.06 + 0.24 * q.z - 0.1 * q.x; }
+
+  // Distance across the nearest line of stitches and distance along it.
+  vec2 seam(vec3 q) {
+    vec2 best = vec2(1.0, 0.0);
+    #define SEAM(d, run) { float far = abs(d); if (far < best.x) best = vec2(far, run); }
+    if (rider == 1) {
+      SEAM(waist(q) - 0.048, q.z + q.x)
+      if (q.z > 0.106) SEAM(q.x - 0.012 - 0.075 * (q.y - 0.83), q.y)
+      if (q.x > 0.07 && waist(q) < 0.17) SEAM(q.z - 0.016, q.y)
+      return best;
+    }
+    float arm = sleeve(q);
+    if (q.y > 1.12) SEAM(arm * 0.9, q.y + q.x)
+    if (arm < 0.0) {
+      if (q.z > 0.085 && belt(q) > 0.0) {
+        SEAM(sidePanel(q), q.y)
+        SEAM(sidePanel(q) + 0.105, q.y)
+      }
+      if (q.x < 0.06 || rider == 3) SEAM(belt(q), q.z + q.x)
+      if (q.x > 0.02) SEAM(yoke(q), q.z)
+      if (q.x < -0.02 && q.y > 1.115) SEAM(q.z - 0.007, q.y)
+      if (q.z > 0.12 && q.y < 0.97) SEAM(q.x - 0.012, q.y)
+      if (rider == 3 && q.y < 0.76 && q.x > knee.x) {
+        SEAM(abs(q.y - knee.y) - 0.104 + 0.39 * abs(q.z - knee.z), q.z)
+      }
+    } else {
+      float t = along(q, shoulder, elbow);
+      vec3 mid = t < 1.0 ? mix(shoulder, elbow, t) : mix(elbow, hand, along(q, elbow, hand));
+      if (q.x < mid.x) SEAM(q.y - mid.y + 0.4 * (q.z - mid.z) + 0.02, t * 0.3)
+    }
+    #undef SEAM
+    return best;
+  }
+
+  float thread(vec2 s) {
+    return line(s.x - 0.0026, 0.0013) * (0.62 + 0.38 * sin(s.y * 1780.0));
+  }
+  float weave(vec3 p) {
+    vec2 yarn = vec2(p.x + p.z * 0.86, p.y - p.z * 0.34);
+    return sin(2150.0 * yarn.x) * sin(1980.0 * yarn.y);
+  }
+  float clothHeight(vec3 p, float inside) {
+    vec3 q = body(p);
+    vec2 s = seam(q);
+    float h = 0.00052 * fade(0.0035, 0.0052, s.x) + 0.00043 * thread(s) - 0.00055 * line(s.x, 0.0011);
+    h += 0.0009 * smoothstep(0.0, 0.0025, inside) - 0.00063 * line(inside - 0.012, 0.0015);
+    return h + 0.000093 * weave(p) + 0.00011 * (noise(p * 595.0) - 0.5);
+  }
+
+  // A compressed strip buckles to either side of a pinched valley.
+  float tuck(float d, float width) {
+    float x = d / width;
+    return exp(-x * x) - 0.65 * exp(-2.7 * (x - 1.1) * (x - 1.1));
+  }
+  float folds(vec3 p, float inside) {
+    if (inside <= 0.0) return 0.0;
+    vec3 q = body(p);
+    float d, h = 0.0;
+    if (rider == 1) {
+      float run = waist(q);
+      d = q.z - 0.096 - 0.24 * run;
+      h = (0.012 * tuck(d, 0.017) + 0.009 * tuck(d + 0.051 - 0.17 * run, 0.013)
+         + 0.006 * tuck(d - 0.037, 0.011)) * smoothstep(0.036, 0.1, run) * fade(0.31, 0.53, run);
+      h += 0.004 * tuck(run - 0.15 + q.z * 0.28, 0.014) * smoothstep(0.036, 0.106, q.z) * smoothstep(0.05, 0.11, q.x);
+    } else if (sleeve(q) > 0.0) {
+      vec3 axis = normalize(hand - shoulder);
+      vec3 r = q - elbow;
+      d = dot(r, axis) + 0.35 * r.x - 0.24 * r.z;
+      float inner = smoothstep(-0.02, 0.026, r.x - 0.65 * r.z);
+      h = inner * (0.005 * tuck(d, 0.011) + 0.0038 * tuck(d - 0.032 + 0.35 * r.z, 0.008)
+        + 0.003 * tuck(d + 0.038 - 0.27 * r.x, 0.009));
+      vec3 pit = q - shoulder;
+      h += (0.0045 * tuck(pit.y + 0.087 + 0.58 * pit.z, 0.011) + 0.003 * tuck(pit.y + 0.117 + 0.8 * pit.z, 0.01))
+        * fade(0.04, 0.105, abs(pit.z));
+    } else {
+      vec3 k = q - knee;
+      d = k.y - 0.25 * k.z;
+      h = fade(-0.027, 0.024, k.x) * (0.006 * tuck(d, 0.013) + 0.004 * tuck(d - 0.04 + 0.43 * k.z, 0.011)
+        + 0.0047 * tuck(d + 0.046 - 0.14 * k.z, 0.013));
+      d = q.y - hip.y + 0.48 * q.z;
+      h += smoothstep(0.025, 0.112, q.x) * smoothstep(0.015, 0.087, q.z) * (0.006 * tuck(d - 0.015, 0.016) + 0.0036 * tuck(d + 0.047 - q.z * 0.25, 0.011));
+      d = q.y - 1.106 - q.x * 0.22;
+      h += smoothstep(0.04, 0.134, q.z) * (0.004 * tuck(d + 0.036, 0.01) + 0.0048 * tuck(d - 0.005 + q.x * 0.23, 0.012)
+        + 0.0028 * tuck(d - 0.051, 0.011));
+    }
+    return h * smoothstep(0.007, 0.032, inside);
+  }
+
+  vec4 fabric(vec3 p, float inside, float runs) {
+    vec3 q = body(p);
+    vec2 s = seam(q);
+    vec3 dye = rider == 0 ? vec3(0.215, 0.014, 0.037) : rider == 1 ? vec3(0.021, 0.047, 0.073)
+      : rider == 2 ? vec3(0.008, 0.165, 0.16) : vec3(0.019, 0.025, 0.035);
+    vec3 colour = dye;
+    if (rider == 1) {
+      float hem = p.y - knee.y - 0.059;
+      colour *= 1.0 - 0.55 * fade(0.047, 0.049, waist(q));
+      colour = mix(colour, vec3(0.51, 0.19, 0.085), line(hem - 0.045 + 0.18 * q.x, 0.009));
+      colour = mix(colour, vec3(0.63, 0.54, 0.42), line(hem - 0.063 + 0.18 * q.x, 0.003));
+    } else {
+      float arm = smoothstep(-0.002, 0.002, sleeve(q));
+      float side = step(0.085, q.z) * step(0.0, belt(q)) * step(abs(sidePanel(q) + 0.0525), 0.0525);
+      colour *= mix(1.0 - 0.39 * side, rider == 2 ? 0.44 : 0.81, arm);
+      if (rider == 2) colour += vec3(0.08, 0.35, 0.28) * line(sleeve(q), 0.003);
+      if (rider == 3 && q.y < 0.76 && q.x > knee.x) {
+        float pad = abs(q.y - knee.y) - 0.104 + 0.39 * abs(q.z - knee.z);
+        colour *= 0.62 + 0.38 * smoothstep(-0.002, 0.002, pad);
+      }
+      if (rider == 3 && belt(q) > 0.0 && yoke(q) < 0.0 && arm < 0.5) colour *= 1.7;
+      if (q.x < -0.02 && q.y > 1.115) colour *= mix(1.0, 0.28 + 0.28 * sin(q.y * 1795.0), fade(0.004, 0.007, q.z));
+    }
+    colour *= 0.94 + 0.12 * rough3(p * 60.0) + 0.072 * weave(p);
+    colour = mix(colour, dye * 1.98 + 0.025, 0.91 * thread(s));
+    colour *= 1.0 - 0.58 * line(s.x, 0.0016);
+    float binding = rider != 1 && q.y > 1.49 ? 0.022 : 0.012;
+    colour = mix(colour, dye * 0.49, fade(binding - 0.001, binding, inside));
+    colour *= 1.0 - 0.25 * line(inside - binding + 0.004, 0.0012);
+    float wet = smoothstep(0.38, 0.62, runs);
+    return vec4(colour, (rider < 2 ? 0.65 : 0.57) - 0.21 * wet);
+  }
+`;

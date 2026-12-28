@@ -31,6 +31,7 @@ export function readBody(file: ArrayBuffer): BodyFile {
     uv: new BufferAttribute(take(Uint16Array, n * 2), 2, true),
     skinIndex: new BufferAttribute(take(Uint8Array, n * 4), 4),
     skinWeight: new BufferAttribute(take(Uint8Array, n * 4), 4, true),
+    // x is signed distance inside the suit in half millimetres. y is 1 for an eye, 0 for skin or cloth, -127..-1 for nails.
     kind: new BufferAttribute(take(Int8Array, n * 2), 2),
   };
   const shape = (index: Uint16Array) => {
@@ -57,9 +58,12 @@ export function readBody(file: ArrayBuffer): BodyFile {
 function joinSeams(geometry: BufferGeometry): void {
   const place = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
+  const uv = geometry.getAttribute('uv');
   const same = new Map<string, number[]>();
   for (let i = 0; i < place.count; i++) {
-    const key = `${place.getX(i)},${place.getY(i)},${place.getZ(i)}`;
+    // Keep the folded lip sharp where it meets the outside of a sleeve or trouser leg.
+    const lining = uv.getX(i) > 0.975 && uv.getY(i) > 0.975;
+    const key = `${lining},${place.getX(i)},${place.getY(i)},${place.getZ(i)}`;
     const list = same.get(key);
     if (list) list.push(i);
     else same.set(key, [i]);

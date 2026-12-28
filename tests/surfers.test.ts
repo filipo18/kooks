@@ -26,7 +26,7 @@ const board = buildBoard(tuning);
 
 test.each(RIDER_IDS)('%s has a complete rig and both levels of detail', (id) => {
   const bytes = file(id);
-  expect(bytes.byteLength).toBeLessThan(600000);
+  expect(bytes.byteLength).toBeLessThanOrEqual(596_368 + 700_000);
   const body = readBody(bytes);
   expect(body.rider).toBe(id);
   const { position, skinIndex, skinWeight } = body.full.attributes;
@@ -64,6 +64,27 @@ test.each(RIDER_IDS)('%s has a complete rig and both levels of detail', (id) => 
         expect(point.z).toBeGreaterThan(-0.385);
       }
     }
+  }
+});
+
+test.each(RIDER_IDS)('%s keeps the skin, cloth and turned edges separate at both levels of detail', (id) => {
+  const { full, simple } = readBody(file(id));
+  for (const shape of [full, simple]) {
+    const { kind, uv } = shape.attributes;
+    const index = shape.index!;
+    let skin = 0, cloth = 0, lining = 0, crossed = 0;
+    for (let t = 0; t < index.count; t += 3) {
+      const first = index.getX(t);
+      const side = Math.sign(kind.getX(first));
+      if (side !== Math.sign(kind.getX(index.getX(t + 1))) || side !== Math.sign(kind.getX(index.getX(t + 2)))) crossed++;
+      if (side < 0) skin++;
+      else if (uv.getX(first) > 0.975 && uv.getY(first) > 0.975) lining++;
+      else cloth++;
+    }
+    expect(crossed).toBe(0);
+    expect(skin).toBeGreaterThan(0);
+    expect(cloth).toBeGreaterThan(0);
+    expect(lining).toBeGreaterThan(0);
   }
 });
 

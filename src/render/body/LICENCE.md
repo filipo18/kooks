@@ -16,4 +16,7 @@ Run `node scripts/makeSurfer.ts /path/to/makehuman/data` to make `maya.bin`,
   the faces, including lid closure. The exact names and amounts are in
   `portrait` and `make` in the script.
 
-The hair paths, lashes, skin, eyes and clothes are drawn in code.
+The shoulders, hands and feet are shaped from the same mesh and joints in
+`scripts/shape.ts`. The cloth panels, linings and hems are cut from that mesh
+in `scripts/clothes.ts`. The drawstring, seams, surface textures, hair paths,
+lashes, skin and eyes are drawn in code. No additional assets are needed.

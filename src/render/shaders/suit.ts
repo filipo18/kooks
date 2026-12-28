@@ -1,3 +1,5 @@
+import { HANDS } from './hands.ts';
+import { CLOTH } from './cloth.ts';
 import { BUMPS } from './bumps.ts';
 
 /** Draws the body's picture: each point of the body lands where its picture has it, and carries where it is on the standing body. */
@@ -8,7 +10,7 @@ export const SUIT_VERTEX = /* glsl */ `
   out vec3 vPlace;
   out vec3 vOut;
   out float vInside;
-  out float vEye;
+  out float vEye, vNail;
   out vec2 vAt;
   void main() {
     vShade = shade;
@@ -16,7 +18,8 @@ export const SUIT_VERTEX = /* glsl */ `
     vOut = normal;
     // How far inside the suit, m.
     vInside = kind.x / 2000.0;
-    vEye = kind.y;
+    vEye = max(0.0, kind.y);
+    vNail = max(0.0, -kind.y / 127.0);
     vAt = uv;
     gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
   }`;
@@ -31,7 +34,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
   in float vShade;
   in vec3 vOut;
   in float vInside;
-  in float vEye;
+  in float vEye, vNail;
   in vec2 vAt;
   layout(location = 0) out vec4 outLook;
   layout(location = 1) out vec4 outSlopes;
@@ -44,35 +47,11 @@ export const SUIT_FRAGMENT = /* glsl */ `
 
   vec3 body(vec3 p) { return vec3(p.xy, abs(p.z)); }
   float along(vec3 p, vec3 a, vec3 b) { vec3 d = b - a; return dot(p - a, d) / dot(d, d); }
-  float sleeve(vec3 q) { return q.z - (0.075 + max(0.0, 1.5 - q.y) * 0.5); }
   float fade(float start, float stop, float d) { return 1.0 - smoothstep(start, stop, d); }
   float line(float d, float wide) { return 1.0 - smoothstep(0.0, wide, abs(d)); }
 
-  // How far the nearest seam is, m, and how far along it, for the stitches.
-  vec2 seam(vec3 q) {
-    vec2 best = vec2(1.0, 0.0);
-    #define SEAM(d, run) { float far = abs(d); if (far < best.x) best = vec2(far, run); }
-    float arm = sleeve(q);
-    if (q.y > 1.12) SEAM(arm * 0.9, q.y + q.x)
-    if (arm < 0.0) {
-      // Down the sides, round the small of the back, and over the hips.
-      if (q.z > 0.06 && q.y > 0.98) SEAM((q.x + 0.012 - 0.05 * sin((q.y - 0.95) * 7.0)) * 0.95, q.y)
-      if (q.x < 0.06) SEAM(q.y - 1.075 - 0.5 * q.z * q.z - 0.1 * q.x, q.z + q.x)
-      // The zip lies across the chest.
-      if (q.x > 0.02 && q.y > 1.33) SEAM((q.y - 1.415 - 0.18 * q.z) * step(q.z, 0.15) + step(0.15, q.z), q.z)
-    } else {
-      // Along the back of the sleeve.
-      float t = along(q, shoulder, elbow);
-      vec3 mid = t < 1.0 ? mix(shoulder, elbow, t) : mix(elbow, hand, along(q, elbow, hand));
-      if (q.x < mid.x) SEAM((q.y - mid.y + 0.4 * (q.z - mid.z) + 0.02), t * 0.3)
-      SEAM((along(q, shoulder, elbow) - 0.62) * 0.26, q.x * 1.3)
-    }
-    return best;
-  }
-
-  float smoothPanel(vec3 q) {
-    return step(sleeve(q), 0.0) * step(1.075 + 0.5 * q.z * q.z + 0.1 * q.x, q.y) * step(q.y, 1.4);
-  }
+  ${CLOTH}
+  ${HANDS}
 
   // Weathering radiates out from the outer corner and follows the lower lid.
   float lines(vec3 p) {
@@ -90,19 +69,11 @@ export const SUIT_FRAGMENT = /* glsl */ `
     float h = 0.0;
 
     if (inside > 0.0) {
-      vec2 s = seam(q);
-      // A flat, stitched seam: two rows of thread over a shallow ridge.
-      float ridge = fade(0.0035, 0.0052, s.x);
-      float thread = line(s.x - 0.0024, 0.0011) * (0.55 + 0.45 * sin(s.y * 2100.0));
-      h += 0.0005 * ridge + 0.00045 * thread - 0.0007 * line(s.x, 0.0009);
-      // The edge is folded back and stitched.
-      h += 0.0009 * smoothstep(0.0, 0.0025, inside) - 0.0006 * line(inside - 0.009, 0.0014);
-      float smoothRubber = smoothPanel(q);
-      h += 0.000035 * smoothRubber * sin(q.y * 1900.0);
-      h += 0.0022 * (rough3(p * vec3(24.0, 30.0, 24.0)) - 0.5) * (1.0 - 0.5 * smoothRubber);
+      h += clothHeight(p, inside);
     } else {
       h += 0.00016 * (rough3(p * 420.0) - 0.5);
-      // Knuckles and the backs of the hands.
+      vec3 relief = handDetail(q);
+      h += 0.00055 * relief.x - 0.00047 * relief.y + 0.00062 * relief.z;
       float skin = smoothstep(0.35, 0.5, along(q, elbow, hand) - 0.5);
       h += 0.00048 * skin * (noise(p * vec3(150.0, 90.0, 150.0)) - 0.5);
       if (rider == 3) h -= 0.00034 * lines(q);
@@ -110,38 +81,13 @@ export const SUIT_FRAGMENT = /* glsl */ `
     return h;
   }
 
-  // Folds across the limbs, on the side where a bent joint squeezes them. How deep they are drawn depends on the bend.
-  float folds(vec3 p, float inside) {
-    if (inside <= 0.0) return 0.0;
-    vec3 q = body(p);
-    float arm = sleeve(q);
-    float bent, run;
-    vec3 across;
-    if (arm > -0.02) {
-      float t = along(q, shoulder, elbow);
-      run = t < 1.0 ? t * 0.26 : 0.26 + along(q, elbow, hand) * 0.27;
-      vec3 mid = t < 1.0 ? mix(shoulder, elbow, t) : mix(elbow, hand, clamp(along(q, elbow, hand), 0.0, 1.0));
-      across = q - mid;
-      bent = mix(1.0, smoothstep(-0.03, 0.03, across.x), fade(0.0, 0.07, abs(run - 0.26)));
-    } else {
-      run = q.y;
-      across = q - vec3(0.0, q.y, q.y < 0.95 ? mix(knee.z, hip.z, smoothstep(0.53, 0.95, q.y)) : 0.0);
-      float back = fade(-0.03, 0.02, q.x);
-      bent = mix(mix(1.0, back, fade(0.05, 0.16, abs(q.y - knee.y))), 1.0 - 0.6 * back, smoothstep(0.75, 0.95, q.y));
-    }
-    float turn = atan(across.x, across.z + 0.001);
-    vec3 w = vec3(cos(turn), sin(turn), 0.0) * 1.3;
-    float bump = 0.035 * (noise(vec3(w.xy * 1.6, run * 9.0)) - 0.5);
-    float lines = noise(vec3(w.xy * 1.9 + 4.0, (run + bump) * 46.0)) * (0.45 + 0.8 * noise(vec3(w.xy * 1.4, run * 21.0 + 5.0)));
-    float fine = noise(vec3(w.xy * 2.0 + 9.0, (run - bump) * 130.0));
-    // There is no direction around a limb right at its axis.
-    bent *= smoothstep(0.022, 0.057, length(across.xz));
-    bent *= smoothstep(0.0, 0.018, abs(arm + 0.02));
-    bent *= smoothstep(0.0, 0.022, abs(q.y - 0.95));
-    return bent * (0.0038 * smoothstep(0.2, 0.85, lines) + 0.00084 * fine);
-  }
-
   void main() {
+    if (vAt.x > 0.975 && vAt.y > 0.975) {
+      vec3 swatch = vAt.x > 0.986 ? vec3(0.78, 0.69, 0.55) : vec3(0.077, 0.081, 0.094);
+      outLook = vec4(swatch, 0.74);
+      outSlopes = vec4(0.5);
+      return;
+    }
     if (vEye > 0.5) {
       vec2 at = (vAt - middleOfEye.xy) / middleOfEye.z * 180.0 + vec2(0.0, rider == 3 ? 10.4 : rider == 1 ? 7.5 : 2.8);
       float far = length(at);
@@ -173,38 +119,9 @@ export const SUIT_FRAGMENT = /* glsl */ `
     float shine;
     float runs = rough3(p * vec3(26.0, 7.0, 26.0));
     if (inside > 0.0) {
-      vec2 s = seam(q);
-      vec3 wine = rider == 0 ? vec3(0.215, 0.014, 0.037) : rider == 1 ? vec3(0.013, 0.029, 0.044)
-        : rider == 2 ? vec3(0.008, 0.165, 0.16) : vec3(0.013, 0.016, 0.021);
-      float arm = smoothstep(-0.002, 0.002, sleeve(q));
-      colour = wine * (1.0 + 0.34 * arm);
-      if (rider == 1) {
-        float hem = p.y - knee.y - 0.084;
-        float waist = hip.y + 0.114 - q.y - 0.09 * q.x;
-        colour *= 1.0 - 0.55 * fade(0.047, 0.049, waist);
-        if (q.x > 0.08) {
-          float tie = line(q.z - 0.011, 0.0026) * line(waist - 0.025, 0.011)
-            + line(waist - 0.026 + 0.45 * q.z, 0.002) * fade(0.009, 0.014, q.z);
-          colour = mix(colour, vec3(0.56, 0.45, 0.3), clamp(tie, 0.0, 1.0));
-        }
-        colour = mix(colour, vec3(0.51, 0.19, 0.085), line(hem - 0.045 + 0.18 * q.x, 0.009));
-        colour = mix(colour, vec3(0.63, 0.54, 0.42), line(hem - 0.063 + 0.18 * q.x, 0.003));
-      } else if (rider == 2) {
-        colour *= mix(1.0, 0.42, arm);
-        colour += vec3(0.08, 0.35, 0.28) * line(sleeve(q), 0.003);
-      } else if (rider == 3) {
-        colour *= mix(1.0, 1.65, smoothPanel(q));
-      }
-      colour *= 0.82 + 0.36 * rough3(p * 60.0);
-      // Thread, tape at the edges, and the salt that dries on the shoulders.
-      float thread = line(s.x - 0.0024, 0.0012) * (0.55 + 0.45 * sin(s.y * 2100.0));
-      colour = mix(colour, mix(colour * 1.9 + 0.01, vec3(0.05, 0.055, 0.06), 0.5), thread * 0.8);
-      colour *= 1.0 - 0.5 * line(s.x, 0.0014);
-      colour = mix(colour, wine * 0.55, fade(0.01, 0.011, inside));
-      shine = mix(0.54, 0.44, smoothPanel(q));
-      shine = mix(shine, 0.3, fade(0.009, 0.011, inside));
-      if (rider == 1) shine += 0.18;
-      shine -= 0.095 * smoothstep(0.42, 0.62, runs);
+      vec4 cloth = fabric(p, inside, runs);
+      colour = cloth.rgb;
+      shine = cloth.a;
     } else {
       float face = smoothstep(-0.02, 0.05, q.y - head.y + 0.6 * (q.x - 0.06));
       vec3 base = rider == 0 ? vec3(0.57, 0.273, 0.166) : rider == 1 ? vec3(0.42, 0.179, 0.085)
@@ -283,6 +200,11 @@ export const SUIT_FRAGMENT = /* glsl */ `
       colour *= 1.0 - 0.16 * freckles * front;
       shine = 0.54 - 0.088 * smoothstep(0.4, 0.65, runs) - 0.012 * face + 0.056 * patches + 0.018 * lips + 0.32 * stubble;
     }
+    vec3 detail = handDetail(q);
+    colour *= vec3(1.0) + vec3(0.044, -0.084, -0.088) * detail.x - 0.23 * detail.y;
+    float nail = smoothstep(0.19, 0.56, vNail);
+    colour = mix(colour, colour * vec3(1.06, 0.82, 0.84) + vec3(0.13, 0.09, 0.094), nail);
+    shine = mix(shine, 0.34, nail);
     colour *= vShade;
     outLook = vec4(pow(max(colour, 0.0), vec3(1.0 / 2.2)), clamp(shine, 0.04, 1.0));
     outSlopes = vec4(clamp(slope, -1.0, 1.0), clamp(fold, -1.0, 1.0)) * 0.5 + 0.5;
