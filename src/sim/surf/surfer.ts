@@ -6,8 +6,8 @@ import type { World } from '../world.ts';
 const G = 9.81;
 const STANDING = 0.87;
 /** Seconds pushing against the lip, then pulling the board up under the rider. */
-const EXTEND = 0.13;
-const TUCK = 0.39;
+const EXTEND = 0.16;
+const TUCK = 0.46;
 
 /** Ask the legs for a position of the hips and the feet for a rate of turn.
  * The hull, fins and water decide how much of that turn the pair can follow. */
@@ -30,6 +30,7 @@ export class Surfer {
   private flight = 0;
   landingSideways = false;
   private launch = 0;
+  private launchLoad = 0;
   /** Time loaded on the back foot, weighted by how far back the rider leans. */
   private back = 0;
   private stroke = 0;
@@ -46,12 +47,19 @@ export class Surfer {
     return this.launch > TUCK;
   }
 
+  /** Build pressure as the rail comes round. The legs still extend at their usual speed. */
+  get launchEffort(): number {
+    if (!this.pushingOff) return 0;
+    const elapsed = EXTEND + TUCK - this.launch;
+    return this.launchLoad * (0.25 + 0.63 * smoothstep(0, 0.06, elapsed));
+  }
+
   start(legs: number): void {
     this.n.splice(0, 3, 0, 1, 0);
     this.fresh = true;
     this.flight = 0;
     this.landingSideways = false;
-    this.launch = this.back = this.stroke = 0;
+    this.launchLoad = this.launch = this.back = this.stroke = 0;
     this.crouched = false;
     this.shift = this.across = this.line = this.edge = 0;
     this.release = this.drive = this.spring = this.load = 0;
@@ -106,7 +114,7 @@ export class Surfer {
       this.spring = Math.max(this.spring, this.stroke);
       this.back = 0;
     } else this.back = Math.max(0, this.back - dt);
-    const compression = Math.min(0.78, this.back * 3);
+    const compression = this.flight > 0 ? Math.max(0, tail) : Math.min(0.78, this.back * 3);
     const goal = STANDING - (crouch ? 1 : compression) * t.surfBend + this.spring * 0.1;
     this.legTarget = approach(this.legTarget, goal, (t.surfBendRate + this.spring * t.surfPush) * dt);
   }
@@ -138,12 +146,20 @@ export class Surfer {
     this.edge += (edge - this.edge) * (1 - Math.exp(-dt * t.surfResponse * (edge === 0 ? 2 : 1)));
     this.flight = (this.launch > 0 || this.flight > 0) && w.telemetry.airborne ? this.flight + dt : 0;
     this.launch = Math.max(0, this.launch - dt);
-    // Redirect down the face before extending. Carrying on up would send
-    // the rider over the back with no water to steer against in flight.
-    if (this.crouched && !crouch && !w.telemetry.airborne && this.edge * side < -0.3
-      && bent > 0.9 && climb > 0.75 && pos[1] > 0.58 * wave.height) this.launch = EXTEND + TUCK;
+    const height = pos[1] / wave.height;
+    // Leave a weight shift for a pump. A fast run along the face can load the
+    // tail directly. Changing rails early gives it a purchase at lower speed.
+    if (this.crouched && !crouch && !w.telemetry.airborne && Math.abs(trim) < 0.05
+      && bent > 0.9 && speed > 4.5 && climb > 0.75 && height > 0.58) {
+      const along = side * vel[2];
+      const ramp = smoothstep(0.5, 1.2, climb) * smoothstep(0.52, 0.76, height);
+      const drive = smoothstep(6.1, 7.05, along) * ramp;
+      const redirect = smoothstep(0, 0.4, -side * this.edge) * smoothstep(4, 5.3, along);
+      this.launchLoad = Math.max(drive, redirect);
+      if (this.launchLoad > 0.1) this.launch = EXTEND + TUCK;
+    }
     this.bend(crouch, -trim * (1 - Math.abs(edge)), bent, climb, w.telemetry.airborne, t, dt);
-    if (this.launch > 0) this.legTarget = this.pushingOff ? 1 : 0.42;
+    if (this.launch > 0 && !this.pushingOff) this.legTarget = 0.42;
     const turning = Math.abs(this.edge);
     const tail = Math.max(0, -trim);
     const front = Math.max(0, trim);
@@ -154,7 +170,7 @@ export class Surfer {
     const uphill = Math.min(0, over);
     const room = pos[0] - wave.crestX(w.time) + uphill * 0.18 - uphill ** 2 / (2 * G);
     const lift = Math.max(0, side * this.edge) * (1 - smoothstep(0.6, 3.1, room)) * smoothstep(0, 2.5, -uphill);
-    const drop = smoothstep(0.45, 0.8, pos[1] / wave.height) * (1 - turning) * (1 - smoothstep(0.1, 1.6, over));
+    const drop = smoothstep(0.45, 0.8, height) * (1 - turning) * (1 - smoothstep(0.1, 1.6, over));
     const push = side * (1.7 * this.release * smoothstep(0, 0.6, climb) + drop * (1.65 * front + 2.6 * this.stroke));
 
     // Lead the path with the nose. A snap lets the tail go until it slides far enough to catch again.
@@ -172,7 +188,7 @@ export class Surfer {
     this.yaw = clamp(-rate - slip * align + push - 20 * catchUp, -4.8, 4.8);
     // The breaking crest can run faster than the board. Sight along the lip
     // and steer across it instead of aligning with water rushing past the tail.
-    const lip = smoothstep(0.74, 0.94, pos[1] / wave.height) * (1 - smoothstep(0, 1.6, (pos[2] - wave.breakZ(w.time)) * side));
+    const lip = smoothstep(0.74, 0.94, height) * (1 - smoothstep(0, 1.6, (pos[2] - wave.breakZ(w.time)) * side));
     if (lip > 0) {
       const aim = -side * Math.atan2(f[0], side * f[2]) - 0.6 * this.edge;
       this.yaw += lip * (clamp(4 * aim, -3, 3) - this.yaw);
@@ -184,7 +200,12 @@ export class Surfer {
     const low = t.surfTilt + (t.driveTilt - t.surfTilt) * this.drive;
     const limit = (low + (t.snapTilt - low) * tail) * DEG;
     this.bank = clamp(bank, -limit, limit) * hold * (1 - 0.3 * skid * pivot);
-    if (this.pushingOff) this.bank = -0.83 * side;
+    // Put the tail into the rising water and turn the rail toward shore while
+    // it still has grip. A steeper approach needs a faster change of direction.
+    if (this.pushingOff) {
+      this.bank = -0.75 * side;
+      this.yaw = side * Math.max(side * this.yaw, 4.5 * smoothstep(0.1, 3.8, -over));
+    }
     if (this.fresh) {
       const up: Vec3 = [rot[3], rot[4], rot[5]];
       this.lean = Math.atan2(dot(up, r), dot(up, n));
@@ -194,12 +215,14 @@ export class Surfer {
     this.ahead = t.weightShift * 0.78 * front - tail * (0.2 - 0.14 * turning) - 0.05 * this.release + 0.08 * skid * pivot;
     const noseLift = t.surfStall * (edge ? 1 : smoothstep(0.18, 0.48, this.back));
     this.pitch = (t.surfPitch - 3 * front + tail * (noseLift * (1 - turning) + 2 * turning)) * DEG;
+    if (this.pushingOff) this.pitch += 10 * DEG * this.launchLoad;
 
-    // Twist against the upper body in flight. A fast rail-first or tail-first
-    // touchdown catches when the rider is descending into the water.
-    this.landingSideways = this.flight > 0.15 && dot(through, n) < -1 && speed > 3 && Math.abs(across) > forward;
+    // Bent knees give the rail a little more room to slide on touchdown.
+    const give = 1 + 0.35 * Math.max(this.drive, tail);
+    this.landingSideways = this.flight > 0.15 && dot(through, n) < -1 && speed > 3 && Math.abs(across) > forward * give;
+    // Give the rider time to draw up the board before twisting it.
     if (this.flight > 0) {
-      this.yaw = -3.4 * edge;
+      this.yaw = -3.15 * edge * smoothstep(0, 0.11, this.flight);
       this.bank = 0.22 * edge;
       this.pitch += (6 * tail - 6 * front) * DEG;
     }

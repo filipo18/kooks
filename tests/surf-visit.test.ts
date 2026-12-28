@@ -146,3 +146,14 @@ test('hints come one at a time when they help, and are gone for good once done',
   say(stubborn, new Judge(), 70);
   expect(say(stubborn, new Judge(), 20)).toEqual([]);
 });
+
+test('a fast crouched climb prompts an air until one is landed', () => {
+  const hints = new Hints(['speed', 'bottom turn', 'tap', 'tight', 'push']);
+  hints.on = true;
+  const judge = new Judge();
+  const climb = { keys: { edge: 1, crouch: true }, height: 0.6, up: 2 };
+  expect(say(hints, judge, 1.5, climb)).toEqual(['air']);
+  judge.moves.push({ name: 'air' } as Move);
+  expect(say(hints, judge, 12, climb)).toEqual([]);
+  expect(hints.done.has('air')).toBe(true);
+});
