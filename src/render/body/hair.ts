@@ -90,11 +90,11 @@ function locks(body: BodyFile) {
     const coil = rider === 'noa' && l >= BASE_END;
     const wisp = l >= FLY_END;
     const escaped = rider === 'maya' && l >= guides - ESCAPES;
-    const single = (l >= BREAK_END && !wisp) || (escaped && l % 2 === 0);
-    const tile = picture(l, extra, coil, tail, single);
-    const wide = WIDTH[tile] * (escaped ? 1.56 : 1) * (0.67 + random() * 0.64);
+    const single = l >= BREAK_END && !wisp;
+    const tile = escaped ? 3 : picture(l, extra, coil, tail, single);
+    const wide = WIDTH[tile] * (escaped ? 0.62 : 1) * (0.67 + random() * 0.64);
     const brightness = (0.68 + random() * 0.64) * (single ? 1.14 : 1);
-    const exposure = wisp && !escaped ? 0.42 : extra ? 0.94 : tail ? 0.82 : l < BASE_END ? 0.45 : l < BODY_END ? 0.8 : 1;
+    const exposure = wisp ? (escaped ? 0.68 : 0.42) : extra ? 0.94 : tail ? 0.82 : l < BASE_END ? 0.45 : l < BODY_END ? 0.8 : 1;
     const start = l * count;
     const tip = path[start + count - 1].clone().sub(middle).normalize();
     const near = PARTS.map(([way], i) => [Math.max(0.01, way.clone().normalize().dot(tip)), i] as const).sort((a, b) => b[0] - a[0]);
@@ -135,7 +135,7 @@ function locks(body: BodyFile) {
       const out = p.clone().sub(middle).normalize();
       if (tail) out.set(Math.cos(roll), Math.cos(roll), Math.sin(2 * roll)).normalize();
       axis.crossVectors(direction, out).normalize();
-      if (tail || coil || escaped) {
+      if (tail || coil) {
         // Keep the card from flipping as its direction crosses the outward normal.
         if (k === 0) across.copy(axis).applyAxisAngle(direction, roll);
         else across.addScaledVector(direction, -across.dot(direction)).normalize();
@@ -212,13 +212,16 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
       .replace('#include <map_fragment>', `
         vec4 fibre = texture2D(map, vMapUv);
         fibre.rgb /= max(fibre.a, 0.02);
+        // When a wet lock is only a pixel across, shade the whole clump.
+        float distant = wet * smoothstep(0.27, 1.08, fwidth(vMapUv.x) * ${TILES}.0);
+        fibre.rgb = mix(fibre.rgb, vec3(0.67, 0.5, 0.53), distant);
         float depth = fibre.r;
         float pigment = fibre.b;
         float root = smoothstep(0.0, 0.48, vMapUv.y);
         float ao = vShade.y * (0.32 + 0.84 * depth) * (0.41 + 0.59 * root);
         diffuseColor.rgb *= ao * vShade.x * (0.32 + 1.94 * pigment * pigment);
         diffuseColor.rgb *= mix(vec3(0.56, 0.42, 0.34), vec3(1.0), root) * (1.0 - 0.39 * wet);
-        diffuseColor.a = fibre.a;`)
+        diffuseColor.a = mix(fibre.a, 1.0 - smoothstep(0.68, 0.94, vMapUv.y), distant);`)
       .replace('#include <alphatest_fragment>', `
         if (diffuseColor.a < mix(0.058, 0.19, wet)) discard;
         diffuseColor.a = smoothstep(0.01, 0.79, diffuseColor.a);`)
@@ -242,8 +245,9 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
           vec3 up = viewMatrix[1].xyz;
           vec3 skyHalf = normalize(up + geometryViewDir);
           float scattered = pow(max(0.0, 1.0 - pow2(dot(second, skyHalf))), 9.0);
-          reflectedLight.indirectSpecular = vec3(0.018, 0.021, 0.026) * scattered * ao * max(0.0, sky);
-          reflectedLight.directSpecular = directLight.color * ao * wrap
+          float reflection = ao * root * (1.0 - 0.65 * distant);
+          reflectedLight.indirectSpecular = vec3(0.018, 0.021, 0.026) * scattered * reflection * max(0.0, sky);
+          reflectedLight.directSpecular = directLight.color * reflection * wrap
             * (glint * (0.032 + wet * 0.057) + sheen * diffuseColor.rgb * 0.18);
         #endif`);
   };

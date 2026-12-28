@@ -397,6 +397,7 @@ function make(rider: RiderId) {
       const normal = cross(sub(b, a), sub(c, a));
       return { ab: cross(a, b), bc: cross(b, c), ca: cross(c, a), normal, height: dot(a, normal) };
     })).filter((t) => t.height > 0);
+  const gathered = rider === 'maya';
   function scalp(ray: P, lift: number) {
     let radius = Infinity;
     for (const { ab, bc, ca, normal, height } of skull) {
@@ -404,9 +405,12 @@ function make(rider: RiderId) {
       radius = Math.min(radius, height / dot(normal, ray));
     }
     if (!Number.isFinite(radius)) radius = 0.09;
-    const ear = smooth(0.48, 0.26, Math.abs(ray[0] + 0.045)) * smooth(0.005, -0.19, ray[1]) * smooth(0.28, 0.68, Math.abs(ray[2]));
+    const ear = gathered
+      ? smooth(0.42, 0.15, Math.abs(ray[0] + 0.04)) * smooth(-0.1, -0.27, ray[1])
+      : smooth(0.48, 0.26, Math.abs(ray[0] + 0.045)) * smooth(0.005, -0.19, ray[1]);
+    const rim = gathered ? 0.083 + 0.78 * lift : 0.066 + 0.16 * lift;
     const p = add(centre, ray, radius + lift);
-    p[2] = Math.sign(p[2]) * mix(Math.abs(p[2]), Math.min(Math.abs(p[2]), 0.066 + 0.16 * lift), ear);
+    p[2] = Math.sign(p[2]) * mix(Math.abs(p[2]), Math.min(Math.abs(p[2]), rim), ear * smooth(0.28, 0.68, Math.abs(ray[2])));
     return p;
   }
   const KNOTS = 10;
@@ -433,14 +437,18 @@ function make(rider: RiderId) {
     const fly = l >= BREAK_END && l < FLY_END;
     const wisp = l >= FLY_END;
     const escaped = rider === 'maya' && l >= LOCKS - ESCAPES;
-    const angle = escaped ? (l % 2 ? 1 : -1) * ((l % 3 ? 0.984 : 2.04) + 0.13 * chance())
+    const angle = escaped ? (l % 2 ? 1 : -1) * ((l % 3 ? 1.116 : 2.04) + 0.052 * chance())
       : l * 2.399963 + 0.066 * (chance() - 0.5);
     const x = Math.cos(angle), z = Math.sin(angle);
     const recede = rider === 'sal' ? 0.18 * smooth(0.35, 0.68, x) * smooth(1.02, 0.8, x) + 0.064 : 0;
-    const edge = -0.91 + 0.72 * smooth(-0.74, -0.07, x) - 0.27 * smooth(0.04, 0.34, x)
-      + 0.59 * smooth(0.32, 0.57, x) + 0.40 * smooth(0.57, 0.91, x) + recede
+    // Raise the gathered roots off the neck. Let shorter hairs reach below the main sweep.
+    const neck = gathered ? smooth(-0.36, -0.8, x) : 0;
+    const edge = -0.91 + neck * (0.225 + 0.063 * Math.sin(angle * 19))
+      + 0.72 * smooth(-0.74, -0.07, x) - (gathered ? 0.052 : 0.27) * smooth(0.04, 0.34, x)
+      + (gathered ? 0.372 : 0.59) * smooth(0.32, 0.57, x) + 0.40 * smooth(0.57, 0.91, x) + recede
       + 0.025 * Math.sin(angle * 17) + 0.019 * Math.sin(angle * 9 + 1);
-    const latitude = escaped ? (x > 0 ? -0.16 : -0.28) + 0.16 * chance() : wisp ? edge - 0.09 * chance()
+    const latitude = escaped ? (x > 0 ? -0.12 : -0.28) + 0.07 * chance()
+      : wisp ? edge - (0.09 + 0.11 * neck) * chance()
       : mix(edge, 1.56, l % 5 === 0 ? 0 : chance() ** 1.4) + 0.105 * (chance() - 0.45);
     const root: P = [x * Math.cos(latitude), Math.sin(latitude), z * Math.cos(latitude)];
     const crest = smooth(0.02, 0.75, root[1]);
@@ -471,9 +479,10 @@ function make(rider: RiderId) {
       const t = k / (KNOTS - 1);
       const bend = Math.sin(offset + 7.4 * t);
       if (escaped) {
-        const flow = t * (0.059 + 0.075 * (turn + 0.5));
-        hair.push(start[0] + 0.009 * bend * t + (x > 0 ? 0.018 : -0.02) * t,
-          start[1] - flow, start[2] + Math.sign(z) * (0.009 * Math.sin(4.1 * t) + 0.007 * t * bend + 0.003));
+        const flow = t * ((x > 0 ? 0.076 : 0.064) + 0.017 * turn);
+        const curl = Math.sin(t * 7.4 + 0.14 * phase);
+        hair.push(start[0] + 0.006 * curl * t + (x > 0 ? 0.016 : -0.02) * t,
+          start[1] - flow, start[2] + Math.sign(z) * (0.009 * Math.sin(4.1 * t) + 0.004 * t * curl + 0.003));
       } else if (rider === 'noa' && !base) {
         const curl = t * (10.4 + 3.2 * turn) + phase;
         const radius = (wisp ? 0.0014 : 0.0046 + 0.0026 * turn) * (0.74 + 0.5 * t);

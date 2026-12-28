@@ -282,6 +282,9 @@ export const SUIT_FRAGMENT = /* glsl */ `
       float freckles = smoothstep(0.76, 0.94, noise(p * 493.0)) * fade(0.026, 0.052, abs(d.y + 0.026));
       colour *= 1.0 - 0.16 * freckles * front;
       shine = 0.54 - 0.088 * smoothstep(0.4, 0.65, runs) - 0.012 * face + 0.056 * patches + 0.018 * lips + 0.32 * stubble;
+      float underHair = max(scalp, smoothstep(-0.022, 0.0, q.y - hairline) * smoothstep(-0.05, 0.0, d.x));
+      colour *= 1.0 - 0.36 * underHair;
+      shine = mix(shine, 0.98, underHair);
     }
     colour *= vShade;
     outLook = vec4(pow(max(colour, 0.0), vec3(1.0 / 2.2)), clamp(shine, 0.04, 1.0));

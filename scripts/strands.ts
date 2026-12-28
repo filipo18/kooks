@@ -38,7 +38,7 @@ export function drawStrands() {
           const o = 4 * (y * TILE * TILES + tile * TILE + u);
           // Premultiply so the gaps don't leave dark fringes in smaller mip levels.
           pixels[o] = pixels[o] * (1 - alpha) + alpha * (depth - 30 * d * d);
-          pixels[o + 1] = pixels[o + 1] * (1 - alpha) + alpha * (128 + 71 * slope);
+          pixels[o + 1] = pixels[o + 1] * (1 - alpha) + alpha * Math.max(0, Math.min(255, 128 + 71 * slope));
           pixels[o + 2] = pixels[o + 2] * (1 - alpha) + alpha * light;
           pixels[o + 3] = pixels[o + 3] * (1 - alpha) + alpha * 255;
         }

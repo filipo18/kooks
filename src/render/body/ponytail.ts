@@ -8,7 +8,7 @@ export const BASE_END = 345;
 export const BODY_END = 810;
 export const BREAK_END = 1030;
 export const FLY_END = 1140;
-export const ESCAPES = 38;
+export const ESCAPES = 14;
 
 /** Eight pictures side by side, with the roots in the first row. */
 export const TILE = 64;
