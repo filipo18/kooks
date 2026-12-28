@@ -8,6 +8,8 @@ const STANDING = 0.87;
 /** Seconds pushing against the lip, then pulling the board up under the rider. */
 const EXTEND = 0.16;
 const TUCK = 0.46;
+/** How fast the load from a climb leaves bent legs, 1/s. */
+const POISE_FADE = 1.5;
 
 /** Ask the legs for a position of the hips and the feet for a rate of turn.
  * The hull, fins and water decide how much of that turn the pair can follow. */
@@ -31,6 +33,8 @@ export class Surfer {
   landingSideways = false;
   private launch = 0;
   private launchLoad = 0;
+  /** The load a recent climb has left in the bent legs. */
+  private poise = 0;
   /** Time loaded on the back foot, weighted by how far back the rider leans. */
   private back = 0;
   private stroke = 0;
@@ -59,7 +63,7 @@ export class Surfer {
     this.fresh = true;
     this.flight = 0;
     this.landingSideways = false;
-    this.launchLoad = this.launch = this.back = this.stroke = 0;
+    this.launchLoad = this.launch = this.poise = this.back = this.stroke = 0;
     this.crouched = false;
     this.shift = this.across = this.line = this.edge = 0;
     this.release = this.drive = this.spring = this.load = 0;
@@ -149,13 +153,15 @@ export class Surfer {
     const height = pos[1] / wave.height;
     // Leave a weight shift for a pump. A fast run along the face can load the
     // tail directly. Changing rails early gives it a purchase at lower speed.
-    if (this.crouched && !crouch && !w.telemetry.airborne && Math.abs(trim) < 0.05
-      && bent > 0.9 && speed > 4.5 && climb > 0.75 && height > 0.58) {
-      const along = side * vel[2];
-      const ramp = smoothstep(0.5, 1.2, climb) * smoothstep(0.52, 0.76, height);
-      const drive = smoothstep(6.1, 7.05, along) * ramp;
-      const redirect = smoothstep(0, 0.4, -side * this.edge) * smoothstep(4, 5.3, along);
-      this.launchLoad = Math.max(drive, redirect);
+    const along = side * vel[2];
+    const ramp = smoothstep(0.5, 1.2, climb) * smoothstep(0.52, 0.76, height);
+    const ready = bent > 0.9 && speed > 4.5 && height > 0.58 && !w.telemetry.airborne;
+    // The climb dies away over the last few tenths before the crest. Legs still
+    // loaded from it can push off until the board stops rising.
+    this.poise = Math.max(this.poise - POISE_FADE * dt, crouch && ready ? smoothstep(6.1, 7.05, along) * ramp : 0);
+    if (this.crouched && !crouch && ready && Math.abs(trim) < 0.05 && climb > 0.2) {
+      const redirect = climb > 0.75 ? smoothstep(0, 0.4, -side * this.edge) * smoothstep(4, 5.3, along) : 0;
+      this.launchLoad = Math.max(this.poise, redirect);
       if (this.launchLoad > 0.1) this.launch = EXTEND + TUCK;
     }
     this.bend(crouch, -trim * (1 - Math.abs(edge)), bent, climb, w.telemetry.airborne, t, dt);

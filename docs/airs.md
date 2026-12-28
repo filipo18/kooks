@@ -26,24 +26,43 @@ Measured 28 December 2026 at 120 Hz. Use waves 0 to 5, Maya on the Shortboard. H
 
 | Break | After release | Median s before | Median s now | Best s now | Landed before | Landed now |
 |---|---|---:|---:|---:|---:|---:|
-| Jetty | Let go | 0.09 | 0.53 | 0.77 | 0 | 76 |
-| Jetty | Keep turning up | 0.00 | 0.49 | 0.75 | 0 | 34 |
-| Jetty | Turn down | 0.10 | 0.53 | 0.77 | 0 | 73 |
-| Point | Let go | 0.12 | 0.48 | 0.79 | 0 | 68 |
-| Point | Keep turning up | 0.00 | 0.43 | 0.77 | 0 | 52 |
-| Point | Turn down | 0.13 | 0.48 | 0.79 | 0 | 62 |
-| Widow | Let go | 0.20 | 0.78 | 0.88 | 0 | 79 |
-| Widow | Keep turning up | 0.16 | 0.77 | 0.87 | 0 | 67 |
-| Widow | Turn down | 0.22 | 0.78 | 0.88 | 0 | 35 |
+| Jetty | Let go | 0.09 | 0.58 | 0.77 | 0 | 82 |
+| Jetty | Keep turning up | 0.00 | 0.52 | 0.73 | 0 | 30 |
+| Jetty | Turn down | 0.10 | 0.57 | 0.77 | 0 | 80 |
+| Point | Let go | 0.12 | 0.54 | 0.78 | 0 | 74 |
+| Point | Keep turning up | 0.00 | 0.50 | 0.75 | 0 | 50 |
+| Point | Turn down | 0.13 | 0.54 | 0.78 | 0 | 77 |
+| Widow | Let go | 0.20 | 0.79 | 0.88 | 0 | 76 |
+| Widow | Keep turning up | 0.16 | 0.77 | 0.87 | 0 | 65 |
+| Widow | Turn down | 0.22 | 0.79 | 0.88 | 0 | 35 |
 
-For a clean run, take the first two W timings and release both keys at 75%. All 12 attempts at each break scored. Median times were 0.74 s, 0.77 s and 0.86 s at the Jetty, Point and Widow. The [earlier rail change](riding.md) still landed on all ten Jetty waves with Maya. Mean clearance rose from 0.89 to 0.92 m.
+### Letting go late
 
-A held turn can still spin the board across its path. Knees bent with S or Space allow about 53° of misalignment instead of 45° on a fast touchdown. A steep approach can carry the rider off the back, even on an unassisted hop. Noa's best Jetty release lasted 0.90 s, Maya's 0.77, Teo's 0.72 and Sal's 0.68. Teo's tighter turn is less forgiving. His median was 0.43 s against Sal's 0.44.
+A rider stops climbing over the last few tenths before the crest. The push used to depend on the climb at the very moment of release, so letting go 0.1 s late gave nothing. Bent legs now keep the load from a recent climb. It fades by 1.5 a second, and it can be spent while the board still rises at 0.2 m/s or more.
+
+Take waves 0 to 3, hold W for 1.2 s, then turn up with Space. Release both keys a set time after starting up. Mean time in the air:
+
+| Break and rider | 0.6 s | 0.7 s | 0.8 s before | 0.8 s now |
+|---|---:|---:|---:|---:|
+| Jetty, Maya | 0.69 | 0.61 | 0.00 | 0.49 |
+| Jetty, Noa | 0.84 | 0.72 | 0.04 | 0.58 |
+| Point, Teo | 0.63 | 0.56 | 0.00 | 0.45 |
+| Shelf, Maya | 0.81 | 0.72 | 0.48 | 0.57 |
+| Widow, Sal | 0.75 | 0.74 | 0.67 | 0.67 |
+| Nursery, Maya | 0.49 | 0.43 | 0.03 | 0.28 |
+
+A release at 0.75 s or later still carries the rider off the back of the wave after landing, as it did before. Leaning the push toward the shore did not change that, because the board is already moving back over the crest at 1.5 m/s. The plain player's 150 rides kept the same scores and the same time off the water.
+
+### Other timings
+
+These were measured before the legs kept their load. For a clean run, take the first two W timings and release both keys at 75%. All 12 attempts at each break scored. Median times were 0.74 s, 0.77 s and 0.86 s at the Jetty, Point and Widow. The [earlier rail change](riding.md) still landed on all ten Jetty waves with Maya. Mean clearance rose from 0.89 to 0.92 m.
+
+A held turn can still spin the board across its path. Knees bent with S or Space allow about 53° of misalignment instead of 45° on a fast touchdown. A steep approach can carry the rider off the back, even on an unassisted hop. Noa's best Jetty release lasted 0.90 s, Maya's 0.77, Teo's 0.71 and Sal's 0.67. Teo's tighter turn is less forgiving. His median was 0.47 s against Sal's 0.51.
 
 A wider sweep of the early rail change is still demanding. On waves 0 to 2, coast for 1 to 2.2 s in 0.4 s steps. Drive up for 0.45 to 1.25 s in 0.1 s steps, steer down for 0.1 to 0.4 s before release, then keep steering down for 0.1 s. Of 432 timings, Maya landed 41 at the Jetty (previously 30), 49 at the Point (40) and 86 at the Widow (72). Many timings miss the rising lip altogether. Noa on the Needle at the Widow landed 69 (32), with a best of 1.10 s in the air.
 
 ## Scoring and heats
 
-The judge still requires 0.30 s of flight, 0.10 m of rise and 0.35 s to ride out. Minimum clearance went from 0.25 to 0.30 m to exclude a 0.28 m bounce on Widow wave 18. Full height credit went from 1.10 to 1.30 m to leave room for bigger airs. Maya met the Jetty 0.8 m goal on 34 of the 96 hands-off attempts, using the session's displayed height rounded to one decimal place.
+The judge still requires 0.30 s of flight, 0.10 m of rise and 0.35 s to ride out. Minimum clearance went from 0.25 to 0.30 m to exclude a 0.28 m bounce on Widow wave 18. Full height credit went from 1.10 to 1.30 m to leave room for bigger airs. Before the legs kept their load, Maya met the Jetty 0.8 m goal on 34 of the 96 hands-off attempts, using the session's displayed height rounded to one decimal place.
 
 Use the [plain and scripted rides](breaks.md) to check the heats. The plain player scored no airs in 150 rides. Only Widow wave 18 changed, from 4.8 to 1.8. For a difficulty check, take every combination of five of the 30 Widow scores and compare the best two against Mo, counting ties as losses. With the old 6.9 total, wins fell from 67.4% to 59.1%. With Mo at 6.6 they came back to 66.7%. This is a comparison on the same sample, not a prediction for every set in the season. The other four rivals kept their scores.

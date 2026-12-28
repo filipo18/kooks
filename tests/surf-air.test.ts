@@ -10,13 +10,13 @@ import { KeySurfer } from './helpers-surf.ts';
 
 type Plan = 'release' | 'slow' | 'stand' | 'old' | 'bend' | 'tail';
 
-function pop(id: BreakId, drop: number, height: number, plan: Plan = 'release', turn = 0, wave: SurfWave = makeWave(waveSeed(id, 0))) {
+function pop(id: BreakId, drop: number, height: number, plan: Plan = 'release', turn = 0, wave: SurfWave = makeWave(waveSeed(id, 0)), at = Infinity) {
   const seed = waveSeed(id, 0);
   const w = new World({ switches: { surf: true }, seed, wave });
   const recording = startRecording(w.tuning, w.assists, seed, w.switches);
   const watch = new RideWatch();
   const judge = new Judge();
-  let release = Infinity;
+  let release = at;
   let speed = 0;
   let force = 0;
   let flight = 0;
@@ -68,6 +68,13 @@ test.each(['jetty', 'point', 'widow'] as const)('release on the way up at %s giv
   const landed = attempts.filter((a) => a.air && a.ahead > -0.5 && a.along > 2);
   expect(landed.length).toBeGreaterThanOrEqual(6);
   expect(Math.max(...attempts.map((a) => a.air?.lasted ?? 0))).toBeGreaterThan(0.68);
+});
+
+test.each(['jetty', 'point', 'widow'] as const)('letting go late at %s loses height a little at a time', (id) => {
+  const wave = makeWave(waveSeed(id, 0));
+  const times = [0.6, 0.65, 0.7, 0.75, 0.8].map((hold) => pop(id, 1.2, 9, 'release', 0, wave, 1.2 + hold).longest);
+  for (let i = 1; i < times.length; i++) expect(times[i]).toBeGreaterThan(times[i - 1] - 0.2);
+  expect(times.at(-1)).toBeGreaterThan(0.35);
 });
 
 test('speed and compression matter at the lip', () => {
