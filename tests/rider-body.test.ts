@@ -341,3 +341,39 @@ test('moving the board and surfer together preserves the airborne pose', () => {
   const origin = relative(new Vector3());
   relative(new Vector3(80, 3, -120)).forEach((point, i) => expect(point.distanceTo(origin[i])).toBeLessThan(0.001));
 });
+
+test('the face reacts to a push, a drop, a landing and a fall, then relaxes', () => {
+  const pose = leaning(0, 0.74);
+  const hold = (change: Partial<Pose>, frames: number) => {
+    Object.assign(pose, change);
+    for (let i = 0; i < frames; i++) surfer.update(pose, 0, TOW, 1 / 60);
+    return (surfer as unknown as { mesh: import('three').SkinnedMesh }).mesh.morphTargetInfluences!.slice(1, 5);
+  };
+  expect(hold({}, 1)).toEqual([0, 0, 0, 0]);
+  expect(hold({ trim: 1 }, 7)[0]).toBeGreaterThan(0.5);
+  expect(Math.max(...hold({}, 70))).toBeLessThan(0.001);
+  expect(hold({ edge: -1 }, 9)[0]).toBeGreaterThan(0.5);
+  expect(hold({ edge: 0, boardVel: [8, -5, 0] }, 10)[1]).toBeGreaterThan(0.7);
+  expect(hold({ boardVel: [8, 0, 0], clearance: 0.4 }, 16)[1]).toBeGreaterThan(0.7);
+  expect(hold({ clearance: 0, load: 2 }, 3)[3]).toBe(0);
+  expect(hold({ load: 1 }, 18)[3]).toBeGreaterThan(0.6);
+  expect(Math.max(...hold({}, 90))).toBeLessThan(0.001);
+  hold({ clearance: 0.5 }, 15);
+  expect(hold({ clearance: 0, mode: 'crashed' }, 12)[2]).toBeGreaterThan(0.7);
+  expect(hold({}, 10)[3]).toBe(0);
+  expect(hold({ mode: 'riding', restarts: ++restart }, 1)).toEqual([0, 0, 0, 0]);
+});
+
+test('coming out of a barrel brings a smile but a new wave clears it', () => {
+  const wave = new World({ switches: { surf: true } }).wave!;
+  const cover = vi.spyOn(wave, 'barrelAt').mockReturnValue(0.9);
+  const pose = leaning(0, 0.71, 0, { wave });
+  const grin = () => (surfer as unknown as { mesh: import('three').SkinnedMesh }).mesh.morphTargetInfluences![4];
+  surfer.update(pose, 0, TOW, 0.1);
+  expect(grin()).toBe(0);
+  cover.mockReturnValue(0);
+  for (let i = 0; i < 24; i++) surfer.update(pose, 0, TOW, 1 / 60);
+  expect(grin()).toBeGreaterThan(0.65);
+  surfer.update({ ...pose, wave: null }, 0, TOW, 1 / 60);
+  expect(grin()).toBe(0);
+});

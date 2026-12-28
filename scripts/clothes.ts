@@ -87,7 +87,15 @@ function shorts(p: P, joints: Record<string, P>): P {
     - 0.005 * bell(run - 0.025, 0.016) + 0.004 * bell(waist - 0.15 + Math.abs(z) * 0.28, 0.017) * smooth(0.036, 0.106, Math.abs(z));
   const loose = add(p, unit([x, 0, z]), free * 0.014 + smooth(0.035, 0.1, waist) * ridge * smooth(-0.125, 0.065, x));
   loose[1] -= 0.059 * free * bell(y - 0.845, 0.105) * bell(z, 0.09);
-  return lerp(loose, lower, hang);
+  const panel = lerp(loose, lower, hang);
+  // Leave room for the leg and the rolled lining even in the deepest pleat.
+  if (panel[1] < 0.72) {
+    const radius = Math.hypot(panel[0] - 0.034, Math.abs(panel[2]) - 0.126);
+    const extra = Math.max(0, 0.09 + 0.68 * pleat - radius) * smooth(0.72, 0.665, panel[1]);
+    panel[0] += (panel[0] - 0.034) * extra / radius;
+    panel[2] += (panel[2] - sign * 0.126) * extra / radius;
+  }
+  return panel;
 }
 
 /** Split only long edges inside a panel. Both faces sharing an edge use its same midpoint. */
@@ -150,25 +158,26 @@ export function dress(pattern: Pattern, points: Point[], source: number[]) {
     // Inside the opening the leg moves with the thigh. Give the knee its full
     // range of motion below the hem, where it is clear of the loose fabric.
     for (const [i, p] of v.entries()) {
-      if (p[1] < 0.565 || p[1] > 0.69) continue;
+      if (p[1] < 0.16 || p[1] > 0.69) continue;
       const side = p[2] > 0 ? 'R' : 'L';
-      const share = smooth(0.565, 0.605, p[1]);
-      const back = 0.14 * smooth(0, -0.058, p[0] - joints.kneeR[0]);
-      weights[i] = blend(weights[i], new Map([['thigh2' + side, 1 - back], ['kneeHalf' + side, back]]), share);
+      // Leave the shin and ankle in place as the back of the calf presses flat.
+      if (p[1] < 0.565) {
+        const muscle = smooth(0.16, 0.31, p[1]) * smooth(0.565, 0.475, p[1]) * Math.min(1, Math.max(0, (0.092 - p[0]) / 0.15));
+        weights[i] = blend(weights[i], new Map([['calf' + side, 1]]), muscle);
+        continue;
+      }
+      const share = smooth(0.565, 0.595, p[1]);
+      weights[i] = blend(weights[i], new Map([['thigh2' + side, 1]]), share);
     }
   }
   const skin = v.slice();
   for (let i = 0; i < v.length; i++) if (suit[i] > 0) v[i] = shell[i];
-  // The hem follows the thigh. On a bend the back rides up with the knee fold
-  // and the front panel draws in toward the hip.
+  // The folded lining moves with the hem. The panel above it blends back
+  // into the hip so that the belt stays still as the fabric swings.
   const hang = (p: P, of: Weights) => {
-    if (rider !== 'teo' || p[1] > 0.78) return of;
-    const share = smooth(0.78, 0.665, p[1]);
+    if (rider !== 'teo' || p[1] > 0.815) return of;
     const side = p[2] > 0 ? 'R' : 'L';
-    const dx = p[0] - joints.kneeR[0];
-    const back = 0.14 * smooth(0, -0.084, dx) * smooth(0.66, 0.6, p[1]);
-    const front = 0.012 * smooth(0, 0.078, dx);
-    return blend(of, new Map([['thigh2' + side, 1 - back - front], ['kneeHalf' + side, back], ['hipHalf' + side, front]]), share);
+    return blend(of, new Map([['hem' + side, 1]]), smooth(0.815, 0.66, p[1]));
   };
   const index: number[] = [];
   const cuts = new Map<string, number[]>();

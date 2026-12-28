@@ -2,7 +2,7 @@ import { MeshStandardMaterial, Texture, Vector3, type Vector2, type WebGLRendere
 import { drawOnto } from '../drawOnto.ts';
 import { SUIT_FRAGMENT, SUIT_VERTEX } from '../shaders/suit.ts';
 import { skinDetails } from './dermis.ts';
-import { BONES } from './bones.ts';
+import { WITH_SHORTS } from './bones.ts';
 import type { BodyFile } from './bodyFile.ts';
 
 /** How wide the body's picture is, pixels. */
@@ -57,7 +57,7 @@ export function suitMaterial(body: BodyFile, pictures: Texture[], bends: Bends, 
         uniform vec2 gaze;
         uniform float dry;
         uniform vec3 socket;
-        uniform float bends[${BONES.length}];
+        uniform float bends[${WITH_SHORTS.length}];
         attribute vec2 kind;
         varying float vBent, vSkin, vSuit, vThin;`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>

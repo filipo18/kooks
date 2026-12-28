@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { shiftsAt } from './facialHair.ts';
 import type { BodyFile } from './bodyFile.ts';
 
 /** Sample the brow ridge at three heights, so each hair can follow the forehead. */
@@ -13,6 +14,7 @@ function ridge(body: BodyFile, sign: number) {
   }
   const sample = (y: number, z: number) => {
     let x = 0;
+    let shifts = body.full.morphAttributes.position!.map(() => new Vector3());
     for (const [a, b, c] of tris) {
       const by = pos.getY(b) - pos.getY(a), bz = pos.getZ(b) - pos.getZ(a);
       const cy = pos.getY(c) - pos.getY(a), cz = pos.getZ(c) - pos.getZ(a);
@@ -20,9 +22,14 @@ function ridge(body: BodyFile, sign: number) {
       const det = by * cz - cy * bz;
       if (!det) continue;
       const u = (dy * cz - dz * cy) / det, v = (dz * by - dy * bz) / det;
-      if (u >= 0 && v >= 0 && u + v <= 1) x = Math.max(x, pos.getX(a) * (1 - u - v) + pos.getX(b) * u + pos.getX(c) * v);
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const front = pos.getX(a) * (1 - u - v) + pos.getX(b) * u + pos.getX(c) * v;
+      if (front > x) {
+        x = front;
+        shifts = shiftsAt(body.full, a, b, c, u, v);
+      }
     }
-    return x;
+    return [new Vector3(x, y, z), ...shifts];
   };
   const last = 32;
   const arch = ({ maya: 0.0048, noa: 0.0045, teo: 0.003, sal: 0.004 })[body.rider];
@@ -30,33 +37,33 @@ function ridge(body: BodyFile, sign: number) {
     const t = i / last;
     const z = sign * (eye.z - 0.021 + 0.048 * t);
     const y = body.joints.lid.y + 0.011 + arch * Math.sin(t * 3.42 - 0.37) - 0.005 * t ** 7 + 0.00055 * sign;
-    return { y, z, bottom: sample(y - 0.004, z), centre: sample(y, z), top: sample(y + 0.004, z) };
+    return { bottom: sample(y - 0.004, z), centre: sample(y, z), top: sample(y + 0.004, z) };
   });
-  return (t: number, offset: number, lift: number) => {
+  return (t: number, offset: number, lift: number, shape: number) => {
     const k = Math.min(t, 0.99999) * last, i = Math.floor(k);
-    const mix = (key: keyof typeof curve[0]) => curve[i][key] + (curve[i + 1][key] - curve[i][key]) * (k - i);
-    const x = mix('centre'), edge = mix(offset < 0 ? 'bottom' : 'top');
-    return new Vector3(x + (edge - x) * Math.abs(offset) / 0.004 + lift, mix('y') + offset, mix('z'));
+    const mix = (key: keyof typeof curve[0]) => curve[i][key][shape].clone().lerp(curve[i + 1][key][shape], k - i);
+    const p = mix('centre').lerp(mix(offset < 0 ? 'bottom' : 'top'), Math.abs(offset) / 0.004);
+    if (!shape) p.x += lift;
+    return p;
   };
 }
 
 /** Curved, tapered hairs. The roots on the lids move with the blink shape. */
 export function eyelashes(body: BodyFile) {
   const { position } = body.full.attributes;
-  const closing = body.full.morphAttributes.position![0];
-  const points: number[] = [], blink: number[] = [], colours: number[] = [], index: number[] = [];
+  const shapes = body.full.morphAttributes.position!.map((): number[] => []);
+  const points: number[] = [], colours: number[] = [], index: number[] = [];
   const long = body.rider === 'maya' || body.rider === 'noa';
   let seed = 193;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const zero = new Vector3();
-  const strand = (colour: Color, width: Vector3, path: (t: number) => Vector3, motion: (t: number) => Vector3 = () => zero) => {
+  const strand = (colour: Color, width: Vector3, path: (t: number, shape: number) => Vector3) => {
     const a = points.length / 3;
     for (const t of [0, 0.53, 1]) {
-      const p = path(t), delta = motion(t);
+      const p = path(t, 0), shifts = shapes.map((_, i) => path(t, i + 1));
       for (const side of t === 1 ? [0] : [-1, 1]) {
         const w = side * (1 - 0.62 * t);
         points.push(p.x + width.x * w, p.y + width.y * w, p.z + width.z * w);
-        blink.push(delta.x, delta.y, delta.z);
+        shifts.forEach((d, i) => shapes[i].push(d.x, d.y, d.z));
         colours.push(colour.r, colour.g, colour.b);
       }
     }
@@ -73,7 +80,7 @@ export function eyelashes(body: BodyFile) {
       const colour = base.clone().multiplyScalar(0.45 + 1.18 * random());
       if (body.rider === 'sal' && random() < 0.17) colour.setHex(0xb4a799);
       const width = new Vector3(0, -run * 0.048, rise * sign).setLength(0.000124 + 0.0001 * random());
-      strand(colour, width, (f) => arch(t + run * f, depth + f * rise, 0.00045 + 0.00048 * Math.sin(f * 2.5)));
+      strand(colour, width, (f, shape) => arch(t + run * f, depth + f * rise, 0.00045 + 0.00048 * Math.sin(f * 2.5), shape));
     }
     for (const lower of [false, true]) {
       const start = (sign < 0 ? 22 : 0) + (lower ? 11 : 0);
@@ -85,14 +92,17 @@ export function eyelashes(body: BodyFile) {
         const i = Math.floor(at);
         const along = (attribute: typeof position) => new Vector3().fromBufferAttribute(attribute, rim[i])
           .lerp(new Vector3().fromBufferAttribute(attribute, rim[i + 1]), at - i);
-        const root = along(position), drop = along(closing);
+        const rimShapes = [position, ...body.full.morphAttributes.position!].map(along);
         const length = (long ? 0.008 : 0.0055) * (lower ? 0.48 : 1) * (0.66 + 0.46 * random()) * Math.sin(Math.PI * t) ** 0.43;
         const dx = (t - 0.24 + 0.18 * (random() - 0.5)) * sign;
         const curl = 0.47 + random() * 0.4;
         const width = new Vector3(0, 0.00009, lower ? 0.00009 : 0.00015);
-        strand(new Color(0x291913), width, (f) => new Vector3(root.x + f * length,
-          root.y + f * length * (lower ? -0.75 : curl * f - 0.22), root.z + dx * f * length),
-        (f) => new Vector3(drop.x, drop.y - f * length * (lower ? 0 : 0.8), drop.z));
+        strand(new Color(0x291913), width, (f, shape) => {
+          const root = rimShapes[shape].clone();
+          if (!shape) root.addScaledVector(new Vector3(1, lower ? -0.75 : curl * f - 0.22, dx), f * length);
+          if (shape === 1 && !lower) root.y -= f * length * 0.8;
+          return root;
+        });
       }
     }
   }
@@ -101,7 +111,7 @@ export function eyelashes(body: BodyFile) {
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colours), 3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  geometry.morphAttributes.position = [new BufferAttribute(new Float32Array(blink), 3)];
+  geometry.morphAttributes.position = shapes.map(shape => new BufferAttribute(new Float32Array(shape), 3));
   geometry.morphTargetsRelative = true;
   const mesh = new Mesh(geometry, new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide, transparent: true, opacity: 0.46, depthWrite: false, forceSinglePass: true }));
   mesh.matrixAutoUpdate = false;

@@ -1,10 +1,10 @@
 import { readFileSync, statSync } from 'node:fs';
-import { Line3, type MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Box3, Line3, Mesh, type MeshStandardMaterial, Quaternion, Ray, type SkinnedMesh, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { expect, test, vi } from 'vitest';
 import { footingAt } from '../src/render/boardMesh.ts';
 import { resting } from '../src/render/body/beach.ts';
 import { readBody, theBody } from '../src/render/body/bodyFile.ts';
-import { BONES } from '../src/render/body/bones.ts';
+import { BONES, WITH_SHORTS } from '../src/render/body/bones.ts';
 import { Wardrobe } from '../src/render/body/model.ts';
 import { Skeleton } from '../src/render/body/skeleton.ts';
 import { emptyPose } from '../src/render/pose.ts';
@@ -46,7 +46,7 @@ test.each(RIDER_IDS)('%s has a complete rig and both levels of detail', (id) => 
     error = Math.max(error, Math.abs(total - 1));
   }
   expect(error).toBeLessThan(0.00001);
-  expect(seen).toEqual(new Set(BONES.keys()));
+  expect(seen).toEqual(new Set((id === 'teo' ? WITH_SHORTS : BONES).keys()));
   expect(body.simple.index!.count).toBeLessThan(body.full.index!.count / 2);
   for (const shape of [body.simple, body.full]) expect(shape.index!.array.every((i) => i < position.count)).toBe(true);
   const skeleton = new Skeleton(body.joints);
@@ -119,6 +119,26 @@ test('a late response cannot replace the last surfer, and switching frees the pr
   model.hair.closeUp(true);
   const portrait = vi.spyOn(model.hair.mesh.geometry, 'dispose');
   const bones = vi.spyOn(model.mesh.skeleton, 'dispose');
+  model.skeleton.solve(resting(model.skeleton, 'noa', 0));
+  model.move(0, true, [0, 0, 0, 1]);
+  const lashes: Mesh[] = [];
+  model.group.traverse(part => {
+    if (part instanceof Mesh && part !== model.mesh && part.geometry.morphAttributes.position) lashes.push(part);
+  });
+  expect(lashes).toHaveLength(1);
+  expect(lashes[0].morphTargetInfluences).toBe(model.mesh.morphTargetInfluences);
+  model.move(1, true, [0, 1, 0, 0]);
+  expect(model.mesh.morphTargetInfluences).toEqual([1, 0, 1, 0, 0, 0]);
+  model.move(0, true, [0, 1, 0, 0]);
+  expect(model.mesh.morphTargetInfluences).toEqual([0.04, 0, 1, 0, 0, 1]);
+  const details: { dispose(): void }[] = [];
+  lashes[0].traverse(part => {
+    if (part instanceof Mesh) details.push(part.geometry, part.material);
+  });
+  expect(details).toHaveLength(6);
+  for (const resource of details) vi.spyOn(resource, 'dispose');
+  model.move(0);
+  expect(lashes[0].parent).toBeNull();
   vi.mocked(theBody).mockResolvedValueOnce(readBody(file('sal')));
   await figure.wear('sal');
   expect(freed).toHaveBeenCalledOnce();
@@ -126,6 +146,7 @@ test('a late response cannot replace the last surfer, and switching frees the pr
   expect(hair).toHaveBeenCalledOnce();
   expect(portrait).toHaveBeenCalledOnce();
   expect(bones).toHaveBeenCalledOnce();
+  for (const resource of details) expect(resource.dispose).toHaveBeenCalledOnce();
   expect(wardrobe.model?.body.rider).toBe('sal');
 });
 
@@ -190,4 +211,123 @@ test('a web page in place of the hair is refused', async () => {
   vi.stubGlobal('fetch', async (url: URL) => new Response(String(url).includes('strands') ? '<!doctype html>' : file('maya')));
   await expect(theBody('maya')).rejects.toThrow('hair');
   vi.unstubAllGlobals();
+});
+
+/** Test the triangles after skinning, including the inside of the folded hem. */
+function legCheck(mesh: SkinnedMesh) {
+  const { position, kind } = mesh.geometry.attributes;
+  const index = mesh.geometry.index!.array;
+  const points = new Map<number, Vector3>();
+  type Face = { bounds: Box3; corners: Vector3[] };
+  const legs: Face[] = [], shorts: Face[] = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const ids = [index[t], index[t + 1], index[t + 2]];
+    const skin = kind.getX(ids[0]) < 0;
+    if (ids.every(i => position.getY(i) > (skin ? 0.65 : 0.9)) || ids.every(i => position.getY(i) < 0.2)) continue;
+    const corners = ids.map(i => {
+      if (!points.has(i)) points.set(i, new Vector3());
+      return points.get(i)!;
+    });
+    (skin ? legs : shorts).push({ bounds: new Box3(), corners });
+  }
+  expect(Math.min(legs.length, shorts.length)).toBeGreaterThan(100);
+  const ray = new Ray(), hit = new Vector3();
+  const crosses = (edges: Vector3[], [a, b, c]: Vector3[]) => {
+    for (let i = 0; i < 3; i++) {
+      ray.origin.copy(edges[i]);
+      ray.direction.subVectors(edges[(i + 1) % 3], edges[i]);
+      const length = ray.direction.length();
+      ray.direction.normalize();
+      if (!ray.intersectTriangle(a, b, c, false, hit)) continue;
+      // Meeting at the edge where the lining is sewn to the leg is fine.
+      const distance = hit.distanceTo(ray.origin);
+      if (distance > 0.000001 && distance < length - 0.000001) return true;
+    }
+    return false;
+  };
+  return () => {
+    for (const [i, point] of points) mesh.getVertexPosition(i, point);
+    for (const face of [...legs, ...shorts]) face.bounds.setFromPoints(face.corners);
+    for (const leg of legs) for (const cloth of shorts) {
+      if (!leg.bounds.intersectsBox(cloth.bounds)) continue;
+      if (crosses(leg.corners, cloth.corners) || crosses(cloth.corners, leg.corners)) return false;
+    }
+    return true;
+  };
+}
+
+test('the hems lag, fill and cling, clear both bent knees and settle after a pause', async () => {
+  const renderer = {} as WebGLRenderer;
+  const figure = new SurferFigure(renderer, board, tuning.boardLength);
+  vi.mocked(theBody).mockResolvedValueOnce(readBody(file('teo')));
+  await figure.wear('teo');
+  const { mesh, shorts } = Wardrobe.for(renderer).model!;
+  const pose = emptyPose();
+  const tow = new Vector3();
+  pose.roped = false;
+  pose.boardVel = [10, 0, 0];
+  const relative = (side: string) => {
+    const bone = (name: string) => mesh.skeleton.bones[WITH_SHORTS.indexOf(name + side)].matrixWorld;
+    return bone('thigh2').clone().invert().multiply(bone('hem'));
+  };
+  for (const plain of [false, true]) {
+    figure.plain(plain);
+    const clear = legCheck(mesh);
+    for (const lean of [-1.12, -0.75, 0, 0.75, 1.12]) {
+      pose.restarts++;
+      pose.lean = pose.edge = lean;
+      pose.boardRot = [Math.sin(lean / 2), 0, 0, Math.cos(lean / 2)];
+      for (const [i, dt] of [1 / 120, 1 / 30, 0.1, 0.1, 1 / 60, 1].entries()) {
+        const reach = [0.9, 0.38, 0.42, 0.6, 0.48, 0.74][i];
+        pose.time += dt;
+        pose.riderPos = [-0.2, reach * Math.cos(lean), reach * Math.sin(lean)];
+        pose.clearance = i === 2 || i === 3 ? 0.8 : 0;
+        pose.splash = pose.clearance ? 0 : 8000;
+        figure.update(pose, 0, tow, dt);
+        expect(clear(), 'lean ' + lean + ', frame ' + i).toBe(true);
+        for (const side of ['L', 'R']) {
+          const scale = relative(side).elements[0];
+          if (i === 0 || i === 5) expect(scale).toBeCloseTo(0.955);
+          if (i === 3 && !lean) expect(scale).toBeGreaterThan(1.09);
+        }
+      }
+    }
+    pose.restarts++;
+    pose.mode = 'paddling';
+    pose.boardRot = [0, 0, 0, 1];
+    pose.edge = pose.lean = 0;
+    for (const rise of [0, 0.3, 0.42, 0.5, 0.6, 0.7, 0.8]) {
+      pose.rise = rise;
+      pose.riderPos = [-0.2, 0.34 + 0.42 * rise, 0];
+      figure.update(pose, 0, tow, 1 / 30);
+      expect(clear(), 'pop-up at ' + rise).toBe(true);
+    }
+    pose.mode = 'riding';
+  }
+  // With the thigh fixed, a sideways jolt leaves the hem behind, then the
+  // same spring settles back to the same place at different frame rates.
+  pose.clearance = 0.7;
+  const centre = new Vector3(0.034, 0.6, -0.126);
+  const at = () => centre.clone().applyMatrix4(relative('L'));
+  for (const hz of [24, 60, 120]) {
+    const dt = 1 / hz;
+    const shifted = new Vector3(0.08, 0, 0);
+    shorts!.follow(pose, tow, true, dt);
+    const rest = at();
+    shorts!.follow(pose, shifted, false, dt);
+    expect(at().distanceTo(rest)).toBeGreaterThan(0.002);
+    for (let i = 0; i < hz; i++) shorts!.follow(pose, shifted, false, dt);
+    expect(at().distanceTo(rest)).toBeLessThan(0.0001);
+  }
+  figure.update(pose, 0, tow, 0.1);
+  expect(mesh.morphTargetInfluences![2]).toBeGreaterThan(0.5);
+  const bones = vi.spyOn(mesh.skeleton, 'dispose');
+  vi.mocked(theBody).mockResolvedValueOnce(readBody(file('sal')));
+  await figure.wear('sal');
+  expect(bones).toHaveBeenCalledOnce();
+  const sal = Wardrobe.for(renderer).model!;
+  expect(sal.shorts).toBeUndefined();
+  pose.clearance = 0;
+  figure.update(pose, 0, tow, 1 / 60);
+  expect(sal.mesh.morphTargetInfluences!.slice(1, 5)).toEqual([0, 0, 0, 0]);
 });

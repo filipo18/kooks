@@ -1,0 +1,90 @@
+import { Matrix4, Vector3, type Bone } from 'three';
+import { smoothstep } from '../../sim/math.ts';
+import type { Pose } from '../pose.ts';
+import { WITH_SHORTS } from './bones.ts';
+import { hipJoints, limitLegs } from './settle.ts';
+import { joint, type Skeleton } from './skeleton.ts';
+import type { Stance } from './stance.ts';
+import { Sway } from './sway.ts';
+
+/** Metres in the standing body, matching the cut in scripts/clothes.ts. */
+const CENTRE = new Vector3(0.034, 0.6, 0.126);
+
+export class Shorts {
+  private readonly legs;
+  private readonly air = new Sway(3.2, 0.74);
+
+  constructor(bones: Bone[]) {
+    this.legs = ['L', 'R'].map((side, i) => ({
+      thigh: bones[WITH_SHORTS.indexOf('thigh2' + side)],
+      calf: bones[WITH_SHORTS.indexOf('calf' + side)],
+      shin: bones[WITH_SHORTS.indexOf('shin1' + side)],
+      hem: bones[WITH_SHORTS.indexOf('hem' + side)],
+      centre: CENTRE.clone().setZ(i ? CENTRE.z : -CENTRE.z),
+      swing: new Sway(3.8, 0.56),
+    }));
+  }
+
+  /** When the rear knee folds in, leave space between the hems. Each knee
+   * can still swing around the line from hip to ankle with both feet planted. */
+  makeRoom(stance: Stance, skeleton: Skeleton, rising: boolean): void {
+    // The pop-up blends two poses and can fold a knee past its limit.
+    if (rising) limitLegs(stance, skeleton, true);
+    const hips = hipJoints(stance, skeleton);
+    for (let pass = 0; pass < 3; pass++) {
+      const knees = hips.map((hip, i) => joint(hip, stance.feet[i], skeleton.thigh, skeleton.shin, stance.knees[i]));
+      const across = knees[1].clone().sub(knees[0]);
+      const overlap = 0.28 - across.length();
+      if (overlap <= 0) break;
+      across.normalize();
+      knees.forEach((knee, i) => {
+        const axis = stance.feet[i].clone().sub(hips[i]).normalize();
+        const tangent = knee.sub(hips[i]).cross(axis);
+        const turn = tangent.dot(across) * overlap / Math.max(0.02, tangent.lengthSq());
+        stance.knees[i].applyAxisAngle(axis, i ? -turn : turn);
+      });
+    }
+  }
+
+  /** Follow each thigh relative to the board so the cloth lags a quick bend or turn.
+   * In the air the openings fill. Spray pulls them back against the leg. */
+  follow(pose: Pose | undefined, board: Vector3, fresh: boolean, dt: number): void {
+    const riding = pose?.mode === 'riding';
+    const wind = new Vector3();
+    if (riding) wind.set(...pose.boardVel);
+    const flight = riding ? smoothstep(0.01, 0.4, pose.clearance) : 0;
+    const wet = !pose ? 0 : riding ? (0.45 + 0.55 * smoothstep(0, 6000, pose.splash)) * (1 - flight) : 1;
+    const fill = flight * (0.25 + 0.75 * smoothstep(1, 10, wind.length()));
+    if (fresh) this.air.cut();
+    const air = this.air.follow(new Vector3(fill, wet, 0), dt);
+    const centres = this.legs.map(leg => leg.centre.clone().applyMatrix4(leg.thigh.matrixWorld));
+    const room = smoothstep(0.22, 0.36, centres[0].distanceTo(centres[1]));
+    const scale = 1 + 0.14 * air.x * room - 0.045 * air.y;
+    for (const [i, { thigh, shin, calf, hem, centre, swing }] of this.legs.entries()) {
+      if (fresh) swing.cut();
+      const at = centres[i].sub(board);
+      const lag = swing.follow(at, dt).clone().sub(at);
+      const inverse = new Matrix4().copy(thigh.matrixWorld).invert();
+      const down = new Vector3(0, -1, 0).transformDirection(inverse);
+      const drift = Math.min(0.015, lag.length() * 0.18);
+      const shift = lag.transformDirection(inverse).multiplyScalar(drift);
+      shift.addScaledVector(down, 0.006).addScaledVector(wind.clone().transformDirection(inverse), -0.003 - 0.012 * air.x);
+      // The leg fills 77 mm of the 90 mm radius. Reserve room for the folds and lining.
+      shift.y = 0;
+      shift.clampLength(0, Math.max(0, scale * 0.09 - 0.083));
+      const bend = new Vector3(0, -1, 0).transformDirection(shin.matrixWorld).transformDirection(inverse);
+      const lift = 0.055 * smoothstep(-0.15, 0.85, bend.y);
+      const pressure = Math.max(0, bend.y + 0.38);
+      calf.matrixWorld.copy(shin.matrixWorld).multiply(new Matrix4().makeTranslation(0.0815 * pressure, 0, 0));
+      calf.matrix.copy(calf.matrixWorld);
+      // Ride up at the back as the calf comes close to the thigh.
+      hem.matrixWorld.set(
+        scale, 0, 0, centre.x * (1 - scale) + shift.x,
+        -lift / 0.09, 1, 0, lift * (1 + centre.x / 0.09) + 0.006 * air.x,
+        0, 0, scale, centre.z * (1 - scale) + shift.z,
+        0, 0, 0, 1,
+      ).premultiply(thigh.matrixWorld);
+      hem.matrix.copy(hem.matrixWorld);
+    }
+  }
+}

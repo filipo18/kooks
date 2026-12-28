@@ -8,12 +8,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { skinPicture } from './skinPicture.ts';
-import { BONES } from '../src/render/body/bones.ts';
+import { WITH_SHORTS } from '../src/render/body/bones.ts';
 import { RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
 import { drawStrands } from './strands.ts';
 import { BASE_END, BODY_END, BREAK_END, ESCAPES, FLY_END, LOCKS, TAIL_LOCKS, TIE } from '../src/render/body/ponytail.ts';
 import { dress, type Point } from './clothes.ts';
-import { add, build, contours, cross, dot, restFingers, smooth, sub, unit, type P } from './shape.ts';
+import { add, build, contours, cross, dot, lerp, restFingers, smooth, sub, unit, type P } from './shape.ts';
 
 const from = process.argv[2];
 if (!from) throw new Error('Which folder has the MakeHuman files?');
@@ -154,8 +154,25 @@ async function make(rider: RiderId) {
       v[i][2] -= Math.sign(z) * 0.0044 * jaw * smooth(0.026, 0.056, Math.abs(z)) * smooth(0.032, 0.068, x);
     }
   }
-  const blink: P[] = v.map(() => [0, 0, 0]);
-  for (const side of ['left', 'right']) apply(expression + 'eye-' + side + '-closure', 1, blink);
+  // Blink, effort, surprise, wince, grin and the extra lid lift in surprise.
+  const face = (parts: Record<string, number>) => {
+    const delta: P[] = v.map(() => [0, 0, 0]);
+    for (const [part, share] of Object.entries(parts)) {
+      if (part.includes('#')) {
+        apply(expression + part.replace('#', 'left'), share, delta);
+        apply(expression + part.replace('#', 'right'), share * (part.startsWith('eyebrows') ? 0.88 : 1), delta);
+      } else apply(expression + part, share, delta);
+    }
+    return delta;
+  };
+  const expressions = [
+    face({ 'eye-#-closure': 1 }),
+    face({ 'eyebrows-#-down': 0.65, 'nose-#-dilatation': 0.38, 'mouth-pursing': 0.12, 'mouth-depression': 0.35 }),
+    face({ 'eyebrows-#-up': 0.58, 'mouth-open': 0.12, 'mouth-pursing': 0.1 }),
+    face({ 'eyebrows-#-down': 0.75, 'nose-#-elevation': 0.46, 'mouth-depression': 0.47, 'mouth-retraction': 0.34 }),
+    face({ 'eyebrows-#-extern-up': 0.31, 'mouth-corner-puller': 0.54, 'mouth-upward-retraction': 0.22, 'mouth-part-later': 0.22 }),
+    face({ 'eye-#-opened-up': 0.93 }),
+  ];
 
   // Weights, from MakeHuman's many bones to these.
   const NAMES: [RegExp, string][] = [
@@ -276,6 +293,22 @@ async function make(rider: RiderId) {
     v[i] = place;
     nails[i] = nail;
   }
+  // Soften the line under the chin and across the jaw without moving the lips or ears.
+  const jaw = ([x, y, z]: P) => {
+    const h = y - joints.lip[1];
+    return smooth(0.048, 0.084, x) * smooth(-0.073, -0.045, h)
+      * Math.max(smooth(0.065, 0.026, h) * smooth(0.033, 0.052, Math.abs(z)), smooth(-0.012, -0.029, h));
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    const before = v.slice();
+    for (const i of inBody) {
+      const amount = jaw(before[i]);
+      if (!amount) continue;
+      let centre: P = [0, 0, 0];
+      for (const j of near[i]) centre = add(centre, before[j], 1 / near[i].size);
+      v[i] = lerp(before[i], centre, 0.31 * amount);
+    }
+  }
   const normal = normalsOf(v);
 
   // One point for each place on the body and in its picture.
@@ -394,7 +427,8 @@ async function make(rider: RiderId) {
     const a = index[t + k], b = index[t + (k + 1) % 3];
     const i = points[a].p, j = points[b].p;
     const cheek = ([x, y, z]: P) => x > 0.073 && Math.abs(z) > 0.022 && y > joints.lip[1] - 0.047 && y < joints.eyeR[1] + 0.05;
-    if (!cheek(v[i]) || !cheek(v[j]) || points[a].part || !near[i]?.has(j)) continue;
+    if (points[a].part || points[b].part || !near[i] || !near[j]) continue;
+    if (!(jaw(v[i]) && jaw(v[j])) && !(cheek(v[i]) && cheek(v[j]) && near[i].has(j))) continue;
     const key = Math.min(a, b) * 65536 + Math.max(a, b);
     const edge = curves.get(key);
     if (edge) edge.count++;
@@ -406,25 +440,52 @@ async function make(rider: RiderId) {
   }
   const bends = [...curves.values()].filter(({ count }) => count === 2);
   bends.sort((a, b) => dot(b.lift, b.lift) - dot(a.lift, a.lift));
-  for (const { a, b, lift } of bends.slice(0, 90)) {
+  for (const { a, b, lift } of bends.slice(0, 780)) {
     const i = points[a].p, j = points[b].p, p = v.length;
     const u = points[a].u, w = points[b].u, mid = points.length;
     v.push(add(add(v[i], sub(v[j], v[i]), 0.5), lift));
     // The clothes added points without neighbours, so these go in by number.
     near[p] = new Set([i, j]);
     normal[p] = unit(add(normal[i], normal[j]));
+    for (const delta of expressions) delta[p] = lerp(delta[i], delta[j], 0.5);
     weights.push(weights[i]);
     suit.push(suit[i]);
     points.push({ p, u: [(u[0] + w[0]) / 2, (u[1] + w[1]) / 2], part: 0 });
     for (let t = 0; t < index.length; t += 3) {
+      if (index[t] !== a && index[t + 1] !== a && index[t + 2] !== a) continue;
       const tri = [index[t], index[t + 1], index[t + 2]];
-      if (!tri.includes(a) || !tri.includes(b)) continue;
+      if (!tri.includes(b)) continue;
       index[t + tri.indexOf(b)] = mid;
       tri[tri.indexOf(a)] = mid;
       index.push(...tri);
     }
   }
   await skinPicture(from, rider, points, index, suit);
+
+  // The upper teeth stay with the skull when the lower lip drops. Round the
+  // ends of each crown, with the smaller teeth set back around the arch.
+  for (const sign of [-1, 1]) {
+    const edges = [0, 0.0083, 0.015, 0.0206, 0.025];
+    for (let k = 0; k < edges.length - 1; k++) {
+      for (const t of [0, 0.12, 0.5, 0.88, 1]) {
+        const z = edges[k] + t * (edges[k + 1] - edges[k]);
+        const end = (t * 2 - 1) ** 6;
+        const x = joints.lip[0] - 0.0105 - 23 * z * z - 0.00055 * end;
+        const y = joints.lip[1] - 0.0026 + 5.5 * z * z + 0.00062 * end;
+        const a = points.length;
+        for (const h of [0, 1]) {
+          const p = v.push([x, y + 0.008 * h, z * sign]) - 1;
+          weights.push(new Map([['head', 1]]));
+          suit.push(-0.2);
+          points.push({ p, u: [0.978 + t * 0.017, 0.949 + 0.018 * h], part: 0 });
+        }
+        if (t) {
+          if (sign > 0) index.push(a - 2, a - 1, a, a, a - 1, a + 1);
+          else index.push(a - 2, a, a - 1, a, a + 1, a - 1);
+        }
+      }
+    }
+  }
 
   // Draw the guides in the resting head so every layer follows its own skull.
   let seed = 11;
@@ -556,18 +617,19 @@ async function make(rider: RiderId) {
   const count = points.length;
   const place = new Int16Array(count * 3);
   const picture = new Uint16Array(count * 2);
-  const bones = new Uint8Array(count * 4);
-  const share = new Uint8Array(count * 4);
+  const bones: number[] = [];
   /** Signed distance inside the suit in half millimetres, then 1 for eyes, 0 for skin or cloth, -127..-1 for nails. */
   const kind = new Int8Array(count * 2);
-  const lids: number[] = [];
+  const shapes = expressions.map((): number[] => []);
   const shadow = new Uint8Array(count);
   // Upper and lower rims from the tear duct outwards, right eye then left.
   const rim = [102, 60, 57, 54, 1, 0, 6, 9, 12, 15, 18, 72, 53, 50, 47, 44, 41, 36, 33, 30, 27, 24];
   const lashes = [0, 6784].flatMap((side) => rim.map((id) => points.findIndex(({ p }) => p === id + side)));
   points.forEach(({ p, u, part: which }, i) => {
-    const [x, y, z] = blink[p] ?? [0, 0, 0];
-    if (x || y || z) lids.push(i, ...[z, y, -x].map((d) => Math.round(d * scale * 100000)));
+    if (which === 0) expressions.forEach((delta, k) => {
+      const [x, y, z] = delta[p] ?? [0, 0, 0];
+      if (x || y || z) shapes[k].push(i, ...[z, y, -x].map((d) => Math.round(d * scale * 100000)));
+    });
     // Small hollows that a screen space shadow misses, especially in the face and between fingers.
     let hollow = 0;
     if (which === 0 && near[p]) for (const j of near[p]) hollow += dot(normal[p], unit(sub(v[j], v[p]))) / near[p].size;
@@ -576,20 +638,22 @@ async function make(rider: RiderId) {
     u.forEach((x, k) => (picture[i * 2 + k] = Math.round(x * 65535)));
     const top = (which === 1 ? [['head', 1] as [string, number]] : [...weights[p]]).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const all = top.reduce((s, [, w]) => s + w, 0);
-    let rest = 255;
-    top.forEach(([name, w], k) => {
-      const id = BONES.indexOf(name);
-      if (id < 0) throw new Error(`No bone called ${name}`);
-      bones[i * 4 + k] = id;
-      rest -= share[i * 4 + k] = Math.round((w / all) * 255);
-    });
-    share[i * 4] += rest;
+    // Mark the last bone with the high bit. Its share is all that is left of 255.
+    const shares = top.map(([, w]) => Math.round((w / all) * 255));
+    shares[0] += 255 - shares.reduce((a, b) => a + b);
+    const used = shares.filter(Boolean).length;
+    for (let k = 0; k < used; k++) {
+      const id = WITH_SHORTS.indexOf(top[k][0]);
+      if (id < 0 || id >= 128) throw new Error('Bad bone ' + top[k][0]);
+      if (k === used - 1) bones.push(id | 128);
+      else bones.push(id, shares[k]);
+    }
     const distance = Math.min(127, Math.max(1, Math.round(Math.abs(suit[p]) * 2000)));
     kind[i * 2] = which === 1 ? -127 : which === 0 ? -distance : distance;
     kind[i * 2 + 1] = which === 1 ? 1 : -Math.round(127 * (nails[p] ?? 0));
   });
-  const parts = [place, picture, bones, share, kind, new Uint16Array(index), new Uint16Array(simple), Int16Array.from(hair, (x) => Math.round(x * 16000)), shadow, new Int16Array(lids)];
-  const about = Buffer.from(JSON.stringify({ rider, lashes, lids: lids.length, points: count, triangles: index.length / 3, simple: simple.length / 3, locks: LOCKS, knots: KNOTS, joints: Object.fromEntries(Object.entries(joints).map(([n, p]) => [n, p.map((x) => +x.toFixed(4))])) }));
+  const parts = [place, picture, new Uint8Array(bones), kind, new Uint16Array(index), new Uint16Array(simple), Int16Array.from(hair, (x) => Math.round(x * 16000)), shadow, ...shapes.map(shape => new Int16Array(shape))];
+  const about = Buffer.from(JSON.stringify({ rider, lashes, bones: bones.length, shapes: shapes.map(shape => shape.length), points: count, triangles: index.length / 3, simple: simple.length / 3, locks: LOCKS, knots: KNOTS, joints: Object.fromEntries(Object.entries(joints).map(([n, p]) => [n, p.map((x) => +x.toFixed(4))])) }));
   const pad = (b: Buffer) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, 32)]);
   const size = Buffer.alloc(4);
   size.writeUInt32LE(pad(about).length);

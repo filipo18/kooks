@@ -141,6 +141,7 @@ export class Showroom {
       model.skeleton.solve(resting(model.skeleton, model.body.rider, t, gaze));
       model.gaze.value.set(gaze.x, gaze.y).multiplyScalar(0.07 / 180);
       model.move(gaze.blink, true);
+      model.shorts?.follow(undefined, ZERO, !!fresh, dt);
       model.hair.follow(model.head, ZERO, [0, 0, 0.06 * Math.sin(t * 1.4)], !!fresh, dt);
       if (model.body.rider === showing.rider) this.standBoard(showing);
     }

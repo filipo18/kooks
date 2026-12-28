@@ -69,6 +69,12 @@ export const SUIT_FRAGMENT = /* glsl */ `
   }
 
   void main() {
+    if (vAt.x > 0.975 && vAt.y > 0.946 && vAt.y < 0.97) {
+      float light = 0.85 - 0.44 * smoothstep(0.95, 0.965, vAt.y) - 0.14 * smoothstep(0.005, 0.009, abs(vAt.x - 0.9865));
+      outLook = vec4(vec3(0.82, 0.78, 0.69) * light, 0.6);
+      outSlopes = vec4(0.5);
+      return;
+    }
     if (vAt.x > 0.975 && vAt.y > 0.975) {
       vec3 swatch = vAt.x > 0.986 ? vec3(0.78, 0.69, 0.55) : vec3(0.077, 0.081, 0.094);
       outLook = vec4(swatch, 0.74);
