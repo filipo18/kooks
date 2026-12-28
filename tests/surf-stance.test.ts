@@ -11,6 +11,8 @@ import { SurferFigure } from '../src/render/surfRider.ts';
 import { buildBoard, surfBoard } from '../src/sim/boardShape.ts';
 import { neutralControls } from '../src/sim/controls.ts';
 import { BOARD_IDS, geared, RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
+import { waveSeed } from '../src/sim/surf/breaks.ts';
+import { makeWave } from '../src/sim/surf/wave.ts';
 import { defaultTuning } from '../src/sim/tuning.ts';
 import { World } from '../src/sim/world.ts';
 
@@ -195,6 +197,36 @@ test.each([0.45, 0.95])('the rider unfolds before landing from a %ss air', async
   expect(heights[0].hips - apex.hips).toBeGreaterThan(0.035);
   expect(end.hips - apex.hips).toBeGreaterThan(0.025);
   expect(apex.wrist - end.wrist).toBeGreaterThan(0.08);
+});
+
+test.each([['teo', 'jetty', 'shortboard'], ['noa', 'shelf', 'fish'], ['maya', 'widow', 'needle'], ['sal', 'point', 'door']] as const)('%s keeps up with wild reversals at %s', async (id, place, board) => {
+  const { figure, skeleton } = await surfer(id);
+  const tuning = geared(defaultTuning(), id, board);
+  figure.setBoard(buildBoard(surfBoard(tuning)), tuning.boardLength);
+  for (const number of [0, 1, 2]) {
+    const world = new World({ switches: { surf: true }, wave: makeWave(waveSeed(place, number)), tuning });
+    const pose = emptyPose();
+    const last = new Map<string, Vector3>();
+    let hand = 0;
+    let neck = 0;
+    for (let i = 0; i < 960 && world.mode === 'riding'; i++) {
+      world.step({ ...neutralControls(), trim: -1, edge: Math.floor(i / 60) % 2 ? -1 : 1, crouch: i % 100 < 45 });
+      if (i % 2 || world.mode !== 'riding') continue;
+      readPose(world, pose);
+      pose.restarts = number + 1;
+      figure.update(pose, 0, tow, dt);
+      neck = Math.max(neck, skeleton.turn('head').angleTo(skeleton.turn('chest')));
+      for (const wrist of ['handL', 'handR']) {
+        const now = skeleton.at(wrist, wrist).sub(new Vector3(...pose.riderPos));
+        const before = last.get(wrist);
+        if (before) hand = Math.max(hand, now.distanceTo(before));
+        last.set(wrist, now);
+      }
+    }
+    expect(neck, `neck ${number}`).toBeLessThan(1.35);
+    // Keys no rider would press. Going round the knee and the board may still hurry a hand a little.
+    expect(hand, `hand ${number}`).toBeLessThan(0.2);
+  }
 });
 
 test('the trailing arms clear the chest and knees through a tumbling fall', async () => {

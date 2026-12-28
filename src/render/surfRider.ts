@@ -24,6 +24,9 @@ const STYLE = {
 const TALL = 0.96;
 const FOLDED = 0.42;
 
+/** The quickest a hand is thrown across the body, m/s. */
+const HAND_SPEED = 7;
+
 /**
  * Someone surfing. The feet and the middle of the body's weight come from the physics. How low they are, how far the
  * chest folds over the knees, and which way the shoulders point come from the legs, the push in them, the edge and the turn.
@@ -43,6 +46,7 @@ export class SurferFigure extends RiderFigure {
   private extension = 0;
   private opening = 0;
   private readonly previousHips = new Vector3();
+  private readonly previousHands = [new Vector3(), new Vector3()];
   private rail = 0;
   private shock = 0;
   private impact = 0;
@@ -205,6 +209,11 @@ export class SurferFigure extends RiderFigure {
     for (const point of [out.hips, ...out.hands]) point.addScaledVector(top, up).addScaledVector(side, centre);
     limitLegs(out, skeleton);
     this.previousHips.copy(out.hips);
+    out.hands.forEach((hand, i) => {
+      const last = this.previousHands[i];
+      if (!first) hand.sub(last).clampLength(0, HAND_SPEED * dt).add(last);
+      last.copy(hand);
+    });
     for (const point of places) point.add(middle);
   }
 }

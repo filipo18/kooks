@@ -823,7 +823,7 @@ export class World {
     this.edge = approach(this.edge, wanted, (wanted * this.edge <= 0 ? 1.5 : 1) * this.tuning.surfKeys * STEP);
     this.trim = approach(this.trim, clamp(controls.trim, -1, 1), this.tuning.surfKeys * STEP);
     rotationMatrix(this.boardRot, this.rot);
-    surfer.feel(this, this.rot, controls.crouch, STEP);
+    surfer.feel(this, this.rot, controls.crouch, Math.abs(controls.trim) > 0.05, STEP);
     this.legTarget = surfer.legTarget;
   }
 

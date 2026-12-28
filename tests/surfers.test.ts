@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { Line3, type MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { expect, test, vi } from 'vitest';
 import { footingAt } from '../src/render/boardMesh.ts';
@@ -26,7 +26,10 @@ const board = buildBoard(tuning);
 
 test.each(RIDER_IDS)('%s has a complete rig and both levels of detail', (id) => {
   const bytes = file(id);
-  expect(bytes.byteLength).toBeLessThanOrEqual(596_368 + 700_000);
+  // The body, the skin picture and the hair all come down before the surfer shows.
+  const part = (name: string) => statSync(new URL(`../src/render/body/${name}`, import.meta.url)).size;
+  expect(bytes.byteLength).toBeLessThan(700_000);
+  expect(bytes.byteLength + part(`${id}.webp`) + part('strands.rgba')).toBeLessThan(1_500_000);
   const body = readBody(bytes);
   expect(body.rider).toBe(id);
   expect(body.lashes).toHaveLength(44);
@@ -161,4 +164,30 @@ test.each(RIDER_IDS)('%s keeps both feet on the deck through turns, in full and 
       }
     }
   }
+});
+
+test('a body that breaks halfway leaves nothing on the graphics card', async () => {
+  vi.useFakeTimers();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const target = vi.spyOn(WebGLRenderTarget.prototype, 'dispose');
+  const broken = readBody(file('noa'));
+  delete broken.joints.crown;
+  const freed = [vi.spyOn(broken.full, 'dispose'), vi.spyOn(broken.simple, 'dispose')];
+  vi.mocked(theBody).mockResolvedValueOnce(broken).mockResolvedValueOnce(readBody(file('noa')));
+  const wardrobe = Wardrobe.for({} as WebGLRenderer);
+  await wardrobe.wear('noa');
+  expect(warn).toHaveBeenCalledOnce();
+  expect(wardrobe.model).toBeUndefined();
+  for (const dispose of [target, ...freed]) expect(dispose).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(wardrobe.model?.body.rider).toBe('noa');
+  expect(target).toHaveBeenCalledOnce();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+test('a web page in place of the hair is refused', async () => {
+  vi.stubGlobal('fetch', async (url: URL) => new Response(String(url).includes('strands') ? '<!doctype html>' : file('maya')));
+  await expect(theBody('maya')).rejects.toThrow('hair');
+  vi.unstubAllGlobals();
 });

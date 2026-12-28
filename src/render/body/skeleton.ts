@@ -48,6 +48,9 @@ export function joint(from: Vector3, to: Vector3, a: number, b: number, bend: Ve
 }
 
 /** Turns a pose into the place of every bone. Knows the body's own lengths, so limbs never stretch. */
+/** The furthest the head turns against the chest, radians. */
+const NECK = 1.3;
+
 export class Skeleton {
   readonly joints: Joints;
   readonly thigh: number;
@@ -113,7 +116,9 @@ export class Skeleton {
     };
     const hips = upright(pose.hipsUp, pose.hipsFacing);
     const chest = upright(pose.chestUp, pose.chestFacing);
-    const head = frame(pose.look, pose.crown);
+    const wanted = frame(pose.look, pose.crown);
+    // The eyes go the rest of the way.
+    const head = chest.clone().slerp(wanted, Math.min(1, NECK / Math.max(0.01, chest.angleTo(wanted))));
 
     // Up the back from the hips. Each bone turns a little more towards the chest.
     const middle = J.hipL.clone().add(J.hipR).multiplyScalar(0.5);

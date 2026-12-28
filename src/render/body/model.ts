@@ -122,30 +122,33 @@ export class Wardrobe {
     const { signal } = controller;
     // Whoever was there stays until the next one has arrived. If that fails it is tried again, less and less often.
     const fetchBody = (tries: number): Promise<void> => theBody(rider, signal).then(async (body) => {
+      let pictures: Texture[] = [];
+      let next: Model | undefined;
+      let worn = false;
       try {
         if (signal.aborted) return;
-        const pictures = prepareSkin(this.renderer, body);
+        pictures = prepareSkin(this.renderer, body);
         const previous = this.model;
         const stagger = previous && typeof requestAnimationFrame === 'function';
         if (stagger) await nextFrame();
-        if (signal.aborted) {
-          pictures[0]?.renderTarget?.dispose();
-          body.full.dispose();
-          body.simple.dispose();
-          return;
-        }
-        const next = new Model(body, pictures);
+        if (signal.aborted) return;
+        next = new Model(body, pictures);
         if (stagger) await nextFrame();
-        if (signal.aborted) {
-          next.dispose();
-          return;
-        }
+        if (signal.aborted) return;
         previous?.group.removeFromParent();
         this.model = next;
+        worn = true;
         // Keep shared shader programs alive until the first draw with the new material.
         if (stagger) await nextFrame();
         previous?.dispose();
       } finally {
+        // Called off or broken halfway. Nobody else knows about these yet.
+        if (next && !worn) next.dispose();
+        else if (!next) {
+          pictures[0]?.renderTarget?.dispose();
+          body.full.dispose();
+          body.simple.dispose();
+        }
         body.photo?.close();
         delete body.photo;
       }

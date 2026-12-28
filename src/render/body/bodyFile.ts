@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import type { RiderId } from '../../sim/surf/gear.ts';
+import { HEIGHT, TILE, TILES } from './ponytail.ts';
 
 /** The surfer's body as the file keeps it: one set of points with a full and a simple set of triangles between them. */
 export interface BodyFile {
@@ -88,6 +89,8 @@ export async function theBody(rider: RiderId = 'maya', signal?: AbortSignal): Pr
   ]);
   if (!response.ok || !atlas.ok || !picture.ok) throw new Error(`The surfer did not load (${response.status}, ${atlas.status}, ${picture.status})`);
   const [file, strands, blob] = await Promise.all([response.arrayBuffer(), atlas.arrayBuffer(), picture.blob()]);
+  // Some hosts answer a missing file with a page and say all is well.
+  if (strands.byteLength !== TILE * TILES * HEIGHT * 4) throw new Error(`The hair did not load whole (${strands.byteLength} bytes)`);
   const body = readBody(file);
   body.hair.strands = new Uint8Array(strands);
   body.photo = await createImageBitmap(blob, { imageOrientation: 'flipY', colorSpaceConversion: 'none' });

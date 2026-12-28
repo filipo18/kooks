@@ -10,6 +10,8 @@ const EXTEND = 0.16;
 const TUCK = 0.46;
 /** How fast the load from a climb leaves bent legs, 1/s. */
 const POISE_FADE = 1.5;
+/** Seconds back on the water before a climb can load the legs for another push. */
+const SETTLED = 0.25;
 
 /** Ask the legs for a position of the hips and the feet for a rate of turn.
  * The hull, fins and water decide how much of that turn the pair can follow. */
@@ -35,6 +37,8 @@ export class Surfer {
   private launchLoad = 0;
   /** The load a recent climb has left in the bent legs. */
   private poise = 0;
+  /** Seconds still to ride before the next push. */
+  private unsettled = 0;
   /** Time loaded on the back foot, weighted by how far back the rider leans. */
   private back = 0;
   private stroke = 0;
@@ -63,7 +67,7 @@ export class Surfer {
     this.fresh = true;
     this.flight = 0;
     this.landingSideways = false;
-    this.launchLoad = this.launch = this.poise = this.back = this.stroke = 0;
+    this.launchLoad = this.launch = this.poise = this.unsettled = this.back = this.stroke = 0;
     this.crouched = false;
     this.shift = this.across = this.line = this.edge = 0;
     this.release = this.drive = this.spring = this.load = 0;
@@ -123,7 +127,8 @@ export class Surfer {
     this.legTarget = approach(this.legTarget, goal, (t.surfBendRate + this.spring * t.surfPush) * dt);
   }
 
-  feel(w: World, rot: Mat3, crouch: boolean, dt: number): void {
+  /** The weight takes a moment to follow the keys, so shifting says whether the rider is asking for a shift now. */
+  feel(w: World, rot: Mat3, crouch: boolean, shifting: boolean, dt: number): void {
     const { n, f, r, sample } = this;
     const { boardPos: pos, riderVel: vel, edge, trim, tuning: t } = w;
     const wave = w.wave!;
@@ -150,18 +155,20 @@ export class Surfer {
     this.edge += (edge - this.edge) * (1 - Math.exp(-dt * t.surfResponse * (edge === 0 ? 2 : 1)));
     this.flight = (this.launch > 0 || this.flight > 0) && w.telemetry.airborne ? this.flight + dt : 0;
     this.launch = Math.max(0, this.launch - dt);
+    this.unsettled = this.launch > 0 || this.flight > 0 ? SETTLED : Math.max(0, this.unsettled - dt);
     const height = pos[1] / wave.height;
     // Leave a weight shift for a pump. A fast run along the face can load the
     // tail directly. Changing rails early gives it a purchase at lower speed.
     const along = side * vel[2];
     const ramp = smoothstep(0.5, 1.2, climb) * smoothstep(0.52, 0.76, height);
-    const ready = bent > 0.9 && speed > 4.5 && height > 0.58 && !w.telemetry.airborne;
+    const ready = bent > 0.9 && speed > 4.5 && height > 0.58 && !w.telemetry.airborne && this.unsettled === 0;
     // The climb dies away over the last few tenths before the crest. Legs still
     // loaded from it can push off until the board stops rising.
     this.poise = Math.max(this.poise - POISE_FADE * dt, crouch && ready ? smoothstep(6.1, 7.05, along) * ramp : 0);
-    if (this.crouched && !crouch && ready && Math.abs(trim) < 0.05 && climb > 0.2) {
+    if (this.crouched && !crouch && ready && !shifting && Math.abs(trim) < 0.05 && climb > 0.2) {
       const redirect = climb > 0.75 ? smoothstep(0, 0.4, -side * this.edge) * smoothstep(4, 5.3, along) : 0;
       this.launchLoad = Math.max(this.poise, redirect);
+      this.poise = 0;
       if (this.launchLoad > 0.1) this.launch = EXTEND + TUCK;
     }
     this.bend(crouch, -trim * (1 - Math.abs(edge)), bent, climb, w.telemetry.airborne, t, dt);

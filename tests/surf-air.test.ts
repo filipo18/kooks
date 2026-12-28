@@ -1,10 +1,12 @@
 import { expect, test } from 'vitest';
-import { neutralControls } from '../src/sim/controls.ts';
+import { type Controls, neutralControls } from '../src/sim/controls.ts';
 import { record, replay, startRecording } from '../src/sim/recording.ts';
 import { waveSeed, type BreakId } from '../src/sim/surf/breaks.ts';
+import { type BoardId, geared, type RiderId } from '../src/sim/surf/gear.ts';
 import { RideWatch } from '../src/sim/surf/rideWatch.ts';
 import { Judge, scoreRecording } from '../src/sim/surf/score.ts';
 import { makeWave, type SurfWave } from '../src/sim/surf/wave.ts';
+import { defaultTuning, type Tuning } from '../src/sim/tuning.ts';
 import { STEP, World } from '../src/sim/world.ts';
 import { KeySurfer } from './helpers-surf.ts';
 
@@ -126,4 +128,110 @@ test('the pop, tuck and landing replay exactly', () => {
   expect(again.riderVel).toEqual(w.riderVel);
   judge.finish(null, false);
   expect(scoreRecording(recording)).toEqual(judge.rides);
+});
+
+/** Plays exact key times, counted in physics steps. Each entry holds from its step until the next one. */
+function script(w: World, steps: number, keysAt: (i: number) => Partial<Controls>, seen?: (i: number) => void): void {
+  for (let i = 0; i < steps; i++) {
+    w.step({ ...neutralControls(), ...keysAt(i) });
+    seen?.(i);
+  }
+}
+
+const riding = (id: BreakId, number: number, rider: RiderId, board: BoardId, keys: Partial<Tuning> = {}) => {
+  const wave = makeWave(waveSeed(id, number));
+  return new World({ switches: { surf: true }, wave, tuning: { ...geared(defaultTuning(), rider, board), ...keys } });
+};
+
+test('a weight shift at release stays a pump, even as the weight crosses the middle', () => {
+  const pump = riding('jetty', 0, 'maya', 'shortboard');
+  let pushed = false;
+  let clear = 0;
+  script(pump, 360, (i) => ({
+    trim: i < 144 ? 1 : i < 175 ? 0 : i < 205 ? -1 : 1,
+    edge: i >= 144 && i < 216 ? pump.wave!.side : 0,
+    crouch: i >= 144 && i < 216,
+  }), (i) => {
+    pushed ||= pump.surfer!.pushingOff;
+    if (i > 216) clear = Math.max(clear, pump.telemetry.clearance);
+  });
+  expect(pushed).toBe(false);
+  expect(clear).toBeLessThan(0.1);
+
+  const slow = riding('jetty', 0, 'maya', 'shortboard', { surfKeys: 4 });
+  pushed = false;
+  script(slow, 360, (i) => ({
+    trim: i < 144 ? 1 : i < 216 ? 0 : -1,
+    edge: i >= 144 && i < 216 ? slow.wave!.side : 0,
+    crouch: i >= 144 && i < 216,
+  }), () => (pushed ||= slow.surfer!.pushingOff));
+  expect(pushed).toBe(false);
+});
+
+test('a landing has to climb again before the next air', () => {
+  const w = riding('widow', 1, 'maya', 'fish');
+  const pushes: number[] = [];
+  let before = false;
+  script(w, 420, (i) => ({
+    trim: i < 144 ? 1 : 0,
+    edge: i >= 144 && i < 198 ? w.wave!.side : 0,
+    crouch: (i >= 144 && i < 198) || (i >= 210 && i < 281),
+  }), (i) => {
+    if (w.surfer!.pushingOff && !before) pushes.push(i);
+    before = w.surfer!.pushingOff;
+  });
+  expect(pushes).toEqual([198]);
+});
+
+test('pumping between turns never pushes off', () => {
+  for (const id of ['jetty', 'widow'] as const) {
+    const w = new World({ switches: { surf: true }, seed: waveSeed(id, 0) });
+    const player = new KeySurfer({ pump: true });
+    let crouched = 0;
+    for (let i = 0; i < 12 / STEP; i++) {
+      const keys = player.keysFor(w);
+      crouched += keys.crouch ? 1 : 0;
+      w.step(keys);
+      expect(w.surfer!.pushingOff).toBe(false);
+    }
+    expect(crouched).toBeGreaterThan(60);
+  }
+});
+
+test('an air is not credited while the board is off the water again', () => {
+  // The second push that made this easy is gone, so lift the board by hand soon after touchdown.
+  const w = riding('widow', 1, 'maya', 'fish');
+  const judge = new Judge();
+  let landed = -1;
+  let hopped = -1;
+  let credited = -1;
+  let flying = 0;
+  let down = 0;
+  script(w, 600, (i) => ({
+    trim: i < 144 ? 1 : 0,
+    edge: i >= 144 && i < 198 ? w.wave!.side : 0,
+    crouch: (i >= 144 && i < 198) || i >= 210,
+  }), (i) => {
+    if (landed > 0 && hopped < 0 && i > landed + 20) {
+      hopped = i;
+      w.boardVel[1] += 2.2;
+      w.riderVel[1] += 2.2;
+    }
+    judge.look(w, null);
+    if (w.telemetry.airborne) {
+      flying += STEP;
+      down = 0;
+    } else {
+      if (flying > 0.4 && landed < 0) landed = i;
+      flying = 0;
+      down += STEP;
+    }
+    if (credited < 0 && judge.moves.some((m) => m.name === 'air')) {
+      credited = i;
+      expect(w.telemetry.airborne).toBe(false);
+      expect(down).toBeGreaterThan(0.3);
+    }
+  });
+  expect(hopped).toBeGreaterThan(0);
+  expect(credited).toBeGreaterThan(hopped + 42);
 });

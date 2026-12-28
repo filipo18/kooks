@@ -53,6 +53,10 @@ Take waves 0 to 3, hold W for 1.2 s, then turn up with Space. Release both keys 
 
 A release at 0.75 s or later still carries the rider off the back of the wave after landing, as it did before. Leaning the push toward the shore did not change that, because the board is already moving back over the crest at 1.5 m/s. The plain player's 150 rides kept the same scores and the same time off the water.
 
+### What does not fly
+
+W or S held at the release always means a pump, even in the instant the weight crosses the middle. A push uses up the load, and the board has to ride for 0.25 s after a landing before a new climb counts. An air is credited after 0.35 s on the water. A hop of more than 5 cm starts that time again.
+
 ### Other timings
 
 These were measured before the legs kept their load. For a clean run, take the first two W timings and release both keys at 75%. All 12 attempts at each break scored. Median times were 0.74 s, 0.77 s and 0.86 s at the Jetty, Point and Widow. The [earlier rail change](riding.md) still landed on all ten Jetty waves with Maya. Mean clearance rose from 0.89 to 0.92 m.
