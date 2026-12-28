@@ -1,6 +1,7 @@
 import { Group, Matrix4, Quaternion, Vector3, type WebGLRenderer } from 'three';
 import { clamp, smoothstep } from '../sim/math.ts';
 import { ARMS_REACH, DRAWN_LOWER, FOOT_SPREAD, HELD_AT, STANCE_CENTRE } from '../sim/world.ts';
+import { attention } from './body/beach.ts';
 import { Wardrobe } from './body/model.ts';
 import { settle } from './body/settle.ts';
 import { joint, Skeleton } from './body/skeleton.ts';
@@ -49,7 +50,7 @@ export class RiderFigure {
   private readonly wardrobe: Wardrobe;
   private readonly leashed: boolean;
   private simple = false;
-  private rider: RiderId = 'maya';
+  protected rider: RiderId = 'maya';
 
   protected get skeleton() { return this.wardrobe.model?.skeleton; }
   protected get mesh() { return this.wardrobe.model?.mesh; }
@@ -64,6 +65,7 @@ export class RiderFigure {
   private readonly before = emptyStance();
   private readonly drawn = emptyStance();
   private changed = 1;
+  private elapsed = 0;
   private mode: Pose['mode'] = 'riding';
   private restarts = -1;
   private readonly hands = [new Sway(...ARMS), new Sway(...ARMS)];
@@ -121,6 +123,7 @@ export class RiderFigure {
       copyStance(drawn, before);
       this.changed = 0;
     }
+    this.elapsed = this.fresh || pose.mode !== this.mode ? 0 : this.elapsed + dt;
     this.mode = pose.mode;
     this.changed = Math.min(1, this.changed + dt / CHANGE);
 
@@ -138,8 +141,13 @@ export class RiderFigure {
 
     this.swing(pose, dt, holding);
     copyStance(drawn, now, ground.middle);
-    skeleton.solve(now);
-    model.move(0);
+    const brace = this.leashed && pose.mode === 'crashed' ? smoothstep(0, 0.18, this.elapsed) : 0;
+    skeleton.solve(now, this.leashed && pose.mode === 'riding' ? ground.top : undefined, brace);
+    if (this.leashed) {
+      const eyes = attention(this.rider, pose.time);
+      model.gaze.value.set(eyes.x * 0.33 - 6 * pose.edge, eyes.y * 0.33).multiplyScalar(0.07 / 180);
+      model.move(eyes.blink);
+    } else model.move(0);
     model.hair.follow(model.head, ground.middle, pose.riderPos, this.fresh, dt);
     if (this.leashed) model.leash.follow(skeleton, ground, pose, this.fresh, dt);
     if (holding) {
@@ -161,10 +169,12 @@ export class RiderFigure {
     } else if (this.fresh) velocity.set(...pose.boardVel);
     last.copy(middle);
     const loose = pose.mode === 'crashed' || pose.mode === 'swimming';
-    drawn.chestUp.copy(back.follow(drawn.chestUp, dt)).normalize();
+    const surfing = this.leashed && pose.mode === 'riding';
+    const spine = back.follow(drawn.chestUp, dt);
+    drawn.chestUp.lerp(spine, surfing ? 0.44 : 1).normalize();
     drawn.hands.forEach((hand, i) => {
       if (holding) hands[i].cut();
-      hand.copy(hands[i].follow(hand, dt, jolt));
+      hand.lerp(hands[i].follow(hand, dt, jolt), surfing ? (i ? 0.62 : 0.4) : 1);
     });
     drawn.feet.forEach((foot, i) => {
       if (!loose) feet[i].cut();
@@ -276,17 +286,18 @@ export class RiderFigure {
     const way = (x: number, y: number, z: number) => new Vector3(x, y, z).applyQuaternion(turn);
     const swims = pose.mode === 'swimming';
     const t = this.time;
+    const brace = smoothstep(0.13, 0.58, this.elapsed);
     out.hips.copy(middle).add(way(-0.03, -0.12, 0));
     out.hipsUp.copy(way(0.08, 1, 0)).normalize();
     out.hipsFacing.copy(way(1, 0, 0));
-    out.chestUp.copy(way(swims ? 0.18 : 0.3, 1, 0)).normalize();
+    out.chestUp.copy(way(swims ? 0.18 : 0.22 + 0.33 * brace, 1, 0)).normalize();
     out.chestFacing.copy(way(1, -0.2, 0)).normalize();
-    out.look.copy(way(1, swims ? 0.05 : -0.35, 0)).normalize();
+    out.look.copy(way(1, swims ? 0.05 : -0.28 - 0.54 * brace, 0)).normalize();
     out.crown.copy(way(0.2, 1, 0)).normalize();
     ([0, 1] as const).forEach((i) => {
       const away = i === 0 ? -1 : 1;
       // Swimmers tread water: hands sweep out and in just under the surface, and the legs circle.
-      const beat = swims ? t * 4.2 + i * Math.PI : t * 9 + i * 2.1;
+      const beat = swims ? t * 4.2 + i * Math.PI : this.elapsed * (i ? 7 : 5.2) + i * 2.1;
       const [s, c] = [Math.sin(beat), Math.cos(beat)];
       if (swims) {
         const sweep = Math.sin(t * 3.1);
@@ -295,9 +306,11 @@ export class RiderFigure {
         out.feet[i].copy(middle).add(way(-0.12 + 0.16 * c, -0.72 + 0.08 * s, away * (0.2 + 0.07 * s)));
         out.toes[i].copy(way(0.7, -0.7, away * 0.2)).normalize();
       } else {
-        out.hands[i].copy(middle).add(way(0.16 + 0.12 * c, 0.42 + 0.16 * s, away * (0.55 + 0.05 * c)));
-        this.openHand(out, i, way(0.3 + 0.3 * c, 0.4 + 0.4 * s, away), way(0.4, -1, 0));
-        out.feet[i].copy(middle).add(way(-0.06 - 0.14 * away + 0.12 * s, -0.8 + 0.08 * c, away * 0.22));
+        // One arm comes up to guard the head while the other breaks the fall.
+        out.hands[i].copy(middle).add(way(0.23 + 0.11 * c + 0.14 * brace,
+          (i ? 0.11 : 0.33) + 0.14 * s + (i ? -0.24 : 0.19) * brace, away * (0.49 + 0.08 * c - (i ? 0.1 : 0.28) * brace)));
+        this.openHand(out, i, way(0.5 + 0.18 * c, i ? -0.38 : 0.43, -away * brace), way(0.3, -1, -away));
+        out.feet[i].copy(middle).add(way(-0.09 - 0.21 * away + 0.12 * s, -0.78 + 0.08 * c + (i ? 0.19 : 0.08) * brace, away * (0.22 + 0.08 * s)));
         out.toes[i].copy(way(0.5, -0.85, 0)).normalize();
       }
       out.insteps[i].copy(way(0.85, 0.5, 0)).addScaledVector(out.toes[i], -way(0.85, 0.5, 0).dot(out.toes[i])).normalize();
