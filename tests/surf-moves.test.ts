@@ -139,6 +139,21 @@ test.each(BREAK_IDS)('watching the rise beats holding or mashing W at %s', (id) 
   expect(distance('sloppy')).toBeGreaterThan(held + (pumped - held) * 2 / 3);
 });
 
+test.each(BREAK_IDS)('pumping alone earns no turns at %s', (id) => {
+  const w = start(waveSeed(id, 0));
+  const judge = new Judge();
+  let good = 0;
+  ride(w, 20, (t) => ({ trim: t % 1.5 < 0.5 ? 1 : 0 }), () => {
+    const timed = w.surfer!.timed;
+    if (timed?.at === w.time && timed.timing === 'good') good++;
+    judge.look(w, null);
+  });
+  expect(w.restarts).toBe(0);
+  expect(w.mode).toBe('riding');
+  expect(good).toBeGreaterThan(0);
+  expect(judge.moves.filter(({ name }) => name === 'bottom turn' || name === 'top turn' || name === 'cutback')).toEqual([]);
+});
+
 test('stalling until the break arrives and tucking forward makes a barrel with a clean exit', () => {
   const w = start(0);
   const wave = w.wave!;

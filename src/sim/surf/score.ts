@@ -111,6 +111,7 @@ interface Spot {
 }
 
 interface Turn {
+  pumpOnly: boolean;
   way: 1 | -1;
   /** Direction at its start and now, degrees. */
   from: number;
@@ -132,8 +133,8 @@ interface Flight {
 }
 
 /**
- * Watches a ride and names what the board did on the wave. It reads where things are and how they move, never the
- * keys, so it can't tell how a turn was made. Call look() after every step.
+ * Watches a ride and names what the board did on the wave. It reads the motion of the board and rider. A change of rail
+ * made entirely by pumping earns no turn. Call look() after every step.
  */
 export class Judge {
   moves: Move[] = [];
@@ -198,7 +199,8 @@ export class Judge {
     const up = (nx * v[1] - ny * (v[0] - wave.speed)) / (Math.hypot(nx, ny) || 1);
     const along = v[2] * wave.side;
     const moving = Math.hypot(up, along) > LIMITS.still;
-    this.steer(moving ? Math.atan2(up, along) / DEG : null);
+    const pumpOnly = world.edge === 0 && !!world.surfer?.onPumpLine;
+    this.steer(moving ? Math.atan2(up, along) / DEG : null, pumpOnly);
     const { floater } = LIMITS;
     const onTop = moving && spot.height > floater.above && covered < LIMITS.barrel.inside && Math.abs(up) < along
       && (spot.clear < floater.near || wave.foamAt(p[0], p[1], p[2], time) > floater.white);
@@ -218,7 +220,7 @@ export class Judge {
     this.ride = this.direction = this.turn = this.flight = this.landing = this.floating = this.barrel = null;
   }
 
-  private steer(now: number | null): void {
+  private steer(now: number | null, pumpOnly: boolean): void {
     if (now === null || this.direction === null) {
       this.endTurn();
       this.direction = now;
@@ -232,20 +234,21 @@ export class Judge {
     const { begins, ends, pause } = LIMITS.turn;
     if (this.turn) {
       const { turn } = this;
+      turn.pumpOnly &&= pumpOnly;
       turn.to = direction;
       turn.tally.add(this.spot, Math.abs(rate));
       turn.peak = Math.max(turn.peak, rate * turn.way);
       turn.slow = rate * turn.way < ends * turn.peak ? turn.slow + STEP : 0;
       if (turn.slow > pause || rate * turn.way < -begins) this.endTurn();
     }
-    if (!this.turn && Math.abs(rate) > begins) this.turn = { way: rate > 0 ? 1 : -1, from: direction, to: direction, peak: 0, slow: 0, tally: new Tally() };
+    if (!this.turn && Math.abs(rate) > begins) this.turn = { pumpOnly, way: rate > 0 ? 1 : -1, from: direction, to: direction, peak: 0, slow: 0, tally: new Tally() };
   }
 
   /** The turn is over. It counts if it was big and quick enough, in a place where it has a name. */
   private endTurn(): void {
     const { turn } = this;
     this.turn = null;
-    if (!turn) return;
+    if (!turn || turn.pumpOnly) return;
     const { swing, rate, low, high, back } = LIMITS;
     const turned = Math.abs(turn.to - turn.from);
     const quick = turned / turn.tally.time;

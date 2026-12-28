@@ -19,6 +19,7 @@ interface Stretch {
   clear?: number;
   speed?: number;
   covered?: boolean;
+  pumping?: boolean;
   white?: boolean;
   /** Metres clear of the water in the middle of it, and how far the board spins, degrees. */
   air?: number;
@@ -32,7 +33,7 @@ function judge(stretches: Stretch[], { side = 1 as 1 | -1, fell = false, ending 
   let now = { covered: 0, foam: 0 };
   const at = { to: 0, height: 0.5, clear: 1, speed: 8.5 };
   const world = {
-    restarts: 0, time: 0, mode: 'riding',
+    restarts: 0, time: 0, mode: 'riding', edge: 0, surfer: { onPumpLine: false },
     boardPos: [0, 1, 0], boardVel: [0, 0, 0], riderPos: [0, 2, 0], boardRot: [0, 0, 0, 1],
     telemetry: { speed: 0, airborne: false, clearance: -0.05 },
     wave: {
@@ -43,6 +44,7 @@ function judge(stretches: Stretch[], { side = 1 as 1 | -1, fell = false, ending 
   };
   const step = (ends: Ending | null) => judge.look(world as unknown as World, ends);
   for (const stretch of stretches) {
+    world.surfer.onPumpLine = !!stretch.pumping;
     const from = at.to;
     Object.assign(at, stretch);
     const steps = Math.round(stretch.for / STEP);
@@ -73,6 +75,16 @@ const down: Stretch = { for: 0.6, to: -40, height: 0.6 };
 const bottom: Stretch = { for: 0.8, to: 60, height: 0.2 };
 const top: Stretch = { for: 0.7, to: -50, height: 0.85 };
 const rest: Stretch = { for: 0.4 };
+
+test('pumping either side of a steered turn leaves its full arc and score intact', () => {
+  const approach = [down, rest];
+  const arc = [bottom, rest, top, rest, bottom, rest, { for: 1, to: -130, height: 0.7 }, rest];
+  const pumped = (stretch: Stretch) => ({ ...stretch, pumping: true });
+  const clean = judge([...approach, ...arc]);
+  expect(names(judge([...approach, ...arc.map(pumped)]))).toEqual([]);
+  expect(judge([...approach.map(pumped), ...arc])).toEqual(clean);
+  expect(judge([...approach, ...arc.map((part) => part === rest ? pumped(part) : part)])).toEqual(clean);
+});
 
 test('turns are named by where they are on the wave and which way they go, the same on a left', () => {
   const ride = [down, rest, bottom, rest, top, rest, bottom, rest, { for: 1, to: -130, height: 0.7 }, rest];
