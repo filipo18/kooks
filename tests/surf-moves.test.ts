@@ -1,52 +1,142 @@
 import { expect, test } from 'vitest';
+import { neutralControls } from '../src/sim/controls.ts';
+import { record, replay, startRecording } from '../src/sim/recording.ts';
+import { BREAK_IDS, waveSeed, type BreakId } from '../src/sim/surf/breaks.ts';
 import { Judge } from '../src/sim/surf/score.ts';
-import { World } from '../src/sim/world.ts';
-import { ride } from './helpers.ts';
+import { STEP, World } from '../src/sim/world.ts';
+import { random, ride } from './helpers.ts';
 
 const start = (seed: number) => new World({ switches: { surf: true }, seed });
 
-test('weight forward and a back-to-front pump recover speed at the crest', () => {
-  for (const seed of [0, 1, 3, 4]) {
-    const speed = (back: number, front: number) => {
-      const w = start(seed);
-      const wave = w.wave!;
-      ride(w, 190 / 120);
-      const approach = Math.hypot(...w.riderVel);
-      for (let i = 0; i < 120 && w.boardPos[1] < wave.height * 0.69; i++) {
-        ride(w, 1 / 120, () => ({ edge: wave.side, crouch: true }));
-      }
-      expect(w.boardPos[1] / wave.height).toBeGreaterThan(0.6);
-      expect(Math.hypot(...w.riderVel)).toBeLessThan(approach - 0.5);
-      ride(w, 1, (t) => ({ trim: t < back ? -1 : front }));
-      expect(w.mode).toBe('riding');
-      return Math.hypot(...w.riderVel);
-    };
-    const coast = speed(0, 0);
-    const drive = speed(0, 1);
-    const pump = speed(0.325, 1);
-    expect(drive).toBeGreaterThan(coast + 0.1);
-    expect(pump).toBeGreaterThan(coast + 0.25);
-    expect(pump).toBeGreaterThan(drive + 0.05);
+test('W reports one timing per push after the first, from the rise the board actually made', () => {
+  for (const [wait, timing] of [[0.25, 'early'], [0.8, 'good'], [1.5, 'late']] as const) {
+    const w = start(waveSeed('nursery', 0));
+    const surfer = w.surfer!;
+    ride(w, 2);
+    ride(w, 0.5, () => ({ trim: 1 }));
+    const standing = surfer.legTarget;
+    ride(w, wait);
+    expect(surfer.timed).toBeNull();
+    const bent = surfer.legTarget;
+    ride(w, STEP, () => ({ trim: 1 }));
+    const timed = surfer.timed;
+    expect(timed).toMatchObject({ move: 'pump', timing, at: w.time });
+    expect(timed!.worth > 0.5).toBe(timing === 'good');
+    ride(w, 0.25, () => ({ trim: 1 }));
+    expect(surfer.timed).toBe(timed);
+    if (timing === 'good') {
+      expect(bent).toBeLessThan(standing - 0.15);
+      expect(surfer.legTarget).toBeGreaterThan(bent + 0.15);
+    }
+    w.restart();
+    expect(surfer.timed).toBeNull();
   }
 });
 
-test('driving or pumping down the line beats coasting or rapidly alternating S and W', () => {
-  for (const seed of [0, 1, 4]) {
-    const distance = (period: number, back: number) => {
-      const w = start(seed);
-      ride(w, 2);
-      const from = w.riderPos[2];
-      ride(w, 6, (t) => ({ trim: !period ? 0 : Math.round(t * 120) % period < back ? -1 : 1 }));
-      expect(w.mode).toBe('riding');
-      return w.wave!.side * (w.riderPos[2] - from);
-    };
-    const pumped = distance(132, 39);
-    const coast = distance(0, 0);
-    const drive = distance(1, 0);
-    expect(drive).toBeGreaterThan(coast + 4);
-    expect(pumped).toBeGreaterThan(coast + 4);
-    expect(pumped).toBeGreaterThan(distance(32, 16) + 4);
+test('a stall, turn or tuck interrupts the rhythm', () => {
+  for (const keys of [{ trim: -1 }, { edge: 1 }, { trim: 1, crouch: true }]) {
+    const w = start(waveSeed('shelf', 0));
+    ride(w, 0.5, () => ({ trim: 1 }));
+    ride(w, 0.5, () => keys);
+    ride(w, 0.5, () => ({ trim: 1 }));
+    expect(w.surfer!.timed).toBeNull();
   }
+});
+
+// Watch the board drop, then come back up toward half height. Allow 0.15 s
+// to react and vary both the press and release by the requested error.
+function pumpKeys(w: World, seed: number, error: number) {
+  const next = random(seed);
+  let pressing = true;
+  let since = 0;
+  let due = Infinity;
+  let last = 0;
+  let low = Infinity;
+  let high = 0;
+  return (t: number) => {
+    const height = w.boardPos[1] / w.wave!.height;
+    const rising = height > last;
+    last = height;
+    if (height < low) low = high = height;
+    high = Math.max(high, height);
+    const top = rising ? height > Math.max(0.435, low + 0.08) : high - low > 0.12;
+    const elapsed = t - since;
+    const change = pressing ? (!rising && elapsed >= 0.26) || elapsed >= 0.37 : (top && elapsed >= 0.28) || elapsed >= 1.03;
+    if (change && due === Infinity) due = t + (0.15 + error * (2 * next() - 1));
+    if (t >= due) {
+      pressing = !pressing;
+      since = t;
+      due = low = Infinity;
+    }
+    return { trim: pressing ? 1 : 0 };
+  };
+}
+
+test('the same rhythm replays the board and every timing exactly', () => {
+  const seed = waveSeed('nursery', 0);
+  const w = start(seed);
+  const recording = startRecording(w.tuning, w.assists, seed, w.switches);
+  const pump = pumpKeys(w, 1, 0.15);
+  const timings = [];
+  for (let i = 0; i < 6 / STEP; i++) {
+    const keys = { ...neutralControls(), ...pump(i * STEP) };
+    record(recording, keys);
+    w.step(keys);
+    if (w.surfer!.timed?.at === w.time) timings.push(w.surfer!.timed);
+  }
+  expect(timings.length).toBeGreaterThan(2);
+  const repeated: typeof timings = [];
+  const again = replay(recording, (world) => {
+    if (world.surfer!.timed?.at === world.time) repeated.push(world.surfer!.timed);
+  });
+  expect(repeated).toEqual(timings);
+  expect(again.boardPos).toEqual(w.boardPos);
+  expect(again.riderVel).toEqual(w.riderVel);
+});
+
+type Run = 'coast' | 'hold' | 'mash' | 'pump' | 'sloppy';
+
+function downTheLine(id: BreakId, number: number, keys: Run) {
+  const w = start(waveSeed(id, number));
+  ride(w, 2);
+  const from = w.riderPos[2];
+  const pump = pumpKeys(w, number + 1, keys === 'sloppy' ? 0.15 : 0);
+  let low = Infinity;
+  let high = 0;
+  let slide = 0;
+  let launched = false;
+  ride(w, 6, (t) => {
+    if (keys === 'pump' || keys === 'sloppy') return pump(t);
+    const mash = keys === 'mash' && Math.round(t * 120) % 30 < 15;
+    return { trim: keys === 'hold' || mash ? 1 : 0 };
+  }, () => {
+    const height = w.boardPos[1] / w.wave!.height;
+    low = Math.min(low, height);
+    high = Math.max(high, height);
+    slide = Math.max(slide, Math.abs(w.telemetry.slide));
+    launched ||= w.surfer!.pushingOff;
+  });
+  expect(launched).toBe(false);
+  expect(w.restarts).toBe(0);
+  expect(w.mode).toBe('riding');
+  if (keys === 'pump') {
+    expect(high - low).toBeGreaterThan(0.3);
+    expect(high - low).toBeLessThan(0.45);
+    expect(slide).toBeLessThan(0.3);
+    expect(w.surfer!.timed?.move).toBe('pump');
+  }
+  return w.wave!.side * (w.riderPos[2] - from);
+}
+
+test.each(BREAK_IDS)('watching the rise beats holding or mashing W at %s', (id) => {
+  const distance = (keys: Run) =>
+    [0, 1, 2].map((number) => downTheLine(id, number, keys)).sort((a, b) => a - b)[1];
+  const held = distance('hold');
+  const pumped = distance('pump');
+  expect(held).toBeGreaterThan(distance('coast'));
+  expect(pumped).toBeGreaterThan(held * 1.15);
+  expect(pumped).toBeGreaterThan(distance('mash') + 4);
+  expect(distance('sloppy')).toBeGreaterThan(held + (pumped - held) * 2 / 3);
 });
 
 test('stalling until the break arrives and tucking forward makes a barrel with a clean exit', () => {
