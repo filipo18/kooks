@@ -14,6 +14,8 @@ export interface Stance {
   hipsFacing: Vector3;
   chestUp: Vector3;
   chestFacing: Vector3;
+  /** Extra downward slope at the collarbones when the arms hang loose, rad. */
+  shoulderDrop: number;
   look: Vector3;
   crown: Vector3;
   /** Wrists, the way the fingers point, the way the palms face, and how far the fingers are closed, 0 to 1. */
@@ -34,7 +36,7 @@ export interface Stance {
 const two = (): Pair<Vector3> => [new Vector3(), new Vector3()];
 export const emptyStance = (): Stance => ({
   hips: new Vector3(), hipsUp: new Vector3(0, 1, 0), hipsFacing: new Vector3(1, 0, 0), chestUp: new Vector3(0, 1, 0), chestFacing: new Vector3(1, 0, 0),
-  look: new Vector3(1, 0, 0), crown: new Vector3(0, 1, 0), hands: two(), fingers: two(), palms: two(), grip: [0, 0], elbows: two(), knees: two(),
+  shoulderDrop: 0, look: new Vector3(1, 0, 0), crown: new Vector3(0, 1, 0), hands: two(), fingers: two(), palms: two(), grip: [0, 0], elbows: two(), knees: two(),
   feet: two(), toes: two(), insteps: two(), toeBend: [0, 0],
 });
 
@@ -58,6 +60,7 @@ function towards(from: Vector3, to: Vector3, share: number, out: Vector3): void 
 
 /** A pose part of the way from one to another. `out` may be either of them. */
 export function mixStances(a: Stance, b: Stance, share: number, out: Stance): Stance {
+  out.shoulderDrop = a.shoulderDrop + (b.shoulderDrop - a.shoulderDrop) * share;
   for (const key of PLACES) out[key].lerpVectors(a[key], b[key], share);
   for (const key of WAYS) towards(a[key], b[key], share, out[key]);
   for (const i of [0, 1] as const) {

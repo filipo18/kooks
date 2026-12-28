@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { smoothstep } from '../../sim/math.ts';
 import type { RiderId } from '../../sim/surf/gear.ts';
 import type { Skeleton } from './skeleton.ts';
 import { emptyStance } from './stance.ts';
@@ -7,90 +8,99 @@ const UP = new Vector3(0, 1, 0);
 
 // The supporting leg, half the stance width and how far the free foot steps forward, m.
 const BEACH = {
-  maya: { support: 1, width: 0.11, step: 0.146, turn: 0.32 },
-  teo: { support: -1, width: 0.145, step: 0.086, turn: -0.22 },
-  noa: { support: -1, width: 0.135, step: -0.116, turn: 0.46 },
-  sal: { support: 1, width: 0.124, step: 0.105, turn: 0.065 },
+  maya: { support: 1, width: 0.11, step: 0.12, turn: 0.28, phase: 0.1 },
+  teo: { support: -1, width: 0.145, step: 0.086, turn: -0.15, phase: 1.8 },
+  noa: { support: -1, width: 0.135, step: -0.096, turn: 0.36, phase: 4.1 },
+  sal: { support: 1, width: 0.124, step: 0.105, turn: 0.065, phase: 6.7 },
 };
 
 export function beachCentre(rider: RiderId): number {
   const { support, width, turn } = BEACH[rider];
-  return support * width * 0.62 * Math.cos(turn);
+  return support * width * 0.48 * Math.cos(turn);
 }
 
-export function resting(skeleton: Skeleton, rider: RiderId, t: number) {
-  const { joints: j, thigh, shin, ankle, upper, fore } = skeleton;
-  const { support, width, step, turn } = BEACH[rider];
-  const pose = emptyStance();
-  const breath = Math.sin(t * 1.65);
-  const shift = Math.sin(t * 0.62 + 0.93);
-  const bounce = rider === 'noa' ? 0.5 + 0.5 * Math.sin(t * 3.45) : 0;
-  const yaw = (p: Vector3) => p.applyAxisAngle(UP, -turn);
-  const lean = support * (0.117 + 0.016 * shift);
-  pose.hips.set(0, 0, support * (width * 0.62 + 0.012 * shift));
-  pose.hipsFacing.set(1, 0, 0);
-  pose.hipsUp.set(0, 1, -lean).normalize();
-  pose.chestFacing.set(1, 0, -0.32 * turn + 0.035 * shift);
-  pose.chestUp.set((rider === 'noa' ? 0.16 : rider === 'sal' ? 0.095 : 0) + 0.024 * breath, 1, lean * 0.86).normalize();
-  const glance = 0.21 * Math.sin(t * 0.73) + 0.085 * Math.sin(t * 1.28) - 0.78 * turn;
-  pose.look.set(1, -0.043 + 0.036 * Math.sin(1.11 * t), glance).normalize();
-  pose.crown.set(0, 1, -0.055 * support + 0.035 * shift);
+// Vary the pauses between glances, blinks and gestures independently.
+function event(t: number, interval: number) {
+  const cycle = Math.floor(t / interval);
+  const choice = Math.sin(cycle * 73.47 + interval * 19.7);
+  const age = t - (cycle + 0.3 + 0.126 * choice) * interval;
+  return { age, choice };
+}
 
-  // Raise the pelvis until the supporting knee is almost straight. Its hip
-  // sits higher, leaving the other knee room to bend without moving either sole.
-  const leg = (thigh + shin) * (0.992 - 0.002 * shift - 0.016 * bounce);
-  const hip = pose.hips.clone().addScaledVector(new Vector3(0, -pose.hipsUp.z, pose.hipsUp.y), support * j.hipR.z);
+export function attention(rider: RiderId, time: number) {
+  const t = time + BEACH[rider].phase;
+  const { age, choice } = event(t, 7.7);
+  const board = choice > 0;
+  const duration = board ? 1.3 : 2.25;
+  const head = smoothstep(0.12, 0.74, age) - smoothstep(duration, duration + 0.84, age);
+  const eyes = smoothstep(0, 0.062, age) - smoothstep(duration - 0.08, duration, age);
+  const focus = event(t, 1.53);
+  const small = smoothstep(0, 0.045, focus.age) - smoothstep(0.53, 0.59, focus.age);
+  const glance = (eyes - head) * (board ? -1 : 1);
+  const blink = event(t, 4.25).age;
+  return {
+    yaw: head * (board ? -0.58 : 0.73),
+    pitch: head * (board ? -0.31 : 0.05),
+    x: -8 * glance - 3.8 * small * focus.choice,
+    y: (board ? -4 : -1) * glance + 1.2 * small,
+    blink: smoothstep(0, 0.064, blink) - smoothstep(0.081, 0.205, blink),
+  };
+}
+
+export function resting(skeleton: Skeleton, rider: RiderId, time: number, gaze = attention(rider, time)) {
+  const { joints: j, thigh, shin, ankle, upper, fore } = skeleton;
+  const { support, width, step, turn, phase } = BEACH[rider];
+  const pose = emptyStance();
+  const t = time + phase;
+  const breath = Math.sin(t * 1.45 + 0.62 * Math.sin(t * 0.47));
+  const shift = event(t, 12.6);
+  const change = smoothstep(0, 1.8, shift.age) - smoothstep(4.1 + shift.choice, 6.2 + shift.choice, shift.age);
+  const weight = support * (0.73 - 1.32 * change + 0.045 * Math.sin(t * 0.71));
+  const yaw = (p: Vector3) => p.applyAxisAngle(UP, -turn);
+  const lean = 0.115 * weight;
+  const sway = 0.024 * Math.sin(0.82 * t + 0.72 * breath);
+  pose.hips.set(-0.012, 0, width * weight * 0.8);
+  pose.hipsFacing.set(1, 0, 0);
+  pose.hipsUp.set(0.065, 1, -lean).normalize();
+  pose.shoulderDrop = 0.105 - 0.013 * breath;
+  pose.chestFacing.set(1, 0, -0.36 * turn + sway + gaze.yaw * 0.18);
+  pose.chestUp.set((rider === 'noa' ? 0.086 : rider === 'sal' ? 0.043 : 0.01) + 0.018 * breath, 1, lean * 0.76).normalize();
+  pose.look.set(1, -0.065 + 0.018 * breath, Math.tan(gaze.yaw - 0.71 * turn + sway)).normalize();
+  pose.look.y += gaze.pitch;
+  pose.look.normalize();
+  pose.crown.set(0, 1, -0.046 * weight + sway);
+
+  // The higher hip takes the weight. Neither ankle moves, even through the transfer.
+  const leg = (thigh + shin) * (0.991 - 0.009 * (1 - Math.abs(weight)));
   const sole = ankle - 0.005;
-  pose.hips.y = sole + Math.sqrt(leg ** 2 - (hip.z - support * width) ** 2 - 0.045 ** 2) - hip.y;
+  const lateral = new Vector3().crossVectors(pose.hipsFacing, pose.hipsUp).normalize();
+  let height = Infinity;
+  const shake = event(t, 17.3);
+  const gesture = smoothstep(0, 0.5, shake.age) - smoothstep(1.05, 1.89, shake.age);
   for (const i of [0, 1] as const) {
     const sign = i ? 1 : -1;
     const planted = sign === support;
-    pose.feet[i].set(-0.045 + (planted ? 0 : step), sole, width * sign);
+    const foot = pose.feet[i].set(-0.045 + (planted ? 0 : step), sole, width * sign);
+    const hip = pose.hips.clone().addScaledVector(lateral, j.hipR.z * sign);
+    height = Math.min(height, sole + Math.sqrt(leg ** 2 - (hip.z - foot.z) ** 2 - (hip.x - foot.x) ** 2) - hip.y);
     pose.toes[i].set(1, 0, sign * (planted ? 0.29 : 0.14)).normalize();
     pose.insteps[i].copy(UP);
     pose.knees[i].copy(pose.toes[i]);
-    pose.hands[i].set(0.048 + 0.012 * breath + 0.055 * turn * sign,
-      j.shoulderR.y - j.hipR.y - (upper + fore) * 0.93 - sign * lean * 0.15,
-      (j.shoulderR.z + 0.082) * sign);
-    pose.elbows[i].set(-1, -0.18, sign * 0.42);
-    pose.fingers[i].set(0.18, -1, -sign * 0.014);
-    pose.palms[i].set(-0.32, 0, -sign);
-    pose.grip[i] = 0.09 + 0.022 * breath;
-  }
 
-  if (rider === 'maya') {
-    // Rest the heel of the hand just above the hip.
-    pose.hands[1].set(0.039, 0.11, 0.197);
-    pose.elbows[1].set(-0.46, 0, 1);
-    pose.fingers[1].set(1, -0.49, -0.32);
-    pose.palms[1].set(-0.24, 0, -1);
-    pose.grip[1] = 0.016;
-  } else if (rider === 'teo') {
-    // Cradle the right elbow in the open left palm.
-    pose.hands[0].set(0.245, 0.171 + 0.004 * breath, 0.044);
-    pose.elbows[0].set(0.21, -1, -1.16);
-    pose.fingers[0].set(-0.2, 0.18, 1);
-    pose.palms[0].set(0.19, 1, -0.42);
-    pose.grip[0] = 0.135;
-    pose.hands[1].set(0.269, 0.365 + 0.004 * breath, -0.084);
-    pose.elbows[1].set(0.21, -1, 1.16);
-    pose.fingers[1].set(-0.37, 0.14, -1);
-    pose.palms[1].set(-1, -0.35, 0.42);
-  } else if (rider === 'noa') {
-    pose.hands[1].set(0.254 + 0.018 * bounce, 0.081 + 0.026 * bounce, 0.154);
-    pose.fingers[1].set(0.63, -0.57, -0.61);
-    pose.hands[0].set(-0.033, 0.002 + 0.009 * bounce, -0.259);
-    pose.grip[1] = 0.19;
-  } else {
-    // Hands behind the back, one resting over the opposite wrist.
-    for (const i of [0, 1] as const) {
-      const sign = i ? 1 : -1;
-      pose.hands[i].set(-0.204 - 0.044 * sign, 0.088 + 0.025 * sign, 0.068 * sign);
-      pose.elbows[i].set(-0.56, -0.37, sign);
-      pose.fingers[i].set(0.04, -0.51, -sign);
-      pose.palms[i].set(sign, -0.1, 0);
-    }
+    // Shake water off one hand. The wrist follows through after the elbow stops.
+    const loose = i ? gesture * (0.78 + 0.22 * shake.choice) : 0;
+    const flick = loose * Math.sin(shake.age * 14);
+    const swing = 0.023 * Math.sin(t * 1.04 + sign * 1.9 + breath * 0.47);
+    const reach = 0.114 + 0.058 * sign * weight + 0.035 * sign + swing + 0.15 * loose;
+    pose.hands[i].set(reach + 0.06 * turn * sign + 0.025 * flick,
+      j.shoulderR.y - j.hipR.y - (upper + fore) * 0.969 - sign * lean * 0.15 + 0.074 * loose + 0.018 * flick + 0.025 * sign,
+      (j.shoulderR.z + 0.084 - 0.021 * sign * weight + 0.106 * loose) * sign);
+    pose.elbows[i].set(-1, -0.16, -sign * 0.12);
+    pose.fingers[i].set(0.23 + 0.28 * loose + 0.32 * flick, -1, sign * 0.012);
+    pose.palms[i].set(-0.37 - 0.24 * flick, 0, -sign);
+    pose.grip[i] = 0.115 + 0.026 * breath - 0.09 * loose;
   }
+  pose.hips.y = height;
   for (const i of [0, 1] as const) {
     pose.hands[i].add(pose.hips);
     for (const pair of [pose.hands, pose.feet, pose.toes, pose.knees, pose.elbows, pose.palms, pose.fingers]) yaw(pair[i]);

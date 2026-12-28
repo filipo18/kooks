@@ -6,7 +6,7 @@ import { buildBoard, surfBoard } from '../sim/boardShape.ts';
 import { geared } from '../sim/surf/gear.ts';
 import { defaultTuning } from '../sim/tuning.ts';
 import { boardMesh } from './boardMesh.ts';
-import { beachCentre, resting } from './body/beach.ts';
+import { attention, beachCentre, resting } from './body/beach.ts';
 import { Wardrobe } from './body/model.ts';
 import type { Showing } from './dress.ts';
 import { fullscreen, paint } from './passes.ts';
@@ -137,13 +137,10 @@ export class Showroom {
         model.leash.group.visible = false;
         model.plain(false);
       }
-      model.skeleton.solve(resting(model.skeleton, model.body.rider, t));
-      // The eyes settle on a point before the head finishes turning. One degree of gaze
-      // occupies 1/180 of the half-turn in the eye texture.
-      const glance = Math.tanh(5 * Math.sin(1.34 * t)) - Math.sin(t * 0.73);
-      model.gaze.value.set(-4 * glance, 1.65 * Math.sin(t * 0.86)).multiplyScalar(0.07 / 180);
-      const blink = Math.abs((t + 0.23 * Math.sin(t * 0.81)) % 3.95 - 2.64);
-      model.move(Math.max(0, 1 - blink / 0.105), true);
+      const gaze = attention(model.body.rider, t);
+      model.skeleton.solve(resting(model.skeleton, model.body.rider, t, gaze));
+      model.gaze.value.set(gaze.x, gaze.y).multiplyScalar(0.07 / 180);
+      model.move(gaze.blink, true);
       model.hair.follow(model.head, ZERO, [0, 0, 0.06 * Math.sin(t * 1.4)], !!fresh, dt);
       if (model.body.rider === showing.rider) this.standBoard(showing);
     }

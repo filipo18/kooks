@@ -40,20 +40,26 @@ export function middleOf(stance: Stance, skeleton: Skeleton): Vector3 {
  * the legs can't reach, they win. `held` keeps the hands where they are too.
  */
 export function settle(stance: Stance, middle: Vector3, skeleton: Skeleton, held = false, flex = 0): void {
-  const shift = (by: Vector3) => {
-    stance.hips.add(by);
-    if (!held) for (const hand of stance.hands) hand.add(by);
-  };
-  const longest = (skeleton.thigh + skeleton.shin) * (LONGEST - flex);
   for (let pass = 0; pass < 6; pass++) {
-    shift(middle.clone().sub(middleOf(stance, skeleton)).multiplyScalar(1.1));
-    for (let again = 0; again < 2; again++) {
-      hipJoints(stance, skeleton).forEach((hip, i) => {
-        const leg = hip.sub(stance.feet[i]);
-        const size = leg.length() || 1;
-        const right = Math.min(longest, Math.max(SHORTEST, size));
-        if (right !== size) shift(leg.multiplyScalar(right / size - 1));
-      });
-    }
+    shift(stance, middle.clone().sub(middleOf(stance, skeleton)).multiplyScalar(1.1), held);
+    limitLegs(stance, skeleton, held, flex);
+  }
+}
+
+function shift(stance: Stance, by: Vector3, held: boolean) {
+  stance.hips.add(by);
+  if (!held) for (const hand of stance.hands) hand.add(by);
+}
+
+/** Keep both feet planted after a weight shift, even when the board rolls under the rider. */
+export function limitLegs(stance: Stance, skeleton: Skeleton, held = false, flex = 0) {
+  const longest = (skeleton.thigh + skeleton.shin) * (LONGEST - flex);
+  for (let pass = 0; pass < 2; pass++) {
+    hipJoints(stance, skeleton).forEach((hip, i) => {
+      const leg = hip.sub(stance.feet[i]);
+      const size = leg.length() || 1;
+      const right = Math.min(longest, Math.max(SHORTEST, size));
+      if (right !== size) shift(stance, leg.multiplyScalar(right / size - 1), held);
+    });
   }
 }
