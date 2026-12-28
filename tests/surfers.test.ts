@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { Line3, MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer } from 'three';
+import { Line3, type MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { expect, test, vi } from 'vitest';
 import { footingAt } from '../src/render/boardMesh.ts';
 import { resting } from '../src/render/body/beach.ts';
@@ -14,7 +14,7 @@ import { RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
 import { defaultTuning } from '../src/sim/tuning.ts';
 
 vi.mock('../src/render/body/bodyFile.ts', { spy: true });
-vi.mock('../src/render/body/skin.ts', () => ({ suitMaterial: () => new MeshStandardMaterial() }));
+vi.mock('../src/render/drawOnto.ts', () => ({ drawOnto: () => new WebGLRenderTarget(1, 1, { count: 2 }).textures }));
 
 function file(id: RiderId) {
   const data = readFileSync(new URL(`../src/render/body/${id}.bin`, import.meta.url));
@@ -29,6 +29,8 @@ test.each(RIDER_IDS)('%s has a complete rig and both levels of detail', (id) => 
   expect(bytes.byteLength).toBeLessThanOrEqual(596_368 + 700_000);
   const body = readBody(bytes);
   expect(body.rider).toBe(id);
+  expect(body.lashes).toHaveLength(44);
+  expect(body.lashes.every((i) => i >= 0 && i < body.full.attributes.position.count)).toBe(true);
   const { position, skinIndex, skinWeight } = body.full.attributes;
   const seen = new Set<number>();
   let error = 0;
@@ -97,8 +99,10 @@ test('a late response cannot replace the last surfer, and switching frees the pr
   vi.mocked(theBody).mockImplementationOnce(() => late).mockResolvedValueOnce(readBody(file('noa')));
   const first = figure.wear('teo');
   await figure.wear('noa');
-  finish(readBody(file('teo')));
+  const close = vi.fn();
+  finish({ ...readBody(file('teo')), photo: { close } as unknown as ImageBitmap });
   await first;
+  expect(close).toHaveBeenCalledOnce();
   expect(wardrobe.model?.body.rider).toBe('noa');
   const model = wardrobe.model!;
   // Changing back before the next body arrives should keep the one already on screen.
@@ -106,6 +110,8 @@ test('a late response cannot replace the last surfer, and switching frees the pr
   await Promise.all([figure.wear('maya'), figure.wear('noa')]);
   expect(wardrobe.model).toBe(model);
   const freed = vi.spyOn(model.body.full, 'dispose');
+  const material = model.mesh.material as MeshStandardMaterial;
+  const target = vi.spyOn(material.map!.renderTarget!, 'dispose');
   const hair = vi.spyOn(model.hair.mesh.geometry, 'dispose');
   model.hair.closeUp(true);
   const portrait = vi.spyOn(model.hair.mesh.geometry, 'dispose');
@@ -113,6 +119,7 @@ test('a late response cannot replace the last surfer, and switching frees the pr
   vi.mocked(theBody).mockResolvedValueOnce(readBody(file('sal')));
   await figure.wear('sal');
   expect(freed).toHaveBeenCalledOnce();
+  expect(target).toHaveBeenCalledOnce();
   expect(hair).toHaveBeenCalledOnce();
   expect(portrait).toHaveBeenCalledOnce();
   expect(bones).toHaveBeenCalledOnce();

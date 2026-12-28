@@ -7,6 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { skinPicture } from './skinPicture.ts';
 import { BONES } from '../src/render/body/bones.ts';
 import { RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
 import { drawStrands } from './strands.ts';
@@ -25,10 +26,10 @@ function portrait(rider: RiderId) {
   const origin = rider === 'noa' ? 'african' : 'caucasian';
   const expression = 'expression/units/' + origin + '/';
   const [muscle, slim, older, ideal, smile, squint] = {
-    maya: [0.6, 0.4, 0, 0.7, 0.49, 0.37],
-    teo: [0.84, 0.08, 0, 0.58, 0.34, 0.21],
-    noa: [0.68, 0.3, 0, 0.45, 0.52, 0.34],
-    sal: [0.52, 0.37, 0.72, 0.35, 0.32, 0.22],
+    maya: [0.6, 0.4, 0, 0.7, 0.19, 0.13],
+    teo: [0.84, 0.08, 0, 0.58, 0.17, 0.09],
+    noa: [0.68, 0.3, 0, 0.45, 0.21, 0.11],
+    sal: [0.52, 0.37, 0.72, 0.35, 0.18, 0.08],
   }[rider];
   const targets: [string, number][] = [];
   for (const [age, share] of [['young', 1 - older], ['old', older]] as const) {
@@ -42,15 +43,29 @@ function portrait(rider: RiderId) {
         ['macrodetails/proportions/' + stem + '-averageweight-idealproportions', share * part * ideal]);
     }
   }
-  targets.push(['head/head-oval', rider === 'maya' ? 0.58 : 0.15], ['head/head-square', rider === 'teo' ? 0.45 : 0],
-    ['chin/chin-width-incr', woman ? 0 : 0.24], ['mouth/mouth-angles-up', 0.39],
-    ['mouth/mouth-lowerlip-volume-incr', woman ? 0.2 : 0], ['mouth/mouth-upperlip-volume-incr', woman ? 0.29 : 0],
-    ['mouth/mouth-laugh-lines-in', 0.4 * older], ['mouth/mouth-dimples-in', 0.2],
-    [expression + 'mouth-corner-puller', smile], [expression + 'eyebrows-left-extern-up', 0.16],
-    [expression + 'eye-left-slit', squint], [expression + 'eye-right-slit', squint]);
-  for (const side of ['l', 'r']) {
-    targets.push(['cheek/' + side + '-cheek-bones-incr', 0.32], ['eyes/' + side + '-eye-bag-incr', 0.35 * older],
-      ['eyes/' + side + '-eye-corner2-up', woman ? 0.22 : 0]);
+  const shape: Record<RiderId, [string, number][]> = {
+    maya: [['head/head-oval', 0.44], ['chin/chin-width-decr', 0.21], ['chin/chin-height-decr', 0.15],
+      ['nose/nose-curve-concave', 0.24], ['nose/nose-point-up', 0.22], ['nose/nose-scale-depth-decr', 0.15],
+      ['mouth/mouth-cupidsbow-incr', 0.22], ['mouth/mouth-upperlip-volume-incr', 0.26], ['mouth/mouth-lowerlip-volume-incr', 0.18]],
+    teo: [['head/head-square', 0.53], ['chin/chin-width-incr', 0.27], ['chin/chin-prominent-incr', 0.3],
+      ['nose/nose-hump-incr', 0.28], ['nose/nose-width2-incr', 0.16], ['eyebrows/eyebrows-trans-forward', 0.2],
+      ['mouth/mouth-scale-horiz-incr', 0.17], ['mouth/mouth-upperlip-height-incr', 0.16]],
+    noa: [['head/head-diamond', 0.31], ['chin/chin-triangle', 0.2], ['chin/chin-height-decr', 0.13],
+      ['nose/nose-flaring-incr', 0.23], ['nose/nose-point-width-incr', 0.24], ['nose/nose-point-up', 0.12],
+      ['mouth/mouth-upperlip-volume-incr', 0.21], ['mouth/mouth-lowerlip-height-incr', 0.16], ['mouth/mouth-scale-horiz-incr', 0.25]],
+    sal: [['head/head-rectangular', 0.4], ['chin/chin-width-incr', 0.18], ['chin/chin-cleft-incr', 0.23],
+      ['nose/nose-curve-convex', 0.26], ['nose/nose-point-down', 0.16], ['nose/nose-volume-incr', 0.29],
+      ['mouth/mouth-laugh-lines-in', 0.25], ['mouth/mouth-scale-horiz-incr', 0.19]],
+  };
+  const side = rider === 'teo' || rider === 'noa' ? 'r' : 'l';
+  targets.push(...shape[rider], ['asym/asym-nose-1-' + side, 0.17], ['asym/asym-jaw-2-' + side, 0.11],
+    ['asym/asym-cheek-1-' + side, 0.14], ['mouth/mouth-angles-up', 0.15],
+    [expression + 'mouth-corner-puller', smile], [expression + 'eyebrows-left-extern-up', 0.08],
+    [expression + 'eye-left-slit', squint], [expression + 'eye-right-slit', squint + 0.04]);
+  for (const s of ['l', 'r']) {
+    targets.push(['cheek/' + s + '-cheek-bones-incr', rider === 'noa' ? 0.46 : 0.27],
+      ['cheek/' + s + '-cheek-volume-incr', woman ? 0.23 : 0.04], ['eyes/' + s + '-eye-bag-incr', 0.28 * older],
+      ['eyes/' + s + '-eye-corner2-up', woman ? 0.17 : 0]);
   }
   return { targets, expression };
 }
@@ -64,10 +79,12 @@ const EYE = [0.9, 0.9, 0.07];
 /** Triangles left in the simple body. */
 const SIMPLE = 7000;
 
+/** Name surfers after the folder to make only those. Run one of these for each surfer at the same time to finish sooner. */
+const wanted = process.argv.slice(3);
 drawStrands();
-for (const rider of RIDER_IDS) make(rider);
+for (const rider of RIDER_IDS) if (!wanted.length || wanted.includes(rider)) await make(rider);
 
-function make(rider: RiderId) {
+async function make(rider: RiderId) {
   const { targets, expression } = portrait(rider);
   // The mesh.
   let v: P[] = [];
@@ -351,6 +368,44 @@ function make(rider: RiderId) {
     return tris.filter((t) => t !== null).flat();
   }
   const simple = simpler(index, SIMPLE);
+  // Round the longest facets on the jaw and cheeks. A cubic edge with
+  // tangents from the smooth normals sets the midpoint of each shared edge.
+  const curves = new Map<number, { a: number; b: number; lift: P; count: number }>();
+  for (let t = 0; t < index.length; t += 3) for (let k = 0; k < 3; k++) {
+    const a = index[t + k], b = index[t + (k + 1) % 3];
+    const i = points[a].p, j = points[b].p;
+    const cheek = ([x, y, z]: P) => x > 0.073 && Math.abs(z) > 0.022 && y > joints.lip[1] - 0.047 && y < joints.eyeR[1] + 0.05;
+    if (!cheek(v[i]) || !cheek(v[j]) || points[a].part || !near[i]?.has(j)) continue;
+    const key = Math.min(a, b) * 65536 + Math.max(a, b);
+    const edge = curves.get(key);
+    if (edge) edge.count++;
+    else {
+      const d = sub(v[j], v[i]);
+      const lift = add(add([0, 0, 0], normal[i], -dot(d, normal[i]) / 8), normal[j], dot(d, normal[j]) / 8);
+      curves.set(key, { a, b, lift, count: 1 });
+    }
+  }
+  const bends = [...curves.values()].filter(({ count }) => count === 2);
+  bends.sort((a, b) => dot(b.lift, b.lift) - dot(a.lift, a.lift));
+  for (const { a, b, lift } of bends.slice(0, 90)) {
+    const i = points[a].p, j = points[b].p, p = v.length;
+    const u = points[a].u, w = points[b].u, mid = points.length;
+    v.push(add(add(v[i], sub(v[j], v[i]), 0.5), lift));
+    // The clothes added points without neighbours, so these go in by number.
+    near[p] = new Set([i, j]);
+    normal[p] = unit(add(normal[i], normal[j]));
+    weights.push(weights[i]);
+    suit.push(suit[i]);
+    points.push({ p, u: [(u[0] + w[0]) / 2, (u[1] + w[1]) / 2], part: 0 });
+    for (let t = 0; t < index.length; t += 3) {
+      const tri = [index[t], index[t + 1], index[t + 2]];
+      if (!tri.includes(a) || !tri.includes(b)) continue;
+      index[t + tri.indexOf(b)] = mid;
+      tri[tri.indexOf(a)] = mid;
+      index.push(...tri);
+    }
+  }
+  await skinPicture(from, rider, points, index, suit);
 
   // Draw the guides in the resting head so every layer follows its own skull.
   let seed = 11;
@@ -479,7 +534,9 @@ function make(rider: RiderId) {
   const kind = new Int8Array(count * 2);
   const lids: number[] = [];
   const shadow = new Uint8Array(count);
-  const lashes = [102, 60, 57, 54, 1, 0, 6, 9, 12, 15, 18].map((id) => points.findIndex(({ p }) => p === id));
+  // Upper and lower rims from the tear duct outwards, right eye then left.
+  const rim = [102, 60, 57, 54, 1, 0, 6, 9, 12, 15, 18, 72, 53, 50, 47, 44, 41, 36, 33, 30, 27, 24];
+  const lashes = [0, 6784].flatMap((side) => rim.map((id) => points.findIndex(({ p }) => p === id + side)));
   points.forEach(({ p, u, part: which }, i) => {
     const [x, y, z] = blink[p] ?? [0, 0, 0];
     if (x || y || z) lids.push(i, ...[z, y, -x].map((d) => Math.round(d * scale * 100000)));

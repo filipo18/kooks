@@ -11,7 +11,7 @@ import { RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
 import { defaultTuning } from '../src/sim/tuning.ts';
 
 vi.mock('../src/render/body/bodyFile.ts', { spy: true });
-vi.mock('../src/render/body/skin.ts', () => ({ suitMaterial: () => new MeshStandardMaterial() }));
+vi.mock('../src/render/body/skin.ts', () => ({ prepareSkin: () => [], suitMaterial: () => new MeshStandardMaterial() }));
 
 function dressed(id: RiderId) {
   const file = readFileSync(new URL(`../src/render/body/${id}.bin`, import.meta.url));
