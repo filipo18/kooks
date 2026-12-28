@@ -55,7 +55,7 @@ export async function skinPicture(folder: string, rider: RiderId, points: Point[
         }
         return path;
       };
-      // Leave a margin outside UV cuts so filtering cannot carry cloth colour onto the neck.
+      // Leave a margin outside UV cuts so filtering cannot carry the plain tone onto the neck.
       const visible = contours(edges);
       ctx.lineWidth = 12;
       ctx.lineJoin = 'round';
@@ -63,7 +63,9 @@ export async function skinPicture(folder: string, rider: RiderId, points: Point[
       ctx.stroke(visible);
       ctx.globalCompositeOperation = 'source-in';
       ctx.drawImage(image, 0, 0);
-      ctx.fillStyle = ({ maya: '#801f39', teo: '#243b48', noa: '#146963', sal: '#24262a' })[rider];
+      // One even skin tone under the clothes and between the cuts, the same as `source` in suit.ts.
+      // Any other colour would bleed into the blurred copy and draw a pale line along each cut.
+      ctx.fillStyle = ({ maya: '#e3c2a8', teo: '#d9ad91', noa: '#663d2b', sal: '#e6b891' })[rider];
       ctx.globalCompositeOperation = 'destination-over';
       ctx.fillRect(0, 0, size, size);
       ctx.globalCompositeOperation = 'source-over';

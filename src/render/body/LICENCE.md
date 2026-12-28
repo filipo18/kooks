@@ -44,8 +44,8 @@ as `system.zip` beside the `targets` folder, outside the project. Its SHA-256 is
 `b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107`.
 The command above also makes each surfer's WebP. It needs `unzip` and
 Playwright Chromium (`pnpm exec playwright install chromium`). The generator
-reads the four files directly from the archive and paints cloth over covered
-triangles before saving. Keep the WebP and body file together when changing a
+reads the four files directly from the archive and paints a plain skin tone over
+covered triangles before saving. Keep the WebP and body file together when changing a
 garment boundary.
 
 The game derives colour, fine relief and roughness from these pictures.
