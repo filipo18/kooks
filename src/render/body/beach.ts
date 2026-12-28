@@ -94,7 +94,7 @@ export function resting(skeleton: Skeleton, rider: RiderId, time: number, gaze =
     const reach = 0.114 + 0.058 * sign * weight + 0.035 * sign + swing + 0.15 * loose;
     pose.hands[i].set(reach + 0.06 * turn * sign + 0.025 * flick,
       j.shoulderR.y - j.hipR.y - (upper + fore) * 0.969 - sign * lean * 0.15 + 0.074 * loose + 0.018 * flick + 0.025 * sign,
-      (j.shoulderR.z + 0.084 - 0.021 * sign * weight + 0.106 * loose) * sign);
+      (j.shoulderR.z + 0.081 - 0.021 * sign * weight + 0.106 * loose) * sign);
     pose.elbows[i].set(-1, -0.16, -sign * 0.12);
     pose.fingers[i].set(0.23 + 0.28 * loose + 0.32 * flick, -1, sign * 0.012);
     pose.palms[i].set(-0.37 - 0.24 * flick, 0, -sign);

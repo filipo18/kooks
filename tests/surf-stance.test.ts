@@ -15,7 +15,7 @@ import { defaultTuning } from '../src/sim/tuning.ts';
 import { World } from '../src/sim/world.ts';
 
 vi.mock('../src/render/body/bodyFile.ts', { spy: true });
-vi.mock('../src/render/body/skin.ts', () => ({ suitMaterial: () => new MeshStandardMaterial() }));
+vi.mock('../src/render/body/skin.ts', () => ({ prepareSkin: () => [], suitMaterial: () => new MeshStandardMaterial() }));
 
 function body(id: RiderId) {
   const data = readFileSync(new URL(`../src/render/body/${id}.bin`, import.meta.url));

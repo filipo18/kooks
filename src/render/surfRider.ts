@@ -169,7 +169,7 @@ export class SurferFigure extends RiderFigure {
     const rear = -0.29 - 0.2 * bottom + 0.11 * drive - stroke * 0.5 - 0.13 * stall * turn + sweep * (0.18 * heels - 0.24 * toes + 0.044 * shift);
     out.hands[0].copy(shoulders).addScaledVector(right, -0.34 - spread - 0.17 * heels - 0.21 * opening + 0.09 * wrap)
       .addScaledVector(facing, 0.21 + 0.11 * stall * turn + 0.1 * toes + 0.09 * drive + 0.035 * shift)
-      .addScaledVector(UP, front - 0.38 * wrap + 0.31 * spreadArms - 0.38 * impact + 0.14 * cover);
+      .addScaledVector(UP, front - 0.38 * wrap + 0.33 * spreadArms - 0.38 * impact + 0.14 * cover);
     out.hands[1].copy(shoulders).addScaledVector(right, 0.42 + spread + 0.145 * drive + 0.055 * turn - 0.095 * stall * turn + 0.34 * opening - 0.31 * wrap)
       .addScaledVector(facing, 0.11 + 0.09 * toes - 0.035 * balance)
       .addScaledVector(UP, rear - 0.23 * wrap + 0.54 * spreadArms - 0.23 * impact)
