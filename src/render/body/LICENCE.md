@@ -12,8 +12,31 @@ Run `node scripts/makeSurfer.ts /path/to/makehuman/data` to make `maya.bin`,
 - `targets/macrodetails` and its `proportions` folder for the female young,
   male young and male old shapes, with average or maximum muscle and minimum
   or average weight
-- `targets/cheek`, `chin`, `eyes`, `head`, `mouth` and `expression/units` for
-  the faces, including lid closure. The exact names and amounts are in
+- `targets/asym`, `cheek`, `chin`, `eyebrows`, `eyes`, `head`, `mouth`, `nose`
+  and `expression/units` for the faces, including lid closure. The exact names and amounts are in
   `portrait` and `make` in the script.
 
-The hair paths, lashes, skin, eyes and clothes are drawn in code.
+## Skin pictures
+
+The [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html)
+list these four skins as CC0. Each matching material file in the pack also
+records the September 2020 CC0 release.
+
+| Surfer | File under `skins/` |
+| --- | --- |
+| Maya | `young_caucasian_female/young_lightskinned_female_diffuse.png` |
+| Teo | `young_caucasian_male2/young_lightskinned_male_diffuse2.png` |
+| Noa | `young_african_female/young_darkskinned_female_diffuse.png` |
+| Sal | `old_caucasian_male/old_lightskinned_male_diffuse.png` |
+
+Save the [CC0 pack](https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip)
+as `system.zip` beside the `targets` folder, outside the project. Its SHA-256 is
+`b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107`.
+The command above also makes each surfer's WebP. It needs `unzip` and
+Playwright Chromium (`pnpm exec playwright install chromium`). The generator
+reads the four files directly from the archive and paints cloth over covered
+triangles before saving. Keep the WebP and body file together when changing a
+garment boundary.
+
+The game derives colour, fine relief and roughness from these pictures.
+The pore tile, brows, lashes, eyes, hair paths and clothes are drawn in code.

@@ -4,6 +4,7 @@ import type { RiderId } from '../../sim/surf/gear.ts';
 /** The surfer's body as the file keeps it: one set of points with a full and a simple set of triangles between them. */
 export interface BodyFile {
   rider: RiderId;
+  photo?: ImageBitmap;
   lashes: number[];
   joints: Record<string, Vector3>;
   full: BufferGeometry;
@@ -76,7 +77,13 @@ function joinSeams(geometry: BufferGeometry): void {
 
 /** Every body is a separate local asset. Only the current choice is fetched. */
 export async function theBody(rider: RiderId = 'maya', signal?: AbortSignal): Promise<BodyFile> {
-  const response = await fetch(new URL(`./${rider}.bin`, import.meta.url), { signal });
-  if (!response.ok) throw new Error(`The surfer's body did not load: ${response.status}`);
-  return readBody(await response.arrayBuffer());
+  const [response, picture] = await Promise.all([
+    fetch(new URL(`./${rider}.bin`, import.meta.url), { signal }),
+    fetch(new URL(`./${rider}.webp`, import.meta.url), { signal }),
+  ]);
+  if (!response.ok || !picture.ok) throw new Error(`The surfer did not load (${response.status}, ${picture.status})`);
+  const [file, blob] = await Promise.all([response.arrayBuffer(), picture.blob()]);
+  const body = readBody(file);
+  body.photo = await createImageBitmap(blob, { imageOrientation: 'flipY', colorSpaceConversion: 'none' });
+  return body;
 }

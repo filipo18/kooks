@@ -40,6 +40,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
   uniform vec3 lip, corner, lid, lower;
   uniform int rider;
   uniform vec3 middleOfEye;
+  uniform sampler2D skinPhoto;
   ${BUMPS}
 
   vec3 body(vec3 p) { return vec3(p.xy, abs(p.z)); }
@@ -74,17 +75,6 @@ export const SUIT_FRAGMENT = /* glsl */ `
     return step(sleeve(q), 0.0) * step(1.075 + 0.5 * q.z * q.z + 0.1 * q.x, q.y) * step(q.y, 1.4);
   }
 
-  // Weathering radiates out from the outer corner and follows the lower lid.
-  float lines(vec3 p) {
-    vec2 d = vec2(p.z - eye.z, p.y - lid.y);
-    float h = d.y + 0.005 - 0.002 * sin(d.x * 91.0 + 1.0);
-    float crow = line(h + d.x * 0.29, 0.0013) + line(h + 0.001, 0.001)
-      + line(h - (d.x - 0.01) * 0.39, 0.0011);
-    float under = line(d.y + 0.014 - 11.0 * d.x * d.x, 0.0017);
-    return (crow * smoothstep(0.011, 0.02, d.x) * fade(0.026, 0.04, d.x)
-      + under * fade(0.011, 0.022, abs(d.x))) * smoothstep(eye.x - 0.035, eye.x, p.x);
-  }
-
   float height(vec3 p, float inside) {
     vec3 q = body(p);
     float h = 0.0;
@@ -100,12 +90,6 @@ export const SUIT_FRAGMENT = /* glsl */ `
       float smoothRubber = smoothPanel(q);
       h += 0.000035 * smoothRubber * sin(q.y * 1900.0);
       h += 0.0022 * (rough3(p * vec3(24.0, 30.0, 24.0)) - 0.5) * (1.0 - 0.5 * smoothRubber);
-    } else {
-      h += 0.00016 * (rough3(p * 420.0) - 0.5);
-      // Knuckles and the backs of the hands.
-      float skin = smoothstep(0.35, 0.5, along(q, elbow, hand) - 0.5);
-      h += 0.00048 * skin * (noise(p * vec3(150.0, 90.0, 150.0)) - 0.5);
-      if (rider == 3) h -= 0.00034 * lines(q);
     }
     return h;
   }
@@ -155,7 +139,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
       // Shade under the curved upper lid, leaving the lower iris in the light.
       float shadow = at.y + 0.007 * at.x * at.x;
       colour *= 0.17 + 0.83 * fade(-5.0, 8.0, shadow);
-      colour += 1.04 * line(length(at - vec2(-7.0, 3.0)), 4.7);
+
       outLook = vec4(pow(colour, vec3(1.0 / 2.2)), 0.16);
       outSlopes = vec4(0.5);
       return;
@@ -206,57 +190,42 @@ export const SUIT_FRAGMENT = /* glsl */ `
       if (rider == 1) shine += 0.18;
       shine -= 0.095 * smoothstep(0.42, 0.62, runs);
     } else {
-      float face = smoothstep(-0.02, 0.05, q.y - head.y + 0.6 * (q.x - 0.06));
-      vec3 base = rider == 0 ? vec3(0.57, 0.273, 0.166) : rider == 1 ? vec3(0.42, 0.179, 0.085)
-        : rider == 2 ? vec3(0.198, 0.071, 0.036) : vec3(0.46, 0.202, 0.11);
-      float patches = rough3(p * 45.0);
-      colour = base * (0.86 + 0.28 * patches);
-      if (rider == 1) {
-        float pec = distance(q, vec3(0.14, 1.318, 0.098));
-        colour *= mix(vec3(1.0), vec3(0.54, 0.36, 0.33), fade(0.008, 0.015, pec + 0.003 * (noise(p * 420.0) - 0.5)));
-        colour *= 1.0 - 0.24 * fade(0.002, 0.0045, pec);
-      }
-      // Blood shows through on the cheeks, nose, ears, knuckles and toes.
-      float nose = exp(-pow(distance(q, vec3(eye.x + 0.047, eye.y - 0.035, 0.0)) / 0.022, 2.0));
-      vec3 flush = q - vec3(eye.x + 0.014, eye.y - 0.035, 0.048);
-      flush.y -= 0.31 * flush.z;
-      float cheek = exp(-pow(length(flush * vec3(0.81, 1.38, 0.72)) / 0.03, 2.0));
-      float warmth = (0.25 * nose + 0.2 * cheek) * (0.7 + 0.6 * patches);
-      float ear = smoothstep(0.066, 0.078, q.z) * step(head.y - 0.02, q.y);
-      float tip = 0.0;
-      for (int i = 0; i < 5; i++) tip = max(tip, exp(-pow(distance(q, tips[i]) / 0.018, 2.0)));
-      float toe = exp(-pow(distance(q, toes + vec3(0.02, -0.01, 0.0)) / 0.045, 2.0));
-      colour = mix(colour, colour * vec3(1.22, 0.8, 0.74), clamp(warmth + 0.6 * ear + 0.7 * tip + 0.5 * toe, 0.0, 1.0));
-      // Palms and soles are paler.
-      float sole = fade(-0.8, -0.4, vOut.y) * step(q.y, 0.05);
-      colour = mix(colour, vec3(0.5, 0.28, 0.19), 0.6 * sole);
+      // Remove broad changes in lighting, keeping the colour of the lips and ears.
+      vec3 photo = textureLod(skinPhoto, vAt, 0.0).rgb;
+      vec3 average = textureLod(skinPhoto, vAt, 4.0).rgb;
+      vec3 source = rider == 0 ? vec3(0.89, 0.76, 0.66) : rider == 1 ? vec3(0.85, 0.68, 0.57)
+        : rider == 2 ? vec3(0.4, 0.24, 0.17) : vec3(0.9, 0.72, 0.57);
+      vec3 base = rider == 0 ? vec3(0.59, 0.295, 0.185) : rider == 1 ? vec3(0.43, 0.19, 0.099)
+        : rider == 2 ? vec3(0.185, 0.068, 0.036) : vec3(0.47, 0.21, 0.13);
+      float light = clamp(average.g / source.g, 0.76, 1.25);
+      vec3 reflectance = max(photo / source, 0.04) / mix(1.0, light, 0.5);
+      colour = base * pow(reflectance, vec3(2.2));
+      // High frequencies in the pigment supply the fine relief and roughness.
+      vec2 relief = vec2(
+        textureLodOffset(skinPhoto, vAt, 0.0, ivec2(-1, 0)).g - textureLodOffset(skinPhoto, vAt, 0.0, ivec2(1, 0)).g,
+        textureLodOffset(skinPhoto, vAt, 0.0, ivec2(0, -1)).g - textureLodOffset(skinPhoto, vAt, 0.0, ivec2(0, 1)).g
+      ) / source.g;
+      slope = clamp(0.48 * relief, -0.115, 0.115);
+      float grainShade = clamp((average.g - photo.g) / source.g, -0.18, 0.2);
       vec3 d = q - eye;
       float front = smoothstep(-0.027, 0.0, d.x);
-      float arch = (rider == 0 || rider == 2 ? 0.005 : 0.003) * sin((d.z + 0.009) * 106.0);
-      float y = d.y - 0.017 - arch + 0.00085 * (noise(p * 660.0) - 0.5);
-      float brow = fade(0.0014, 0.0055, abs(y) + 0.1 * max(0.0, d.z)) * fade(0.014, 0.024, abs(d.z)) * front;
-      vec3 browColour = rider == 0 ? vec3(0.104, 0.049, 0.021) : rider == 3 ? vec3(0.085, 0.069, 0.055) : vec3(0.025, 0.01, 0.005);
-      colour = mix(colour, browColour, brow * (0.76 + 0.24 * noise(vec3(q.z * 1360.0 - q.y * 530.0, 0.0, 1.0))));
+      float patches = rough3(p * 45.0);
+      colour *= 0.93 + 0.14 * patches;
+      float cheek = fade(0.008, 0.042, length((d - vec3(0.018, -0.026, 0.015)) * vec3(0.8, 1.33, 1.0)));
+      colour *= mix(vec3(1.0), vec3(1.09, 0.9, 0.88), cheek);
+      colour *= 1.0 - 0.32 * fade(0.009, 0.029, length(d * vec3(0.5, 1.4, 0.95)));
       float u = q.z / corner.z;
-      float level = mix(lip.y, corner.y, min(1.0, u * u));
-      float dy = q.y - level;
-      float cupid = 0.0014 * sin(min(u * 7.0, 3.14));
-      float lips = fade(0.76, 1.1, length(vec2(u, dy / (dy > 0.0 ? 0.0076 + cupid : 0.008)))) * front;
-      vec3 tint = rider == 0 || rider == 2 ? vec3(0.84, 0.4, 0.56) : vec3(0.79, 0.60, 0.68);
-      colour = mix(colour, base * tint, lips);
-      colour *= 1.0 - 0.66 * line(dy, 0.0019) * lips;
-      colour *= 1.0 - 0.27 * fade(0.012, 0.034, length(d * vec3(0.62, 1.4, 1.0)));
-      float crease = line(q.y - lid.y - 0.005 + 14.0 * d.z * d.z, 0.0016);
-      colour *= 1.0 - 0.31 * crease * fade(0.009, 0.02, abs(d.z)) * front;
-      float mascara = line(q.y - lid.y + 14.0 * d.z * d.z - 0.05 * d.z, 0.0026);
-      float rim = line(q.y - lower.y - 13.0 * d.z * d.z, 0.0018);
-      colour *= 1.0 - (0.84 * mascara + 0.38 * rim) * fade(0.012, 0.0165, abs(d.z)) * front;
-      if (rider == 3) {
-        float wrinkle = lines(q) + 0.5 * line(sin((d.y + d.z * d.z + 0.002 * patches) * 333.0), 0.45)
-          * fade(0.008, 0.019, abs(d.y - 0.043)) * front;
-        colour *= 1.0 - 0.28 * wrinkle;
-        colour *= 0.8 + 0.38 * rough3(p * 122.0);
-      }
+      float dy = q.y - mix(lip.y, corner.y, min(1.0, u * u));
+      float lips = fade(0.75, 1.15, length(vec2(u, dy / 0.0085))) * front;
+      colour *= 1.0 - 0.72 * line(dy, 0.0019) * lips;
+      vec3 browColour = rider == 0 ? vec3(0.104, 0.049, 0.021) : rider == 3 ? vec3(0.085, 0.069, 0.055) : vec3(0.025, 0.01, 0.005);
+      // Diffuse shadow below the individual strands on the brow ridge.
+      float t = clamp((d.z + 0.021) / 0.048, 0.0, 1.0);
+      float arch = rider == 0 ? 0.0048 : rider == 1 ? 0.003 : rider == 2 ? 0.0045 : 0.004;
+      float ridge = lid.y + 0.011 + arch * sin(t * 3.42 - 0.37) - 0.005 * pow(t, 7.0) + 0.00055 * sign(p.z);
+      float densityAtRoot = smoothstep(0.0, 0.14, t) * fade(0.73, 1.0, t) * front;
+      float rootsShade = line(p.y - ridge, (rider == 1 || rider == 3 ? 0.007 : 0.0058) * (1.0 - 0.39 * t));
+      colour = mix(colour, browColour, densityAtRoot * rootsShade * 0.75);
       float stubble = 0.0;
       if (rider == 1 || rider == 3) {
         // The moustache meets the beard at the corners, leaving the top lip clear.
@@ -269,7 +238,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
         beard = max(beard, fade(0.002, 0.01, abs(dy - 0.012 + 0.005 * u + fuzz)) * fade(0.021, 0.03, q.z));
         beard *= smoothstep(0.052, 0.08, q.x) * smoothstep(-0.064, -0.035, dy) * (1.0 - lips);
         float density = 0.37 + 0.52 * grain + 0.36 * rough3(p * 77.0);
-        stubble = beard * (rider == 1 ? min(0.97, density) : 0.14 + 0.32 * grain);
+        stubble = beard * (rider == 1 ? min(0.9, density * 0.94) : 0.14 + 0.32 * grain);
         colour = mix(colour, browColour * (0.31 + 1.9 * grain), stubble);
       }
       float hairline = eye.y - 0.045 + 0.064 * smoothstep(-0.116, -0.064, d.x) + 0.056 * smoothstep(-0.048, 0.006, d.x);
@@ -279,9 +248,13 @@ export const SUIT_FRAGMENT = /* glsl */ `
       scalp *= 1.0 - smoothstep(0.077, 0.085, q.z) * fade(eye.y + 0.005, eye.y + 0.024, q.y);
       vec3 roots = rider == 3 ? vec3(0.1, 0.085, 0.08) : browColour;
       colour = mix(colour, roots, 0.94 * max(temple * (0.6 + 0.4 * noise(p * 700.0)), scalp));
-      float freckles = smoothstep(0.76, 0.94, noise(p * 493.0)) * fade(0.026, 0.052, abs(d.y + 0.026));
-      colour *= 1.0 - 0.16 * freckles * front;
-      shine = 0.54 - 0.088 * smoothstep(0.4, 0.65, runs) - 0.012 * face + 0.056 * patches + 0.018 * lips + 0.32 * stubble;
+      // A few sun spots sit on top of the smaller freckles in the colour map.
+      float spots = smoothstep(0.74, 0.98, noise(p * 635.0) + 0.16 * (patches - 0.5));
+      float exposed = fade(0.015, 0.034, abs(d.y + 0.028)) * front * (1.0 - lips);
+      float strength = rider == 0 ? 0.31 : rider == 3 ? 0.28 : 0.14;
+      colour *= 1.0 - vec3(0.63, 0.92, 1.0) * spots * strength * exposed;
+      float tZone = fade(0.01, 0.04, q.z) * front * fade(0.044, 0.075, abs(d.y));
+      shine = 0.555 + 0.47 * grainShade - 0.056 * tZone - 0.04 * lips + 0.41 * lips * line(dy, 0.0032) + 0.28 * stubble - 0.04 * runs;
     }
     colour *= vShade;
     outLook = vec4(pow(max(colour, 0.0), vec3(1.0 / 2.2)), clamp(shine, 0.04, 1.0));

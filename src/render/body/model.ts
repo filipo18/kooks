@@ -1,55 +1,19 @@
 import {
-  Bone, BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  Skeleton as Bones, SkinnedMesh, Vector2, Vector3, type WebGLRenderer,
+  Bone, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial,
+  Skeleton as Bones, SkinnedMesh, Vector2, type Texture, type WebGLRenderer,
 } from 'three';
 import type { RiderId } from '../../sim/surf/gear.ts';
 import { Leash } from '../leash.ts';
 import { type BodyFile, theBody } from './bodyFile.ts';
 import { BONES } from './bones.ts';
+import { eyes } from './eyes.ts';
+import { eyelashes } from './lashes.ts';
 import { Hair } from './hair.ts';
 import { TIE } from './ponytail.ts';
 import { Skeleton } from './skeleton.ts';
-import { suitMaterial } from './skin.ts';
+import { prepareSkin, suitMaterial } from './skin.ts';
 
 const HEAD = BONES.indexOf('head');
-
-/** Fine tapered lashes rooted on the moving upper lid. */
-function eyelashes(body: BodyFile) {
-  const rim = body.lashes;
-  const { position } = body.full.attributes;
-  const closing = body.full.morphAttributes.position![0];
-  const points: number[] = [], blink: number[] = [];
-  const long = body.rider === 'maya' || body.rider === 'noa';
-  for (const sign of [-1, 1]) {
-    for (let k = 0; k < 64; k++) {
-      const t = (k + 0.5) / 64;
-      const at = (rim.length - 1) * t;
-      const i = Math.floor(at);
-      const along = (attribute: typeof position) => {
-        const a = new Vector3().fromBufferAttribute(attribute, rim[i]);
-        const b = new Vector3().fromBufferAttribute(attribute, rim[i + 1]);
-        const p = a.lerp(b, at - i);
-        p.z *= sign;
-        return p;
-      };
-      const root = along(position);
-      const drop = along(closing);
-      const length = (long ? 0.007 : 0.0045) * (0.85 + 0.15 * Math.sin(k * 22.7)) * Math.sin(Math.PI * t) ** 0.38;
-      const dx = (t - 0.24) * sign + 0.08 * Math.sin(k * 3);
-      for (const [f, side] of [[0, -1], [0, 1], [0.55, -0.5], [0, 1], [0.55, 0.5], [0.55, -0.5], [0.55, -0.5], [0.55, 0.5], [1, 0]]) {
-        points.push(root.x + f * length, root.y + f * length * (0.56 * f - 0.21), root.z + dx * f * length + side * 0.00029);
-        blink.push(drop.x, drop.y - f * length * 0.6, drop.z);
-      }
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
-  geometry.morphAttributes.position = [new BufferAttribute(new Float32Array(blink), 3)];
-  geometry.morphTargetsRelative = true;
-  const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: 0x261815, side: DoubleSide }));
-  mesh.matrixAutoUpdate = false;
-  return mesh;
-}
 
 /** One set of geometry, textures and bones moves between the beach, surf and rope scenes. */
 export class Model {
@@ -64,19 +28,21 @@ export class Model {
   readonly head = new Matrix4();
   private readonly bends = { value: new Float32Array(BONES.length) };
   private readonly lashes;
+  private readonly opening = { value: 0 };
   private readonly tie?: Mesh;
   private readonly bones = BONES.map(() => new Bone());
 
-  constructor(renderer: WebGLRenderer, body: BodyFile) {
+  constructor(body: BodyFile, pictures: Texture[]) {
     this.body = body;
     this.skeleton = new Skeleton(body.joints);
-    this.mesh = new SkinnedMesh(body.full, suitMaterial(renderer, body, this.bends, this.gaze, this.dry));
+    this.mesh = new SkinnedMesh(body.full, suitMaterial(body, pictures, this.bends, this.gaze, this.dry));
     this.mesh.bind(new Bones(this.bones, this.bones.map(() => new Matrix4())), new Matrix4());
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.hair = new Hair(body);
     this.leash = new Leash(body);
     this.lashes = eyelashes(body);
+    this.lashes.add(eyes(body, this.gaze, this.opening));
     if (body.rider === 'maya') {
       const band = new CylinderGeometry(0.019, 0.021, 0.013, 18);
       band.rotateZ(Math.PI / 2).translate(...TIE);
@@ -84,7 +50,7 @@ export class Model {
       this.tie.matrixAutoUpdate = false;
       this.group.add(this.tie);
     }
-    this.group.add(this.mesh, this.hair.mesh, this.leash.group, this.lashes);
+    this.group.add(this.mesh, this.hair.mesh, this.leash.group);
   }
 
   move(blink: number, beach = false): void {
@@ -98,7 +64,12 @@ export class Model {
     }
     this.lashes.matrix.copy(this.head);
     this.lashes.matrixWorldNeedsUpdate = true;
-    this.mesh.morphTargetInfluences![0] = this.lashes.morphTargetInfluences![0] = 0.09 + 0.91 * blink;
+    const closed = 0.04 + 0.96 * blink;
+    // At riding distance both lids fit in a pixel. Leave the close-up meshes off the rider.
+    if (beach && !this.lashes.parent) this.group.add(this.lashes);
+    if (!beach) this.lashes.removeFromParent();
+    this.opening.value = (this.body.joints.lid.y - this.body.joints.lower.y) * (0.45 - closed * 0.8) * 1000;
+    this.mesh.morphTargetInfluences![0] = this.lashes.morphTargetInfluences![0] = closed;
   }
 
   plain(on: boolean): void {
@@ -110,6 +81,7 @@ export class Model {
   dispose(): void {
     this.group.removeFromParent();
     (this.mesh.geometry === this.body.full ? this.body.simple : this.body.full).dispose();
+    if (!this.lashes.parent) this.group.add(this.lashes);
     this.group.traverse((child) => {
       if (!(child instanceof Mesh)) return;
       if (child instanceof SkinnedMesh) child.skeleton.dispose();
@@ -119,6 +91,8 @@ export class Model {
     });
   }
 }
+
+const nextFrame = () => new Promise<void>((ready) => requestAnimationFrame(() => setTimeout(ready, 0)));
 
 const active = new WeakMap<WebGLRenderer, Wardrobe>();
 
@@ -147,11 +121,34 @@ export class Wardrobe {
     const controller = new AbortController();
     const { signal } = controller;
     // Whoever was there stays until the next one has arrived. If that fails it is tried again, less and less often.
-    const fetchBody = (tries: number): Promise<void> => theBody(rider, signal).then((body) => {
-      if (signal.aborted) return;
-      const next = new Model(this.renderer, body);
-      this.model?.dispose();
-      this.model = next;
+    const fetchBody = (tries: number): Promise<void> => theBody(rider, signal).then(async (body) => {
+      try {
+        if (signal.aborted) return;
+        const pictures = prepareSkin(this.renderer, body);
+        const previous = this.model;
+        const stagger = previous && typeof requestAnimationFrame === 'function';
+        if (stagger) await nextFrame();
+        if (signal.aborted) {
+          pictures[0]?.renderTarget?.dispose();
+          body.full.dispose();
+          body.simple.dispose();
+          return;
+        }
+        const next = new Model(body, pictures);
+        if (stagger) await nextFrame();
+        if (signal.aborted) {
+          next.dispose();
+          return;
+        }
+        previous?.group.removeFromParent();
+        this.model = next;
+        // Keep shared shader programs alive until the first draw with the new material.
+        if (stagger) await nextFrame();
+        previous?.dispose();
+      } finally {
+        body.photo?.close();
+        delete body.photo;
+      }
     }).catch((error) => {
       if (signal.aborted) return;
       console.warn('The surfer did not load', error);
