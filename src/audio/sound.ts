@@ -17,11 +17,15 @@ export function roar({ wave, time, riderPos: [x, y, z] }: Pose): number {
 /** Notes by their number on a keyboard, how far apart they come, s, how loud, and how long each rings, s. */
 const CHIMES = {
   tick: { notes: [81], apart: 0, loud: 0.025, long: 0.09 },
+  pump: { notes: [69], apart: 0, loud: 0.05, long: 0.35 },
   move: { notes: [76, 81], apart: 0.06, loud: 0.06, long: 0.5 },
   goal: { notes: [69, 73, 76, 81], apart: 0.075, loud: 0.1, long: 0.9 },
   won: { notes: [57, 64, 69, 73, 76, 81, 85], apart: 0.1, loud: 0.1, long: 1.6 },
   lost: { notes: [64, 60, 57], apart: 0.18, loud: 0.07, long: 1 },
 };
+
+/** Good pumps in a row climb these steps, in notes above the first. */
+const CLIMB = [0, 2, 4, 7, 9, 12];
 
 /** Wind and water, made from filtered noise. Nothing to download. */
 export class Sound {
@@ -77,8 +81,13 @@ export class Sound {
     this.rumble = voice('lowpass', 90, 0.8, 0.6);
   }
 
+  /** A good pump, a little higher for each one in a row. */
+  pump(row: number): void {
+    this.chime('pump', CLIMB[Math.min(CLIMB.length, Math.max(1, row)) - 1]);
+  }
+
   /** A few soft notes for something that went well. They play over the water, and in the menu too. */
-  chime(which: keyof typeof CHIMES): void {
+  chime(which: keyof typeof CHIMES, higher = 0): void {
     const { context } = this;
     if (!context || !this.on) return;
     const { notes, apart, loud, long } = CHIMES[which];
@@ -88,7 +97,7 @@ export class Sound {
       for (const [times, share, lasts] of [[1, 1, long], [2.76, 0.28, long * 0.28]] as const) {
         const tone = context.createOscillator();
         const gain = context.createGain();
-        tone.frequency.value = 440 * 2 ** ((note - 69) / 12) * times;
+        tone.frequency.value = 440 * 2 ** ((note + higher - 69) / 12) * times;
         gain.gain.setValueAtTime(0, at);
         gain.gain.linearRampToValueAtTime(loud * share, at + 0.006);
         gain.gain.exponentialRampToValueAtTime(0.0001, at + lasts);

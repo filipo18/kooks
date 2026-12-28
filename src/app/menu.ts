@@ -5,6 +5,7 @@ import { coastMap } from './coast.ts';
 import { h, stars } from './page.ts';
 import { GEAR, NAMES, PLACES, SURFERS, TRAITS, type Traits, type Voice } from './season/cast.ts';
 import { FOR_FISH, FOR_HEAT, type News, type Progress } from './season/progress.ts';
+import { PRACTICE_IDS, practiceBefore, PRACTICES, type Drill, type Practice } from './season/practice.ts';
 import type { Run } from './season/run.ts';
 import { asks, SESSIONS, sessionsAt, type Session } from './season/sessions.ts';
 import { GIFTS, rivalOf, SAL_WINS, STORY, type Line } from './season/story.ts';
@@ -13,6 +14,8 @@ import { GIFTS, rivalOf, SAL_WINS, STORY, type Line } from './season/story.ts';
 export interface Plan {
   place: BreakId;
   session: Session | null;
+  /** Something to practise there instead. */
+  practice?: Practice;
 }
 
 export interface MenuActions {
@@ -31,6 +34,8 @@ export interface MenuActions {
 
 /** Right after a screen comes up by itself, a key pressed for the ride before it does nothing, ms. */
 const GRACE = 450;
+/** What each practice is called on a button. */
+const LEARN: Record<Practice['id'], string> = { pump: 'pumping', air: 'an air' };
 /** The names on Mo's wall that can still be read. Sal's is the thirtieth. */
 const WALL = ['Ines', 'Big Tom', 'Kalea', 'Little Tom', 'R. Okoro', 'Juno', 'Sal', 'The Postman', 'Ada', 'Nobody Special', 'Wim'];
 
@@ -167,7 +172,7 @@ export class Menu {
     }
     return h('details', { open }, h('summary', {}, 'Keys'), h('dl', {},
       row(['A', 'D'], 'Carve. D up the wave, A down. The other way round on a left'),
-      row(['W'], 'Lean forward for speed. Pump with a short S, then W'),
+      row(['W'], 'Lean forward for speed. To pump, press as you come over the top, let go to float up, and again'),
       row(['S'], 'Stall. With A or D it snaps the board round'),
       row(['Space'], 'Tuck to drive a tighter turn. Let go off the lip to fly'),
       row(['N'], 'Next wave'), row(['R'], 'Same wave again'), row(['Esc'], 'Pause')));
@@ -275,7 +280,10 @@ export class Menu {
           onclick: () => this.briefing({ place, session }),
         }, h('span', {}, session.name, session.rival ? h('small', {}, ready ? `Heat against ${NAMES[rivalOf(session.rival.who, progress.rider)]}` : `Heat. Opens with ${FOR_HEAT} stars here`) : null), stars(met));
       })),
-      open && this.button('Free surf', () => this.act.start({ place, session: null })),
+      open && h('div', { class: 'choices' },
+        this.button('Free surf', () => this.act.start({ place, session: null })),
+        ...PRACTICE_IDS.map((id) => PRACTICES[id]).filter((practice) => practice.place === place).map((practice) =>
+          this.button(`Practise ${LEARN[practice.id]}${progress.practised.has(practice.id) ? ' ✓' : ''}`, () => this.practise(practice)))),
       record ? h('p', { class: 'quiet' }, `Best wave here ${record.toFixed(1)}`) : null);
     this.put('coast', 'nothing', () => this.title(),
       coastMap(progress, place, (to) => {
@@ -307,13 +315,55 @@ export class Menu {
     this.say(before, session, goals);
   }
 
-  private who_(line: Line, session: Session): Voice {
-    if (line.who === 'rival') return rivalOf(session.rival?.who ?? 'teo', this.progress.rider);
+  /** What there is to practise, and how. */
+  private practise(practice: Practice): void {
+    const { progress } = this;
+    const plan: Plan = { place: practice.place, session: null, practice };
+    this.place = practice.place;
+    this.act.prepare(plan);
+    const card = () => this.put('briefing', this.me, () => this.coast(),
+      h('p', { class: 'lead' }, `Practice at ${PLACES[practice.place].name.replace('The', 'the')}`),
+      h('h2', {}, practice.name),
+      h('p', {}, `${practice.asks}, on as many waves as you like. There is nothing to lose here.`),
+      h('p', { class: 'tip' }, `${practice.how}.`),
+      h('div', { class: 'choices' },
+        this.button('Paddle out', () => this.act.start(plan), { 'data-first': true, class: 'main' }),
+        this.button(`${NAMES[progress.rider]}, ${GEAR[progress.board].name.replace('The', 'the')}`, () => this.gear(() => {
+          this.act.prepare(plan);
+          card();
+        }), { 'aria-label': 'Change surfer or board' }),
+        this.button('Back', () => this.coast())));
+    if (this.told.has(practice.id) || progress.practised.has(practice.id)) return card();
+    this.told.add(practice.id);
+    this.say(practice.opening, null, card);
+  }
+
+  /** The practice worked. */
+  practised({ practice }: Drill, first: boolean): void {
+    const { next } = this.progress;
+    const card = () => {
+      this.put('result', this.me, () => this.coast(practice.place),
+        h('p', { class: 'lead' }, practice.name),
+        h('h2', {}, 'You’ve got it'),
+        h('p', {}, practice.id === 'pump' ? 'It works on every wave. The faster you are at the bottom, the more you can do at the top.' : 'The same goes for every steep wave. The more speed you bring, the longer you stay up.'),
+        h('div', { class: 'choices' },
+          this.button(`Next: ${next.name}`, () => this.briefing({ place: next.place, session: next }), { 'data-first': true, class: 'main' }),
+          this.button('Keep practising', () => this.act.start({ place: practice.place, session: null, practice })),
+          this.button('The coast', () => this.coast(practice.place))));
+      this.grace = GRACE;
+    };
+    if (!first) return card();
+    this.say(practice.passed, null, card);
+    this.grace = GRACE;
+  }
+
+  private who_(line: Line, session: Session | null): Voice {
+    if (line.who === 'rival') return rivalOf(session?.rival?.who ?? 'teo', this.progress.rider);
     // Someone who has joined can be the one playing. Mo then says it for them.
     return line.who === this.progress.rider ? 'mo' : line.who;
   }
 
-  private say(lines: readonly Line[], session: Session, then: () => void, at = 0): void {
+  private say(lines: readonly Line[], session: Session | null, then: () => void, at = 0): void {
     const line = lines[at];
     if (!line) return then();
     const who = this.who_(line, session);
@@ -338,6 +388,8 @@ export class Menu {
   private goals(plan: Plan & { session: Session }): void {
     const { session, place } = plan;
     const { progress } = this;
+    const practice = practiceBefore(session.id);
+    const offered = practice && !progress.practised.has(practice.id) ? practice : null;
     this.put('briefing', this.me, () => this.coast(place),
       h('p', { class: 'lead' }, PLACES[place].name),
       h('h2', {}, session.name),
@@ -346,6 +398,7 @@ export class Menu {
       session.tip ? h('p', { class: 'tip' }, session.tip, session.tip.includes(' D') ? ' On a left, A and D swap.' : null) : null,
       h('div', { class: 'choices' },
         this.button('Paddle out', () => this.act.start(plan), { 'data-first': true, class: 'main' }),
+        offered && this.button(`Practise ${LEARN[offered.id]} first`, () => this.practise(offered)),
         this.button(`${NAMES[progress.rider]}, ${GEAR[progress.board].name.replace('The', 'the')}`, () => this.gear(() => {
           this.act.prepare(plan);
           this.goals(plan);
@@ -418,10 +471,11 @@ export class Menu {
       h('div', { class: 'choices' }, this.button('Go on', then, { 'data-first': true, class: 'main' })));
   }
 
-  pause(session: Session | null, met: readonly boolean[], roped: boolean): void {
+  pause(session: Session | null, met: readonly boolean[], roped: boolean, drill: Drill | null = null): void {
     this.put('pause', 'ride', () => this.act.resume(),
       h('h2', {}, 'Paused'),
       session && this.goalList(session, met),
+      drill && h('p', { class: 'tip' }, `${drill.practice.how}.`),
       h('div', { class: 'choices' },
         this.button('Carry on', () => this.act.resume(), { 'data-first': true, class: 'main' }),
         this.button(roped ? 'Back to the title' : 'Leave the water', () => {

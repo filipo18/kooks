@@ -16,10 +16,11 @@ import { h } from './page.ts';
 import { Panel } from './panel.ts';
 import { NAMES } from './season/cast.ts';
 import { Progress } from './season/progress.ts';
+import { Drill } from './season/practice.ts';
 import { Run, standingOf } from './season/run.ts';
 import { asks } from './season/sessions.ts';
 import { rivalOf } from './season/story.ts';
-import { again, called, callout, direction, earned, ended, hinted, paddling, standing } from './words.ts';
+import { again, called, callout, direction, earned, ended, hinted, paddling, standing, timing } from './words.ts';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = find<HTMLCanvasElement>('view');
@@ -28,6 +29,7 @@ const score = find('score');
 const told = find('told');
 const after = find('after');
 const move = find('move');
+const pushed = find('timing');
 const hint = find('hint');
 const star = find('star');
 const worth = find('worth');
@@ -35,6 +37,8 @@ const panel = find('session');
 /** The name of a move, and a goal that was met, stay up this long, ms. */
 const MOVE_SHOWN = 1500;
 const STAR_SHOWN = 3200;
+/** How a push was timed stays up this long, ms. */
+const PUSH_SHOWN = 650;
 /** What this browser remembers: the hints the player no longer needs, and the season. */
 const LEARNED = 'kooks-learned';
 const SEASON = 'kooks-season';
@@ -152,7 +156,7 @@ function start(): void {
   function pause(): void {
     if (state !== 'playing') return;
     go('paused');
-    menu.pause(game.run?.session ?? null, game.run?.met ?? [], !game.switches.surf);
+    menu.pause(game.run?.session ?? null, game.run?.met ?? [], !game.switches.surf, game.drill);
   }
 
   function toggleSettings(): void {
@@ -163,9 +167,9 @@ function start(): void {
   /** What is ready to be ridden, so that reading the goals again doesn't make the wave again. */
   let ready = '';
   /** Dresses the ride and gets its first wave going. */
-  function setOut({ place, session }: Plan, again = false): void {
+  function setOut({ place, session, practice }: Plan, again = false): void {
     const { rider, board } = progress;
-    const wanted = [place, session?.id, rider, board].join();
+    const wanted = [place, session?.id, practice?.id, rider, board].join();
     if (!again && wanted === ready) return;
     ready = wanted;
     game.switches.surf = true;
@@ -173,7 +177,7 @@ function start(): void {
     settings.refresh();
     view.dress({ rider, board, place });
     const first = session?.id.endsWith('-1') ?? true;
-    game.setOut({ place, size: session?.size ?? 0, session: Boolean(session), any: !first }, session && new Run(session));
+    game.setOut({ place, size: practice?.size ?? session?.size ?? 0, session: Boolean(session ?? practice), any: !first, rights: Boolean(practice) }, session && new Run(session), practice ? new Drill(practice) : null);
     view.rebuild(game.tuning, true);
     showWhatWorks();
     announced = undefined;
@@ -204,14 +208,14 @@ function start(): void {
     resume: () => go('playing'),
     leave() {
       if (game.run) progress.finish(game.run.result);
-      game.run = null;
+      game.run = game.drill = null;
       save();
       idle();
       go('menu');
     },
     rope() {
       ready = '';
-      game.run = null;
+      game.run = game.drill = null;
       game.finished = false;
       game.equip('maya', 'shortboard');
       settings.refresh();
@@ -240,6 +244,29 @@ function start(): void {
     sound.chime('goal');
     saveSoFar();
   };
+  let pushedAt = -Infinity;
+  game.onPush = (push) => {
+    if (state !== 'playing') return;
+    write(pushed, timing(push, push.move === 'pump' ? game.rhythm.row : 0));
+    pushed.classList.toggle('good', push.timing === 'good');
+    pushedAt = performance.now();
+    if (push.timing === 'good' && push.move === 'pump') sound.pump(game.rhythm.row);
+  };
+  let firstTime = false;
+  game.onPractised = ({ practice }) => {
+    if (state !== 'playing') return;
+    firstTime = !progress.practised.has(practice.id);
+    progress.practised.add(practice.id);
+    save();
+    write(star, `★ ${practice.asks}`);
+    starredAt = performance.now();
+    sound.chime('goal');
+  };
+  function endPractice(drill: Drill): void {
+    ready = '';
+    go('menu');
+    menu.practised(drill, firstTime);
+  }
   /** Whether the ride that just ended was the best one here. */
   let bestHere = false;
   game.onRide = ({ score: points }) => {
@@ -329,8 +356,16 @@ function start(): void {
   /** What the session panel says, so it is only made again when that changes. */
   let drawn = '';
   function drawSession(): void {
-    const { run, judge, world } = game;
-    panel.hidden = !run;
+    const { run, drill, judge, world } = game;
+    panel.hidden = !run && !drill;
+    if (drill) {
+      const { practice, have, done } = drill;
+      const now = `${practice.id} ${have}`;
+      if (now === drawn) return;
+      drawn = now;
+      panel.replaceChildren(h('p', { class: 'title' }, h('b', {}, practice.name), ' Practice'),
+        h('ul', {}, h('li', { class: done ? 'done' : null }, h('span', { class: `star${done ? ' done' : ''}`, 'aria-hidden': 'true' }, '★'), practice.asks, practice.need > 1 && h('small', {}, `${have} of ${practice.need}`))));
+    }
     if (!run) return;
     const { session, met } = run;
     const riding = judge.ride ? null : judge;
@@ -372,15 +407,19 @@ function start(): void {
       endSession(game.run);
       return;
     }
+    if (state === 'playing' && game.finished && game.drill) {
+      endPractice(game.drill);
+      return;
+    }
     view.render(game.pose, dt);
     if (state === 'playing') sound.update(game.pose);
     if (took) meter.add(took, game.physicsTime, game.physicsSteps, game.stepper.dropped);
 
-    const { pose, world, watch, visit, run } = game;
+    const { pose, world, watch, visit, run, drill } = game;
     write(speed, String(Math.round(pose.speed * 3.6)));
     write(worth, pose.wave && game.judge.seconds > 2 ? `This ride ${game.judge.soFar.toFixed(1)}` : '');
     if (!pose.kite) {
-      const text = pose.wave ? (run ? '' : standing(world, visit)) : pose.roped ? `Tow ${world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
+      const text = pose.wave ? (run || drill ? '' : standing(world, visit)) : pose.roped ? `Tow ${world.towSpeed.toFixed(1)} m/s` : 'Rope let go';
       // The kite writes here too, so this looks at the page itself.
       if (pull.textContent !== text) pull.textContent = text;
     }
@@ -391,9 +430,15 @@ function start(): void {
     write(score, points && `${points} out of 10`);
     write(told, text);
     const better = !run && (bestHere ? '. Your best here yet' : '');
-    write(after, watch.ending ? [points && ride && `${earned(ride)}${better || ''}`, again(world, visit, run, rival())].filter(Boolean).join('\n') : '');
+    write(after, watch.ending ? [points && ride && `${earned(ride)}${better || ''}`, drill?.done ? 'That’s all it takes' : again(world, visit, run, rival())].filter(Boolean).join('\n') : '');
     message.hidden = !text;
-    write(hint, !text && game.hints.now ? hinted(game.hints.now, world) : '');
+    write(hint, text ? '' : drill && !drill.done && world.mode === 'riding' ? drill.advice : game.hints.now ? hinted(game.hints.now, world) : '');
+    const fresh = now - pushedAt < PUSH_SHOWN && !watch.ending;
+    pushed.classList.toggle('shown', fresh);
+    if (fresh) {
+      const { x, y } = view.findRider(pose);
+      pushed.style.transform = `translate(${((0.5 + x / 2) * innerWidth + 46).toFixed(0)}px, ${((0.5 - y / 2) * innerHeight - 40).toFixed(0)}px)`;
+    }
     callMoves(now);
     drawSession();
   }

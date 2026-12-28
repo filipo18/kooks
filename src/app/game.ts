@@ -2,12 +2,15 @@ import { blendPose, emptyPose, readPose } from '../render/pose.ts';
 import type { Controls } from '../sim/controls.ts';
 import { applySetting, record, recordedSteps, startRecording, type Recording, type Setting } from '../sim/recording.ts';
 import { Judge, type Ride } from '../sim/surf/score.ts';
+import type { Timed } from '../sim/surf/surfer.ts';
 import { breakOf } from '../sim/surf/breaks.ts';
 import { geared, type BoardId, type RiderId } from '../sim/surf/gear.ts';
 import { defaultTuning, TUNING, type Tuning } from '../sim/tuning.ts';
 import { STEP, World, type Assists, type Switches } from '../sim/world.ts';
 import { intact, RideWatch } from '../sim/surf/rideWatch.ts';
 import { Hints } from './hints.ts';
+import { Rhythm } from './rhythm.ts';
+import type { Drill } from './season/practice.ts';
 import type { Run } from './season/run.ts';
 import type { Goal } from './season/sessions.ts';
 import { Stepper } from './stepper.ts';
@@ -35,11 +38,17 @@ export class Game {
   hints = new Hints();
   /** The session being surfed, or null for surfing freely. */
   run: Run | null = null;
-  /** The last wave of the session has been ridden and read. Nothing moves until the next setOut(). */
+  /** What is being practised, or null. Never together with a session. */
+  drill: Drill | null = null;
+  readonly rhythm = new Rhythm();
+  /** The last wave of the session or the practice has been ridden and read. Nothing moves until the next setOut(). */
   finished = false;
   /** Called with every goal of the session the moment it is met, and with every ride the moment it is over. */
   onGoals: (goals: Goal[]) => void = () => {};
   onRide: (ride: Ride) => void = () => {};
+  /** Called with every pump or air as it is made, and when a practice has worked often enough. */
+  onPush: (timed: Timed) => void = () => {};
+  onPractised: (drill: Drill) => void = () => {};
   /** Time the last frame spent on physics, ms, and how many steps it ran. */
   physicsTime = 0;
   physicsSteps = 0;
@@ -78,14 +87,16 @@ export class Game {
     return [world, startRecording(this.tuning, this.assists, seed, this.switches)];
   }
 
-  /** The first wave somewhere, with nothing ridden yet. With a run it is a session, and otherwise it goes on for ever. */
-  setOut(trip: Trip = { place: null }, run: Run | null = null): void {
+  /** The first wave somewhere, with nothing ridden yet. With a run or a drill it ends some time, and otherwise it goes on for ever. */
+  setOut(trip: Trip = { place: null }, run: Run | null = null, drill: Drill | null = null): void {
     // Whatever was being ridden is left without a word: it belongs to nothing any more.
     this.judge = new Judge();
     this.visit = new Visit(undefined, trip);
     this.run = run;
+    this.drill = drill;
     this.finished = false;
-    this.hints.on = true;
+    // A practice says what to do by itself.
+    this.hints.on = !drill;
     this.newRide();
     this.waves.forget();
   }
@@ -98,7 +109,7 @@ export class Game {
   /** The same wave from the start, with the settings as they are now. */
   newRide(): void {
     this.leave();
-    if (this.run?.over) {
+    if (this.run?.over || this.drill?.done) {
       this.finished = true;
       return;
     }
@@ -174,6 +185,10 @@ export class Game {
         this.rideAgain(this.run);
         break;
       }
+      if (this.drill && controls.restart) {
+        this.newRide();
+        break;
+      }
       if (!controls.restart && this.world.wave && (this.watch.again || this.world.restartDue) && this.visit.movesOn) {
         this.nextWave();
         break;
@@ -191,7 +206,10 @@ export class Game {
       this.judge.look(this.world, this.watch.ending);
       this.tell(before);
       if (this.run && !this.judge.ride) this.meet(this.run.look(this.judge.seconds, this.judge.moves, this.side));
-      this.hints.look(this.world, controls, this.judge);
+      const timed = this.rhythm.look(this.world);
+      if (timed) this.onPush(timed);
+      if (this.drill?.look(timed, this.judge.moves)) this.onPractised(this.drill);
+      this.hints.look(this.world, controls, this.judge, timed);
       [this.before, this.now] = [this.now, this.before];
       readPose(this.world, this.now);
     }
