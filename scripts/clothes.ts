@@ -53,6 +53,12 @@ function relax({ v, suit, near, normal, rider }: Pattern) {
       const arc = centre - 1.45 * z * z - 1.96 * (y - 1.29) ** 2 + (rider === 'sal' ? 0.005 : 0.009) * span;
       outer[0] += (arc - x) * cover;
     }
+    // A short gusset drops between the legs, below the crease of the seat.
+    if (rider === 'maya') {
+      const centre = bell(z, 0.064) * smooth(0, 0.073, suit[i]) * smooth(0.94, 0.821, y);
+      outer[1] -= 0.039 * centre;
+      outer[2] *= 1 - 0.58 * centre;
+    }
     return outer;
   });
 }
@@ -65,13 +71,17 @@ function shorts(p: P, joints: Record<string, P>): P {
   const free = smooth(0.032, 0.16, waist);
   const hang = smooth(0.92, 0.73, y);
   const centre = lerp(joints.hipR, joints.kneeR, (joints.hipR[1] - y) / (joints.hipR[1] - joints.kneeR[1]));
+  // The thigh is fuller at the front and along the inseam than at the outside.
+  centre[0] += 0.012 * hang;
+  centre[2] -= 0.017 * hang;
   const dx = x - centre[0], dz = Math.abs(z) - centre[2];
   const a = Math.atan2(dz, dx);
   const fall = 0.84 - y;
-  const pleat = (0.008 * Math.cos(a * 6 + 4 * fall + sign) + 0.005 * Math.cos(a * 9 - fall * 7)) * hang;
-  const depth = 0.104 + pleat + 0.004 * bell(fall - 0.1 - 0.03 * Math.sin(a), 0.024);
-  const lower: P = [centre[0] + depth * Math.cos(a), y - 0.009 * hang,
-    sign * (centre[2] + (0.098 + pleat + 0.004 * Math.sin(fall * 29 + a * 2)) * Math.sin(a))];
+  const hem = smooth(0.78, 0.64, y);
+  const pleat = (0.008 * Math.cos(a * 6 + 4 * fall + sign) + 0.005 * Math.cos(a * 9 - fall * 7)) * hang * (1 - 0.78 * hem);
+  const depth = 0.104 - 0.018 * hem + pleat + 0.004 * bell(fall - 0.1 - 0.03 * Math.sin(a), 0.024);
+  const lower: P = [centre[0] + depth * Math.cos(a), y - 0.009 * hang - 0.036 * hem,
+    sign * (centre[2] + (0.098 - 0.018 * hem + pleat + 0.004 * Math.sin(fall * 29 + a * 2)) * Math.sin(a))];
   const run = Math.abs(z) - 0.092 - 0.23 * waist;
   const ridge = 0.01 * bell(run, 0.023) + 0.008 * bell(run + 0.055 - 0.17 * waist, 0.015)
     - 0.005 * bell(run - 0.025, 0.016) + 0.004 * bell(waist - 0.15 + Math.abs(z) * 0.28, 0.017) * smooth(0.036, 0.106, Math.abs(z));
@@ -136,17 +146,29 @@ export function dress(pattern: Pattern, points: Point[], source: number[]) {
   const { v, weights, suit, joints, rider } = pattern;
   const shell = relax(pattern);
   const cloth = (p: P) => rider === 'teo' ? shorts(p, joints) : waistFold(p);
+  if (rider === 'teo') {
+    // Inside the opening the leg moves with the thigh. Give the knee its full
+    // range of motion below the hem, where it is clear of the loose fabric.
+    for (const [i, p] of v.entries()) {
+      if (p[1] < 0.565 || p[1] > 0.69) continue;
+      const side = p[2] > 0 ? 'R' : 'L';
+      const share = smooth(0.565, 0.605, p[1]);
+      const back = 0.14 * smooth(0, -0.058, p[0] - joints.kneeR[0]);
+      weights[i] = blend(weights[i], new Map([['thigh2' + side, 1 - back], ['kneeHalf' + side, back]]), share);
+    }
+  }
   const skin = v.slice();
   for (let i = 0; i < v.length; i++) if (suit[i] > 0) v[i] = shell[i];
-  // The loose hem turns with the thigh. Pulling it toward the shin collapses the inside when crouching.
+  // The hem follows the thigh. On a bend the back rides up with the knee fold
+  // and the front panel draws in toward the hip.
   const hang = (p: P, of: Weights) => {
     if (rider !== 'teo' || p[1] > 0.78) return of;
     const share = smooth(0.78, 0.665, p[1]);
-    const thigh = p[2] > 0 ? 'thigh2R' : 'thigh2L';
-    const result = new Map<string, number>();
-    for (const [bone, w] of of) result.set(bone, (1 - share) * w);
-    result.set(thigh, (result.get(thigh) ?? 0) + share);
-    return result;
+    const side = p[2] > 0 ? 'R' : 'L';
+    const dx = p[0] - joints.kneeR[0];
+    const back = 0.14 * smooth(0, -0.084, dx) * smooth(0.66, 0.6, p[1]);
+    const front = 0.012 * smooth(0, 0.078, dx);
+    return blend(of, new Map([['thigh2' + side, 1 - back - front], ['kneeHalf' + side, back], ['hipHalf' + side, front]]), share);
   };
   const index: number[] = [];
   const cuts = new Map<string, number[]>();
@@ -170,8 +192,8 @@ export function dress(pattern: Pattern, points: Point[], source: number[]) {
     const drape = hang(path[0], of);
     if (leg) {
       // Turn the fabric up inside the open hem. The leg runs on into its shadow.
-      const inside = lerp(path[0], inner, 0.085);
-      path.push(inside, add(inside, [0, 0.046, 0]), add(inner, [0, 0.052, 0]));
+      const inside = lerp(path[0], [inner[0], path[0][1], inner[2]], 0.045);
+      path.push(inside, add(inside, [0, 0.035, 0]));
     }
     path.push(inner);
     const pair = [extra(inner, of, -0.0005, uv, 0), extra(outer, of, 0.0005, uv, 2)];
