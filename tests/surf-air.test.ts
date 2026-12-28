@@ -182,20 +182,20 @@ test('a short turn toward shore at take-off still lands on the Widow', () => {
 });
 
 test('shifting weight at release rules out a launch, even as the weight crosses the middle', () => {
-  const pump = riding('jetty', 0, 'maya', 'shortboard');
+  const shift = riding('jetty', 0, 'maya', 'shortboard');
   let pushed = false;
   let clear = 0;
-  script(pump, 360, (i) => ({
+  script(shift, 360, (i) => ({
     trim: i < 144 ? 1 : i < 175 ? 0 : i < 205 ? -1 : 1,
-    edge: i >= 144 && i < 216 ? pump.wave!.side : 0,
+    edge: i >= 144 && i < 216 ? shift.wave!.side : 0,
     crouch: i >= 144 && i < 216,
   }), (i) => {
-    pushed ||= pump.surfer!.pushingOff;
-    if (i > 216) clear = Math.max(clear, pump.telemetry.clearance);
+    pushed ||= shift.surfer!.pushingOff;
+    if (i > 216) clear = Math.max(clear, shift.telemetry.clearance);
   });
   expect(pushed).toBe(false);
   expect(clear).toBeLessThan(0.1);
-  expect(pump.surfer!.timed).toBeNull();
+  expect(shift.surfer!.timed).toBeNull();
 
   const slow = riding('jetty', 0, 'maya', 'shortboard', { surfKeys: 4 });
   pushed = false;
@@ -222,7 +222,7 @@ test('a landing has to climb again before the next air', () => {
   expect(pushes).toEqual([198]);
 });
 
-test('pumping between turns never pushes off', () => {
+test('compressing between turns never pushes off', () => {
   for (const id of ['jetty', 'widow'] as const) {
     const w = new World({ switches: { surf: true }, seed: waveSeed(id, 0) });
     const player = new KeySurfer({ pump: true });

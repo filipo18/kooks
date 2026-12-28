@@ -967,7 +967,7 @@ export class World {
     const buried = this.surfer ? smoothstep(RAIL_DIGS, RAIL_HOLDS, Math.acos(clamp(dot([rot[3], rot[4], rot[5]], this.surfer.n), -1, 1))) : 0;
     // A sliding tail pushes a fan of water sideways, spending speed in the snap.
     const skid = this.surfer ? Math.max(0, -this.trim) * Math.abs(this.edge) * smoothstep(0.18, 0.6, Math.abs(this.telemetry.slide)) : 0;
-    const sprayDrag = this.surfer && this.mode === 'riding' ? t.surfDrag * (1 - 0.65 * Math.max(0, this.trim)) : 0;
+    const sprayDrag = this.surfer && this.mode === 'riding' ? t.surfDrag * (1 - this.surfer.sprayReduction(this.trim)) : 0;
     const planing = t.planingLift + (t.surfLift - t.planingLift) * buried;
     let lift = 0;
     let lowest = Infinity;
