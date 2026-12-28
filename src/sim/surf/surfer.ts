@@ -84,6 +84,11 @@ export class Surfer {
     return Math.max(0, 0.65 * trim * this.pressure, 0.98 * this.glide);
   }
 
+  /** A change of rail here can come from the legs alone. */
+  get onPumpLine(): boolean {
+    return this.held > 0 || this.light > 0;
+  }
+
   get pushingOff(): boolean {
     return this.launch > TUCK;
   }
