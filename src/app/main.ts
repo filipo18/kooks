@@ -3,6 +3,7 @@ import { Sound } from '../audio/sound.ts';
 import { Keyboard } from '../input/keyboard.ts';
 import { View } from '../render/view.ts';
 import { neutralControls } from '../sim/controls.ts';
+import { clamp } from '../sim/math.ts';
 import type { Setting } from '../sim/recording.ts';
 import { BREAK_IDS, type BreakId } from '../sim/surf/breaks.ts';
 import { BOARD_IDS, RIDER_IDS, type BoardId, type RiderId } from '../sim/surf/gear.ts';
@@ -10,12 +11,13 @@ import { defaultTuning } from '../sim/tuning.ts';
 import { Game } from './game.ts';
 import { Hints, type Hint } from './hints.ts';
 import { KiteReadout } from './kiteReadout.ts';
-import { Menu, type Plan } from './menu.ts';
+import { Menu } from './menu.ts';
 import { Meter } from './meter.ts';
 import { h } from './page.ts';
 import { Panel } from './panel.ts';
 import { NAMES } from './season/cast.ts';
 import { Progress } from './season/progress.ts';
+import { tripFor, type Plan } from './season/plan.ts';
 import { Drill } from './season/practice.ts';
 import { Run, standingOf } from './season/run.ts';
 import { asks } from './season/sessions.ts';
@@ -176,11 +178,11 @@ function start(): void {
     game.equip(rider, board);
     settings.refresh();
     view.dress({ rider, board, place });
-    const first = session?.id.endsWith('-1') ?? true;
-    game.setOut({ place, size: practice?.size ?? session?.size ?? 0, session: Boolean(session ?? practice), any: !first, rights: Boolean(practice) }, session && new Run(session), practice ? new Drill(practice) : null);
+    game.setOut(tripFor({ place, session, practice }), session && new Run(session), practice ? new Drill(practice) : null);
     view.rebuild(game.tuning, true);
     showWhatWorks();
     announced = undefined;
+    movedAt = starredAt = -Infinity;
     drawn = '';
   }
 
@@ -245,6 +247,7 @@ function start(): void {
     saveSoFar();
   };
   let pushedAt = -Infinity;
+  let rode = -1;
   game.onPush = (push) => {
     if (state !== 'playing') return;
     write(pushed, timing(push, push.move === 'pump' ? game.rhythm.row : 0));
@@ -258,6 +261,7 @@ function start(): void {
     firstTime = !progress.practised.has(practice.id);
     progress.practised.add(practice.id);
     save();
+    game.hints.know(practice.id);
     write(star, `★ ${practice.asks}`);
     starredAt = performance.now();
     sound.chime('goal');
@@ -273,7 +277,7 @@ function start(): void {
     bestHere = false;
     // Every wave of a session is kept, even if the page is closed before the last one.
     if (state === 'playing' && game.run && points !== null) saveSoFar();
-    if (state !== 'playing' || game.run || !game.place || points === null) return;
+    if (state !== 'playing' || game.run || game.drill || !game.place || points === null) return;
     bestHere = progress.records.has(game.place);
     bestHere = progress.surfed(game.place, points) && bestHere;
     save();
@@ -433,11 +437,17 @@ function start(): void {
     write(after, watch.ending ? [points && ride && `${earned(ride)}${better || ''}`, drill?.done ? 'That’s all it takes' : again(world, visit, run, rival())].filter(Boolean).join('\n') : '');
     message.hidden = !text;
     write(hint, text ? '' : drill && world.mode === 'riding' ? drill.advice : game.hints.now ? hinted(game.hints.now, world) : '');
+    // What was said on the last ride has nothing to do with this one.
+    if (world.restarts !== rode) pushedAt = -Infinity;
+    rode = world.restarts;
     const fresh = now - pushedAt < PUSH_SHOWN && !watch.ending;
     pushed.classList.toggle('shown', fresh);
     if (fresh) {
       const { x, y } = view.findRider(pose);
-      pushed.style.transform = `translate(${((0.5 + x / 2) * innerWidth + 46).toFixed(0)}px, ${((0.5 - y / 2) * innerHeight - 40).toFixed(0)}px)`;
+      const [across, down, wide] = [(0.5 + x / 2) * innerWidth, (0.5 - y / 2) * innerHeight - 40, pushed.offsetWidth];
+      // Behind the surfer, or on the other side where there is no room for it.
+      const left = across + 46 + wide > innerWidth - 8 ? across - 46 - wide : across + 46;
+      pushed.style.transform = `translate(${Math.max(8, left).toFixed(0)}px, ${clamp(down, 8, innerHeight - 40).toFixed(0)}px)`;
     }
     callMoves(now);
     drawSession();

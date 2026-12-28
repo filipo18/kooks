@@ -115,6 +115,7 @@ export class Game {
     }
     [this.world, this.recording] = this.begin(this.world.restarts + 1);
     this.stepper.reset();
+    this.drill?.begin();
     this.scored = this.run?.scores.length ?? 0;
   }
 

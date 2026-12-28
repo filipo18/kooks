@@ -4,19 +4,12 @@ import { BOARD_IDS, RIDER_IDS, type BoardId, type RiderId } from '../sim/surf/ge
 import { coastMap } from './coast.ts';
 import { h, stars } from './page.ts';
 import { GEAR, NAMES, PLACES, SURFERS, TRAITS, type Traits, type Voice } from './season/cast.ts';
+import type { Plan } from './season/plan.ts';
 import { FOR_FISH, FOR_HEAT, type News, type Progress } from './season/progress.ts';
 import { PRACTICE_IDS, practiceBefore, PRACTICES, type Drill, type Practice } from './season/practice.ts';
 import type { Run } from './season/run.ts';
 import { asks, SESSIONS, sessionsAt, type Session } from './season/sessions.ts';
 import { GIFTS, rivalOf, SAL_WINS, STORY, type Line } from './season/story.ts';
-
-/** Where the player wants to go. Without a session they surf there freely. */
-export interface Plan {
-  place: BreakId;
-  session: Session | null;
-  /** Something to practise there instead. */
-  practice?: Practice;
-}
 
 export interface MenuActions {
   /** Gets a wave ready while the player reads. */
@@ -51,6 +44,8 @@ export class Menu {
   private readonly act: MenuActions;
   private place: BreakId;
   private back: (() => void) | null = null;
+  /** The session that sent the player to practise first, to go back to. */
+  private meant: Session | null = null;
   private readonly told = new Set<string>();
   private readonly down = new Set<string>();
   /** Keys that were already held when this screen came up. They have to be let go before they count. */
@@ -316,12 +311,14 @@ export class Menu {
   }
 
   /** What there is to practise, and how. */
-  private practise(practice: Practice): void {
+  private practise(practice: Practice, meant: Session | null = null): void {
     const { progress } = this;
+    this.meant = meant;
+    const back = () => (meant ? this.briefing({ place: meant.place, session: meant }) : this.coast());
     const plan: Plan = { place: practice.place, session: null, practice };
     this.place = practice.place;
     this.act.prepare(plan);
-    const card = () => this.put('briefing', this.me, () => this.coast(),
+    const card = () => this.put('briefing', this.me, back,
       h('p', { class: 'lead' }, `Practice at ${PLACES[practice.place].name.replace('The', 'the')}`),
       h('h2', {}, practice.name),
       h('p', {}, `${practice.asks}, on as many waves as you like. There is nothing to lose here.`),
@@ -332,7 +329,7 @@ export class Menu {
           this.act.prepare(plan);
           card();
         }), { 'aria-label': 'Change surfer or board' }),
-        this.button('Back', () => this.coast())));
+        this.button('Back', back)));
     if (this.told.has(practice.id) || progress.practised.has(practice.id)) return card();
     this.told.add(practice.id);
     this.say(practice.opening, null, card);
@@ -340,7 +337,7 @@ export class Menu {
 
   /** The practice worked. */
   practised({ practice }: Drill, first: boolean): void {
-    const { next } = this.progress;
+    const next = this.meant ?? this.progress.next;
     const card = () => {
       this.put('result', this.me, () => this.coast(practice.place),
         h('p', { class: 'lead' }, practice.name),
@@ -385,6 +382,11 @@ export class Menu {
       h('span', { class: `star${met[i] ? ' done' : ''}${fresh[i] ? ' fresh' : ''}`, 'aria-label': met[i] ? 'Done' : 'To do', role: 'img' }, '★'), asks(goal, this.rivalName(session)))));
   }
 
+  /** How to do what a session asks for. */
+  private tip({ tip }: Session): HTMLElement | null {
+    return tip ? h('p', { class: 'tip' }, tip, tip.includes(' D') ? ' On a left, A and D swap.' : null) : null;
+  }
+
   private goals(plan: Plan & { session: Session }): void {
     const { session, place } = plan;
     const { progress } = this;
@@ -395,10 +397,10 @@ export class Menu {
       h('h2', {}, session.name),
       h('p', {}, session.rival ? `${session.waves} waves each. The best two count.` : `${session.waves} waves. Do the first to get through.`),
       this.goalList(session, progress.goals(session.id)),
-      session.tip ? h('p', { class: 'tip' }, session.tip, session.tip.includes(' D') ? ' On a left, A and D swap.' : null) : null,
+      this.tip(session),
       h('div', { class: 'choices' },
         this.button('Paddle out', () => this.act.start(plan), { 'data-first': true, class: 'main' }),
-        offered && this.button(`Practise ${LEARN[offered.id]} first`, () => this.practise(offered)),
+        offered && this.button(`Practise ${LEARN[offered.id]} first`, () => this.practise(offered, session)),
         this.button(`${NAMES[progress.rider]}, ${GEAR[progress.board].name.replace('The', 'the')}`, () => this.gear(() => {
           this.act.prepare(plan);
           this.goals(plan);
@@ -429,7 +431,7 @@ export class Menu {
         session.rival ? this.board(run, name) : h('p', {}, `Best wave ${run.best.toFixed(1)} of 10`),
         Boolean(session.rival) && !won && run.tied && h('p', {}, `That’s not enough. ${name} keeps it until you score more.`),
         this.goalList(session, progress.goals(session.id), news.stars),
-        !won && Boolean(session.tip) && h('p', { class: 'tip' }, session.tip),
+        !won && this.tip(session),
         gifts.length > 0 && h('ul', { class: 'gifts' }, ...gifts.map((gift) => h('li', {}, gift))),
         h('div', { class: 'choices' },
           onwards && this.button(`Next: ${next.name}`, () => this.briefing({ place: next.place, session: next }), { 'data-first': true, class: 'main' }),

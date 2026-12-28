@@ -78,6 +78,11 @@ export class Hints {
     this.learned = learned;
   }
 
+  /** The player has learned this somewhere else. */
+  know(hint: Hint): void {
+    this.tick(hint);
+  }
+
   /** Call after every step. */
   look({ wave, mode, restarts, time, boardPos, boardVel, telemetry }: World, controls: Controls, judge: Judge, timed: Timed | null = null): void {
     if (!this.on || !wave) {

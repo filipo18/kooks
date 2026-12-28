@@ -1,6 +1,7 @@
 import type { BreakId } from '../../sim/surf/breaks.ts';
 import type { Move } from '../../sim/surf/score.ts';
 import type { Timed } from '../../sim/surf/surfer.ts';
+import { STEP } from '../../sim/world.ts';
 import type { Line } from './story.ts';
 
 export const PRACTICE_IDS = ['pump', 'air'] as const;
@@ -55,6 +56,9 @@ const ADVICE: Record<Timed['move'], Record<Timed['timing'], string>> = {
   },
 };
 
+/** How to land is said for this long after leaving the water, s. */
+const LANDING = 2;
+
 /** One go at a practice. */
 export class Drill {
   readonly practice: Practice;
@@ -62,6 +66,8 @@ export class Drill {
   /** What to do, or what to do differently after the last try. */
   advice: string;
   private moves = 0;
+  /** Seconds the advice still holds. */
+  private holds = Infinity;
 
   constructor(practice: Practice) {
     this.practice = practice;
@@ -70,6 +76,17 @@ export class Drill {
 
   get done(): boolean {
     return this.have >= this.practice.need;
+  }
+
+  /** A new wave begins. What worked still counts, and what was said about the last try no longer helps. */
+  begin(): void {
+    this.moves = 0;
+    this.explain();
+  }
+
+  private explain(): void {
+    this.holds = Infinity;
+    this.advice = this.practice.how;
   }
 
   /** Call after every step, with a push that was just made and the moves of this wave. Returns whether that was the last one it took. */
@@ -81,7 +98,10 @@ export class Drill {
     const more = id === 'air' ? landed : timed?.move === 'pump' && timed.timing === 'good' ? 1 : 0;
     this.have = Math.min(need, this.have + more);
     if (this.done) this.advice = 'That’s it. Enjoy the wave, or press N to go back';
-    else if (timed?.move === id) this.advice = ADVICE[id][timed.timing];
+    else if (timed?.move === id) {
+      this.advice = ADVICE[id][timed.timing];
+      this.holds = id === 'air' && timed.timing === 'good' ? LANDING : Infinity;
+    } else if ((this.holds -= STEP) <= 0) this.explain();
     return this.done && !done;
   }
 }

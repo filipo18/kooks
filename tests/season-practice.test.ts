@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { Game } from '../src/app/game.ts';
+import { Hints, type Hint } from '../src/app/hints.ts';
 import { Rhythm } from '../src/app/rhythm.ts';
+import { tripFor } from '../src/app/season/plan.ts';
 import { Drill, practiceBefore, PRACTICES, PRACTICE_IDS } from '../src/app/season/practice.ts';
 import { Progress } from '../src/app/season/progress.ts';
 import { SESSIONS, sessionCalled } from '../src/app/season/sessions.ts';
@@ -95,6 +97,13 @@ test('each practice comes before the session it is for, at the same break, in wo
   expect(practiceBefore(SESSIONS[0].id)).toBeNull();
 });
 
+test('what a practice taught is not hinted at again', () => {
+  let saved: Hint[] = [];
+  const hints = new Hints(['speed'], () => (saved = [...hints.done]));
+  hints.know('pump');
+  expect(saved).toEqual(['speed', 'pump']);
+});
+
 test('what was practised is kept, and a season saved before there was any still loads', () => {
   const progress = Progress.load('{"version":1,"begun":true,"rider":"teo","board":"door","met":{"nursery-1":3},"records":{}}');
   expect(progress.stars).toBe(2);
@@ -105,8 +114,44 @@ test('what was practised is kept, and a season saved before there was any still 
   for (const junk of ['"pump"', '7', '{"pump":1}', '["moon",null]']) expect(Progress.load(`{"version":1,"practised":${junk}}`).practised.size).toBe(0);
 });
 
+test('what was said about a landing is gone once it is over, and on the next wave', () => {
+  const drill = new Drill(PRACTICES.air);
+  const { how } = PRACTICES.air;
+  const wait = (seconds: number, moves: Move[] = []) => {
+    for (let i = 0; i < seconds * 120; i++) drill.look(null, moves);
+  };
+  drill.look(push('good', 'air'), [turn]);
+  wait(1, [turn]);
+  expect(drill.advice).toMatch(/land/);
+  wait(1.5, [turn]);
+  expect(drill.advice).toBe(how);
+  drill.look(push('late', 'air'), [turn]);
+  wait(5, [turn]);
+  expect(drill.advice).toMatch(/^Late/);
+  drill.begin();
+  expect(drill.advice).toBe(how);
+  // The same landing is not counted again when the words change.
+  const twice = new Drill({ ...PRACTICES.air, need: 2 });
+  twice.look(push('good', 'air'), []);
+  for (let i = 0; i < 400; i++) twice.look(null, [air]);
+  expect(twice.have).toBe(1);
+  twice.begin();
+  twice.look(null, [air]);
+  expect(twice.done).toBe(true);
+  twice.begin();
+  expect(twice.look(null, [])).toBe(false);
+  expect(twice.advice).toMatch(/press N/);
+});
+
+test('the waves for each plan are the ones it asks for', () => {
+  expect(tripFor({ place: 'jetty', session: null, practice: PRACTICES.air })).toEqual({ place: 'jetty', size: 1, session: true, any: false, rights: true });
+  expect(tripFor({ place: 'nursery', session: SESSIONS[0] })).toEqual({ place: 'nursery', size: 0, session: true, any: false, rights: false });
+  expect(tripFor({ place: 'jetty', session: SESSIONS[7] })).toEqual({ place: 'jetty', size: 1, session: true, any: true, rights: false });
+  expect(tripFor({ place: 'point', session: null })).toEqual({ place: 'point', size: 0, session: false, any: false, rights: false });
+});
+
 test('the waves of a practice all break right', () => {
-  const visit = new Visit(random(4), { place: 'jetty', size: 1, session: true, rights: true });
+  const visit = new Visit(random(4), tripFor({ place: 'jetty', session: null, practice: PRACTICES.air }));
   for (let i = 0; i < 10; i++) {
     expect(breakOf(visit.seed)).toBe('jetty');
     expect(waveLike(visit.seed).side).toBe(1);
