@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
-import { Line3, type MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Line3, Mesh, type MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { expect, test, vi } from 'vitest';
 import { footingAt } from '../src/render/boardMesh.ts';
 import { resting } from '../src/render/body/beach.ts';
@@ -119,6 +119,22 @@ test('a late response cannot replace the last surfer, and switching frees the pr
   model.hair.closeUp(true);
   const portrait = vi.spyOn(model.hair.mesh.geometry, 'dispose');
   const bones = vi.spyOn(model.mesh.skeleton, 'dispose');
+  model.skeleton.solve(resting(model.skeleton, 'noa', 0));
+  model.move(0, true, [0, 0, 0, 1]);
+  const lashes: Mesh[] = [];
+  model.group.traverse(part => {
+    if (part instanceof Mesh && part !== model.mesh && part.geometry.morphAttributes.position) lashes.push(part);
+  });
+  expect(lashes).toHaveLength(1);
+  expect(lashes[0].morphTargetInfluences).toBe(model.mesh.morphTargetInfluences);
+  const details: { dispose(): void }[] = [];
+  lashes[0].traverse(part => {
+    if (part instanceof Mesh) details.push(part.geometry, part.material);
+  });
+  expect(details).toHaveLength(6);
+  for (const resource of details) vi.spyOn(resource, 'dispose');
+  model.move(0);
+  expect(lashes[0].parent).toBeNull();
   vi.mocked(theBody).mockResolvedValueOnce(readBody(file('sal')));
   await figure.wear('sal');
   expect(freed).toHaveBeenCalledOnce();
@@ -126,6 +142,7 @@ test('a late response cannot replace the last surfer, and switching frees the pr
   expect(hair).toHaveBeenCalledOnce();
   expect(portrait).toHaveBeenCalledOnce();
   expect(bones).toHaveBeenCalledOnce();
+  for (const resource of details) expect(resource.dispose).toHaveBeenCalledOnce();
   expect(wardrobe.model?.body.rider).toBe('sal');
 });
 

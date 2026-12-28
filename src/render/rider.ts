@@ -2,6 +2,7 @@ import { Group, Matrix4, Quaternion, Vector3, type WebGLRenderer } from 'three';
 import { clamp, smoothstep } from '../sim/math.ts';
 import { ARMS_REACH, DRAWN_LOWER, FOOT_SPREAD, HELD_AT, STANCE_CENTRE } from '../sim/world.ts';
 import { attention } from './body/beach.ts';
+import { Face } from './body/face.ts';
 import { Wardrobe } from './body/model.ts';
 import { settle } from './body/settle.ts';
 import { joint, Skeleton } from './body/skeleton.ts';
@@ -55,6 +56,9 @@ export class RiderFigure {
   protected get skeleton() { return this.wardrobe.model?.skeleton; }
   protected get mesh() { return this.wardrobe.model?.mesh; }
   protected get hair() { return this.wardrobe.model?.hair; }
+  protected covered = 0;
+  private readonly face = new Face();
+  private wave: Pose['wave'] = null;
   protected time = 0;
   /** Time since the last picture, s. */
   protected took = 0;
@@ -109,7 +113,9 @@ export class RiderFigure {
     const model = this.take();
     this.time += dt;
     this.took = dt;
-    this.fresh = pose.restarts !== this.restarts;
+    this.fresh = pose.restarts !== this.restarts || this.wave !== pose.wave;
+    this.wave = pose.wave;
+    this.covered = 0;
     this.restarts = pose.restarts;
     const ground = groundOf(pose, originX);
     const holding = pose.mode === 'riding' && pose.roped;
@@ -146,7 +152,7 @@ export class RiderFigure {
     if (this.leashed) {
       const eyes = attention(this.rider, pose.time);
       model.gaze.value.set(eyes.x * 0.33 - 6 * pose.edge, eyes.y * 0.33).multiplyScalar(0.07 / 180);
-      model.move(eyes.blink);
+      model.move(eyes.blink, false, this.face.react(pose, this.covered, this.fresh, dt));
     } else model.move(0);
     model.hair.follow(model.head, ground.middle, pose.riderPos, this.fresh, dt);
     if (this.leashed) model.leash.follow(skeleton, ground, pose, this.fresh, dt);

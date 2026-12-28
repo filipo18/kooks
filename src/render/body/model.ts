@@ -6,6 +6,7 @@ import type { RiderId } from '../../sim/surf/gear.ts';
 import { Leash } from '../leash.ts';
 import { type BodyFile, theBody } from './bodyFile.ts';
 import { BONES } from './bones.ts';
+import { CALM, type Feeling } from './face.ts';
 import { eyes } from './eyes.ts';
 import { eyelashes } from './lashes.ts';
 import { Hair } from './hair.ts';
@@ -53,7 +54,7 @@ export class Model {
     this.group.add(this.mesh, this.hair.mesh, this.leash.group);
   }
 
-  move(blink: number, beach = false): void {
+  move(blink: number, beach = false, feeling: Feeling = CALM): void {
     this.hair.closeUp(beach);
     this.dry.value = beach ? 0.235 : 0;
     this.skeleton.move(this.bones, this.bends.value);
@@ -64,12 +65,23 @@ export class Model {
     }
     this.lashes.matrix.copy(this.head);
     this.lashes.matrixWorldNeedsUpdate = true;
-    const closed = 0.04 + 0.96 * blink;
+    const [effort, wide, wince, grin] = feeling;
+    const amount = { maya: 0.82, teo: 0.71, noa: 1, sal: 0.39 }[this.body.rider];
+    const squint = Math.min(1, amount * (0.32 * effort + 0.94 * wince + 0.15 * grin));
+    const closed = 0.04 + 0.96 * (blink + (1 - blink) * squint);
     // At riding distance both lids fit in a pixel. Leave the close-up meshes off the rider.
     if (beach && !this.lashes.parent) this.group.add(this.lashes);
     if (!beach) this.lashes.removeFromParent();
-    this.opening.value = (this.body.joints.lid.y - this.body.joints.lower.y) * (0.45 - closed * 0.8) * 1000;
-    this.mesh.morphTargetInfluences![0] = this.lashes.morphTargetInfluences![0] = closed;
+    const shapes = this.mesh.morphTargetInfluences!;
+    shapes[0] = closed;
+    shapes[1] = amount * effort;
+    shapes[2] = amount * wide * (1 - blink);
+    shapes[3] = amount * wince;
+    shapes[4] = amount * grin;
+    this.lashes.morphTargetInfluences = shapes;
+    if (beach) this.hair.beard(shapes);
+    const { lid, lower } = this.body.joints;
+    this.opening.value = (lid.y - lower.y) * (0.45 - closed * 0.8) * 1000 + shapes[2] * 2.6;
   }
 
   plain(on: boolean): void {

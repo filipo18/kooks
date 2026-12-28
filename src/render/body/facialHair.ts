@@ -1,7 +1,14 @@
-import { MathUtils, Vector3 } from 'three';
+import { MathUtils, Vector3, type BufferGeometry } from 'three';
 import type { BodyFile } from './bodyFile.ts';
 
-interface Tuft { root: Vector3; end: Vector3; out: Vector3; width: number }
+interface Tuft { root: Vector3; end: Vector3; out: Vector3; width: number; shifts: Vector3[] }
+
+/** Keep the same place in a triangle as the face moves under a hair. */
+export function shiftsAt(full: BufferGeometry, a: number, b: number, c: number, u: number, v: number) {
+  const temp = new Vector3();
+  return full.morphAttributes.position!.map(shape => new Vector3().fromBufferAttribute(shape, a).multiplyScalar(1 - u - v)
+    .addScaledVector(temp.fromBufferAttribute(shape, b), u).addScaledVector(temp.fromBufferAttribute(shape, c), v));
+}
 
 /** Short tufts rooted on the face triangles, growing down and out from the jaw. */
 export function facialHair({ full, joints, rider }: BodyFile): Tuft[] {
@@ -45,7 +52,7 @@ export function facialHair({ full, joints, rider }: BodyFile): Tuft[] {
       const direction = new Vector3(random() * 0.55 - 0.42, -1, side * (lipHair ? 0.93 : 0.02) + random() - 0.5);
       direction.addScaledVector(n, (short ? 1 : 0.48) + random() * 0.66 - direction.dot(n)).normalize();
       const width = (short ? 0.00032 : 0.00084) * (0.7 + 0.6 * random());
-      tufts.push({ root: p, end: p.clone().addScaledVector(direction, length), out: n, width });
+      tufts.push({ shifts: shiftsAt(full, ia, ib, ic, u, t - u), root: p, end: p.clone().addScaledVector(direction, length), out: n, width });
     }
   }
   return tufts;

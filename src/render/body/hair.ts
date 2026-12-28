@@ -186,7 +186,26 @@ function locks(body: BodyFile) {
   portrait.setAttribute('skinIndex', bone);
   const ride = new BufferGeometry().setIndex(new BufferAttribute(far, 1));
   for (const [key, attribute] of Object.entries(portrait.attributes)) ride.setAttribute(key, attribute);
-  return { portrait, ride, plain: plain * 6 };
+  // The beard is only drawn up close. Move its short strip of points without
+  // allocating a full set of face shapes for the thousands of scalp hairs.
+  const start = (vertices - 4 * tufts.length) * 3;
+  const rest = position.array.slice(start);
+  const last = body.full.morphAttributes.position!.map(() => 0);
+  const beard = (shapes: number[]) => {
+    if (!tufts.length || shapes.every((value, i) => value === last[i])) return;
+    const shift = new Vector3();
+    tufts.forEach(({ shifts }, i) => {
+      shift.set(0, 0, 0);
+      shapes.forEach((value, j) => shift.addScaledVector(shifts[j], value));
+      for (let k = i * 12; k < i * 12 + 12; k += 3) {
+        position.setXYZ((start + k) / 3, rest[k] + shift.x, rest[k + 1] + shift.y, rest[k + 2] + shift.z);
+      }
+    });
+    shapes.forEach((value, i) => last[i] = value);
+    position.addUpdateRange(start, rest.length);
+    position.needsUpdate = true;
+  };
+  return { portrait, ride, beard, plain: plain * 6 };
 }
 
 const colour = { maya: '#edcf99', teo: '#583f30', noa: '#302827', sal: '#aaa6a0' };
@@ -257,6 +276,7 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
 /** Four groups of locks follow the head at different speeds. */
 export class Hair {
   readonly mesh: SkinnedMesh;
+  readonly beard: (shapes: number[]) => void;
   private readonly bones = [new Bone(), ...PARTS.map(() => new Bone()), new Bone(), new Bone()];
   private readonly tail = [new Sway(2.8, 0.65), new Sway(1.9, 0.55)];
   private readonly sways = PARTS.map(([, beats, calm]) => new Sway(beats, calm));
@@ -271,7 +291,8 @@ export class Hair {
 
   constructor(body: BodyFile, pose: Pose) {
     if (body.rider === 'maya') this.pose = pose;
-    const { portrait, ride, plain } = locks(body);
+    const { portrait, ride, plain, beard } = locks(body);
+    this.beard = beard;
     this.plainCount = plain;
     this.portrait = portrait;
     this.ride = ride;

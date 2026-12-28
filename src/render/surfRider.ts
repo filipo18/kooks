@@ -87,6 +87,7 @@ export class SurferFigure extends RiderFigure {
     const high = wave ? smoothstep(0.35, 0.8, p[1] / wave.height) : 0;
     const head = (i: number) => p[i] + 1.55 * (m[i] - p[i]);
     const covered = wave?.barrelAt(head(0), head(1), head(2), pose.time) ?? 0;
+    this.covered = covered;
     this.cover = ease(this.cover, smoothstep(0, 0.55, covered), 9);
 
     // Look into the turn on the first input. The shoulders wind up against the board
