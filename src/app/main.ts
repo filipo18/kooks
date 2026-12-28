@@ -432,7 +432,7 @@ function start(): void {
     const better = !run && (bestHere ? '. Your best here yet' : '');
     write(after, watch.ending ? [points && ride && `${earned(ride)}${better || ''}`, drill?.done ? 'That’s all it takes' : again(world, visit, run, rival())].filter(Boolean).join('\n') : '');
     message.hidden = !text;
-    write(hint, text ? '' : drill && !drill.done && world.mode === 'riding' ? drill.advice : game.hints.now ? hinted(game.hints.now, world) : '');
+    write(hint, text ? '' : drill && world.mode === 'riding' ? drill.advice : game.hints.now ? hinted(game.hints.now, world) : '');
     const fresh = now - pushedAt < PUSH_SHOWN && !watch.ending;
     pushed.classList.toggle('shown', fresh);
     if (fresh) {

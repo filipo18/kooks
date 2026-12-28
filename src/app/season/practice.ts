@@ -76,11 +76,12 @@ export class Drill {
   look(timed: Timed | null, moves: readonly Move[]): boolean {
     const { id, need } = this.practice;
     const { done } = this;
-    if (timed?.move === id) this.advice = ADVICE[id][timed.timing];
     const landed = moves.slice(Math.min(this.moves, moves.length)).filter(({ name }) => name === 'air').length;
     this.moves = moves.length;
     const more = id === 'air' ? landed : timed?.move === 'pump' && timed.timing === 'good' ? 1 : 0;
     this.have = Math.min(need, this.have + more);
+    if (this.done) this.advice = 'That’s it. Enjoy the wave, or press N to go back';
+    else if (timed?.move === id) this.advice = ADVICE[id][timed.timing];
     return this.done && !done;
   }
 }

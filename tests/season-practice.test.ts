@@ -66,6 +66,7 @@ test('pumping is learned with good pumps only, and the advice follows the last t
   expect(drill.look(push('late'), [])).toBe(false);
   expect(drill.have).toBe(4);
   expect(drill.look(push(), [])).toBe(true);
+  expect(drill.advice).toMatch(/press N/);
   // It is told once.
   expect(drill.look(push(), [])).toBe(false);
   expect(drill.have).toBe(5);
