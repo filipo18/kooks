@@ -66,7 +66,7 @@ export function suitMaterial(body: BodyFile, pictures: Texture[], bends: Bends, 
         vec3 face = vec3(position.xy, abs(position.z)) - socket;
         float ear = smoothstep(0.043, 0.057, face.z) * (1.0 - smoothstep(0.021, 0.046, abs(face.y + 0.015)));
         float nose = smoothstep(0.028, 0.046, face.x) * (1.0 - smoothstep(0.011, 0.022, abs(position.z)));
-        vThin = ear + 0.54 * nose * (1.0 - smoothstep(0.015, 0.03, abs(face.y + 0.036)));
+        vThin = 0.52 * ear + 0.54 * nose * (1.0 - smoothstep(0.015, 0.03, abs(face.y + 0.036)));
         vSuit = smoothstep(-1.0, 1.0, kind.x);
         vSkin = (1.0 - smoothstep(-8.0, 0.0, kind.x)) * (1.0 - kind.y) * (1.0 - smoothstep(1.71, 1.76, position.y));
         vBent = skinWeight.x * bends[int(skinIndex.x)] + skinWeight.y * bends[int(skinIndex.y)] + skinWeight.z * bends[int(skinIndex.z)] + skinWeight.w * bends[int(skinIndex.w)];`);
@@ -94,7 +94,7 @@ export function suitMaterial(body: BodyFile, pictures: Texture[], bends: Bends, 
           diffuse += directionalLights[0].color * vec3(0.045, 0.009, 0.004) * through * sqrt(material.diffuseColor);
           reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, diffuse, vSkin);
           // Share the reflected light between the skin and its smoother surface film.
-          float film = mix(0.14, 0.53, wet) * vSkin;
+          float film = mix(0.14, 0.53, wet) * vSkin * (1.0 - smoothstep(0.56, 0.74, look.a));
           float alpha = mix(0.095, 0.052, wet);
           float NH = saturate(dot(geometryNormal, normalize(L + geometryViewDir)));
           float gloss = D_GGX(alpha, NH) * V_GGX_SmithCorrelated(alpha, saturate(NL), dotNVms);

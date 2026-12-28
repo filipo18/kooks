@@ -45,7 +45,7 @@ const socket = /* glsl */ `
   // The moving upper lid shades the iris. Distances are measured from the gaze axis.
   float shade() {
     float gap = opening - lidAt.y - 0.023 * lidAt.x * lidAt.x;
-    return 0.14 + 0.86 * smoothstep(0.0, 7.0, gap);
+    return 0.12 + 0.88 * smoothstep(0.3, 7.1, gap);
   }
 `;
 
@@ -54,12 +54,12 @@ const pigment = /* glsl */ `
   float angle = atan(irisAt.y, irisAt.x + 0.00001);
   float rays = 0.12 * sin(69.0 * angle + r) + 0.14 * sin(41.0 * angle - r * 2.0) + 0.14 * sin(19.0 * angle);
   vec3 iris = mix(tint * vec3(1.47, 1.0, 0.55), tint, smoothstep(2.6, 4.5, r + rays));
-  iris *= (1.0 + rays) * (1.0 - 0.77 * smoothstep(4.5, 5.72, r + rays * 0.3));
+  iris *= (1.0 + rays) * (1.0 - 0.88 * smoothstep(4.72, 5.94, r + rays * 0.3));
   iris = mix(vec3(0.003, 0.002, 0.002), iris, smoothstep(2.48, 2.87, r));
-  vec3 white = mix(vec3(0.39, 0.37, 0.33), vec3(0.34, 0.19, 0.15), smoothstep(7.5, 13.0, r));
-  vec3 eye = mix(iris, white, smoothstep(5.53, 6.35, r));
+  vec3 white = mix(vec3(0.35, 0.34, 0.31), vec3(0.29, 0.195, 0.16), smoothstep(7.5, 13.0, r));
+  vec3 eye = mix(iris, white, smoothstep(5.87, 6.72, r));
   float duct = 1.0 - smoothstep(-11.2, -8.1, lidAt.x);
-  diffuseColor.rgb = mix(eye, vec3(0.45, 0.11, 0.075), duct) * shade();
+  diffuseColor.rgb = mix(eye, vec3(0.33, 0.135, 0.105), duct) * shade();
 `;
 
 /** Two eyes fix on one point 2.5 m ahead. The lids stay put when the eyes turn. */
@@ -92,10 +92,10 @@ export function eyes(body: BodyFile, gaze: { value: Vector2 }, opening: { value:
           vec3 sky = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
           float sheen = smoothstep(0.0, 0.22, sky.y) * (1.0 - smoothstep(0.45, 0.87, sky.y));
           float wet = 0.016 + 0.16 * fresnel + 0.23 * wetLine;
-          float glint = pow(saturate(dot(sky, normalize(vec3(0.91, 0.33, -0.29)))), 155.0);
-          vec3 reflection = totalSpecular + vec3(0.02, 0.032, 0.046) * sheen + vec3(0.075, 0.06, 0.05) * wetLine + vec3(1.7) * glint;
+          float glint = pow(saturate(dot(sky, normalize(vec3(0.91, 0.33, -0.29)))), 250.0);
+          vec3 reflection = 0.65 * totalSpecular + vec3(0.016, 0.024, 0.032) * sheen + vec3(0.075, 0.06, 0.05) * wetLine;
           diffuseColor.a = wet;
-          outgoingLight = reflection * (0.32 + 0.68 * shade()) / wet;
+          outgoingLight = (reflection * (0.18 + 0.82 * shade()) + vec3(1.0) * glint) / wet;
           #include <opaque_fragment>`);
       } else {
         shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', pigment)

@@ -42,9 +42,10 @@ function portrait(rider: RiderId) {
     }
   }
   const shape: Record<RiderId, [string, number][]> = {
-    maya: [['head/head-oval', 0.44], ['chin/chin-width-decr', 0.21], ['chin/chin-height-decr', 0.15],
+    maya: [['head/head-oval', 0.44], ['chin/chin-width-decr', 0.32], ['chin/chin-height-decr', 0.04],
       ['nose/nose-curve-concave', 0.24], ['nose/nose-point-up', 0.22], ['nose/nose-scale-depth-decr', 0.15],
-      ['mouth/mouth-cupidsbow-incr', 0.22], ['mouth/mouth-upperlip-volume-incr', 0.26], ['mouth/mouth-lowerlip-volume-incr', 0.18]],
+      ['mouth/mouth-scale-horiz-incr', 0.24], ['mouth/mouth-cupidsbow-incr', 0.17],
+      ['mouth/mouth-upperlip-volume-incr', 0.18], ['mouth/mouth-lowerlip-volume-incr', 0.12]],
     teo: [['head/head-square', 0.53], ['chin/chin-width-incr', 0.27], ['chin/chin-prominent-incr', 0.3],
       ['nose/nose-hump-incr', 0.28], ['nose/nose-width2-incr', 0.16], ['eyebrows/eyebrows-trans-forward', 0.2],
       ['mouth/mouth-scale-horiz-incr', 0.17], ['mouth/mouth-upperlip-height-incr', 0.16]],
@@ -61,8 +62,8 @@ function portrait(rider: RiderId) {
     [expression + 'mouth-corner-puller', smile], [expression + 'eyebrows-left-extern-up', 0.08],
     [expression + 'eye-left-slit', squint], [expression + 'eye-right-slit', squint + 0.04]);
   for (const s of ['l', 'r']) {
-    targets.push(['cheek/' + s + '-cheek-bones-incr', rider === 'noa' ? 0.46 : 0.27],
-      ['cheek/' + s + '-cheek-volume-incr', woman ? 0.23 : 0.04], ['eyes/' + s + '-eye-bag-incr', 0.28 * older],
+    targets.push(['cheek/' + s + '-cheek-bones-incr', rider === 'maya' ? 0.36 : rider === 'noa' ? 0.46 : 0.27],
+      ['cheek/' + s + '-cheek-volume-incr', rider === 'noa' ? 0.23 : 0.04], ['eyes/' + s + '-eye-bag-incr', 0.28 * older],
       ['eyes/' + s + '-eye-corner2-up', woman ? 0.17 : 0]);
   }
   return { targets, expression };
@@ -146,6 +147,15 @@ async function make(rider: RiderId) {
   joints.corner = v[442];
   joints.lid = v[1];
   joints.lower = v[44];
+  if (rider === 'maya') {
+    // Narrow the jaw below the cheekbones, keeping the ears and mouth in place.
+    for (const i of inBody) {
+      const [x, y, z] = v[i];
+      const below = joints.eyeR[1] - y;
+      const jaw = smooth(0.018, 0.061, below) * smooth(0.128, 0.084, below);
+      v[i][2] -= Math.sign(z) * 0.0044 * jaw * smooth(0.026, 0.056, Math.abs(z)) * smooth(0.032, 0.068, x);
+    }
+  }
   const blink: P[] = v.map(() => [0, 0, 0]);
   for (const side of ['left', 'right']) apply(expression + 'eye-' + side + '-closure', 1, blink);
 

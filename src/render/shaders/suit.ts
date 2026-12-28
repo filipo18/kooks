@@ -212,12 +212,24 @@ export const SUIT_FRAGMENT = /* glsl */ `
       float patches = rough3(p * 45.0);
       colour *= 0.93 + 0.14 * patches;
       float cheek = fade(0.008, 0.042, length((d - vec3(0.018, -0.026, 0.015)) * vec3(0.8, 1.33, 1.0)));
-      colour *= mix(vec3(1.0), vec3(1.09, 0.9, 0.88), cheek);
-      colour *= 1.0 - 0.32 * fade(0.009, 0.029, length(d * vec3(0.5, 1.4, 0.95)));
+      colour *= mix(vec3(1.0), vec3(1.06, 0.95, 0.94), cheek);
+      // Retain the fine changes in brightness without the red cast in the photographs.
+      float socket = fade(0.015, 0.031, length((d.yz + vec2(0.004, 0.0)) * vec2(1.28, 1.0))) * front;
+      float ear = smoothstep(0.034, 0.046, d.z) * fade(-0.049, -0.025, d.x)
+        * fade(0.03, 0.051, abs(d.y + 0.014));
+      float kneecap = fade(0.047, 0.109, abs(q.y - knee.y));
+      float flush = max(max(0.68 * socket, 0.65 * ear), 0.75 * kneecap);
+      float tone = dot(colour / base, vec3(0.52, 0.35, 0.13));
+      colour = mix(colour, base * (0.18 + 0.82 * tone), flush);
+      colour *= 1.0 - 0.22 * fade(0.009, 0.029, length(d * vec3(0.5, 1.4, 0.95)));
       float u = q.z / corner.z;
       float dy = q.y - mix(lip.y, corner.y, min(1.0, u * u));
       float lips = fade(0.75, 1.15, length(vec2(u, dy / 0.0085))) * front;
-      colour *= 1.0 - 0.72 * line(dy, 0.0019) * lips;
+      // The upper lip shades a narrow strip at the corner where the lips meet.
+      float foldAtCorner = smoothstep(0.48, 0.83, u) * fade(1.0, 1.15, u)
+        * fade(0.0016, 0.004, abs(dy - 0.0005)) * front * smoothstep(0.18, 0.67, vOut.y);
+      float crease = line(dy, 0.0021) * lips;
+      colour *= 1.0 - 0.76 * max(crease, foldAtCorner);
       vec3 browColour = rider == 0 ? vec3(0.104, 0.049, 0.021) : rider == 3 ? vec3(0.085, 0.069, 0.055) : vec3(0.025, 0.01, 0.005);
       // Diffuse shadow below the individual strands on the brow ridge.
       float t = clamp((d.z + 0.021) / 0.048, 0.0, 1.0);
@@ -254,7 +266,10 @@ export const SUIT_FRAGMENT = /* glsl */ `
       float strength = rider == 0 ? 0.31 : rider == 3 ? 0.28 : 0.14;
       colour *= 1.0 - vec3(0.63, 0.92, 1.0) * spots * strength * exposed;
       float tZone = fade(0.01, 0.04, q.z) * front * fade(0.044, 0.075, abs(d.y));
-      shine = 0.555 + 0.47 * grainShade - 0.056 * tZone - 0.04 * lips + 0.41 * lips * line(dy, 0.0032) + 0.28 * stubble - 0.04 * runs;
+      float lipArea = fade(0.8, 1.18, length(vec2(u, dy / 0.015))) * front;
+      shine = 0.555 + 0.47 * grainShade - 0.056 * tZone + 0.28 * stubble - 0.04 * runs;
+      shine += rider == 2 ? 0.21 * lipArea : -0.02 * lips;
+      shine = mix(shine, 1.0, max(crease, foldAtCorner));
     }
     colour *= vShade;
     outLook = vec4(pow(max(colour, 0.0), vec3(1.0 / 2.2)), clamp(shine, 0.04, 1.0));
