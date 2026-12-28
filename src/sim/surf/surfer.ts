@@ -13,6 +13,14 @@ const POISE_FADE = 1.5;
 /** Seconds back on the water before a climb can load the legs for another push. */
 const SETTLED = 0.25;
 
+/** How a push was timed. `at` is the time in the world, s, and `worth` runs from 0, nothing gained, to 1. */
+export interface Timed {
+  move: 'pump' | 'air';
+  timing: 'early' | 'good' | 'late';
+  at: number;
+  worth: number;
+}
+
 /** Ask the legs for a position of the hips and the feet for a rate of turn.
  * The hull, fins and water decide how much of that turn the pair can follow. */
 export class Surfer {
@@ -33,6 +41,8 @@ export class Surfer {
   private release = 0;
   private flight = 0;
   landingSideways = false;
+  /** The last push that was meant as a pump or an air, or null. A new object for each one. */
+  timed: Timed | null = null;
   private launch = 0;
   private launchLoad = 0;
   /** The load a recent climb has left in the bent legs. */
@@ -67,6 +77,7 @@ export class Surfer {
     this.fresh = true;
     this.flight = 0;
     this.landingSideways = false;
+    this.timed = null;
     this.launchLoad = this.launch = this.poise = this.unsettled = this.back = this.stroke = 0;
     this.crouched = false;
     this.shift = this.across = this.line = this.edge = 0;
