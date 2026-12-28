@@ -61,7 +61,7 @@ export class Surfer {
   private planted = 1;
   private bottom = 0;
   private top = 0;
-  private stroke = 0;
+  private lastHold = 0;
   private pumping = 0;
   private rail = 0;
   private glide = 0;
@@ -157,30 +157,31 @@ export class Surfer {
     else if (tail > 0) this.back = Math.min(0.65, this.back + dt * tail);
     else this.back = Math.max(0, this.back - dt);
     const compression = this.flight > 0 ? Math.max(0, tail) : Math.min(0.78, this.back * 3);
-    const fold = 0.61 * this.rebound * smoothstep(dt, 0.32, this.light);
+    const fold = 0.9 * this.rebound * smoothstep(dt, 0.32, this.light) * (1 - smoothstep(0.92, 1.16, this.light));
     const goal = STANDING - (crouch ? 1 : Math.max(fold, compression)) * t.surfBend + this.spring * 0.1;
     this.legTarget = approach(this.legTarget, goal, (t.surfBendRate + this.spring * t.surfPush) * dt);
   }
 
   private stopPump(): void {
     this.planted = 1;
-    this.held = this.light = this.rebound = this.stroke = this.pumping = this.rail = this.glide = 0;
+    this.held = this.light = this.rebound = this.lastHold = this.pumping = this.rail = this.glide = 0;
   }
 
   private pushDown(height: number, time: number): void {
     // The board can still be dropping when W comes up. Count the rise from
     // the bottom it actually reached. Catch it just as the climb levels off.
-    const rise = smoothstep(0.02, 0.095, this.top - this.bottom);
-    const loaded = this.rebound * smoothstep(0.23, 0.45, this.light);
-    const ready = loaded * rise * smoothstep(0.32, 0.43, height);
-    const lost = smoothstep(0.02, 0.08, this.top - height);
+    const rise = smoothstep(0.035, 0.105, this.top - this.bottom);
+    // There has to be time for both the weight transfer and the bend.
+    const transfer = smoothstep(0.81, 0.92, this.lastHold + this.light);
+    const loaded = this.rebound * smoothstep(0.16, 0.36, this.light) * transfer;
+    const ready = loaded * rise * smoothstep(0.26, 0.38, height);
+    const lost = Math.max(smoothstep(0.05, 0.11, this.top - height), smoothstep(1.28, 1.48, this.light));
     const worth = ready * (1 - lost);
-    const timing = lost > 0.4 && rise > 0.5 ? 'late' : ready < 0.6 ? 'early' : 'good';
+    const timing = worth >= 0.6 ? 'good' : lost > 0.4 && rise > 0.5 ? 'late' : 'early';
     this.timed = { move: 'pump', timing, at: time, worth };
     // After a miss the front foot has to take the weight again before it can push.
     this.planted = worth;
-    this.stroke = 0.6 * worth;
-    this.spring = 0.55 * worth;
+    this.spring = 0.93 * worth;
     this.glide = worth;
     this.light = 0;
   }
@@ -192,35 +193,47 @@ export class Surfer {
       this.stopPump();
       return;
     }
-    this.stroke = Math.max(0, this.stroke - dt);
     if (controls.trim > 0.05) {
       if (this.light > 0) this.pushDown(height, w.time);
       this.held += dt;
-      this.planted = Math.max(this.planted, smoothstep(0.15, 0.75, this.held));
+      this.planted = Math.max(this.planted, smoothstep(0.7, 0.95, this.held));
     } else if (this.held > 0) {
       // A tap leaves too little pressure under the front foot to unweight.
-      this.rebound = smoothstep(0.13, 0.32, this.held) * (0.6 + 0.4 * this.planted);
+      this.lastHold = this.held;
+      this.rebound = smoothstep(0.22, 0.37, this.held) * (0.26 + 0.74 * Math.sqrt(this.planted));
       this.held = 0;
       this.light = dt;
       this.bottom = this.top = height;
       return;
     } else if (this.light > 0) {
       this.light += dt;
-      if (height < this.bottom) this.top = this.bottom = height;
+      // Even after a miss, waiting for the board lets the knees load again.
+      const recovered = smoothstep(0.8, 0.92, this.light + this.lastHold);
+      this.rebound = Math.max(this.rebound, smoothstep(0.22, 0.37, this.lastHold) * recovered);
+      if (height < this.bottom && this.top - this.bottom < 0.045) this.top = this.bottom = height;
       this.top = Math.max(this.top, height);
       if (this.light > 1.65) this.stopPump();
     }
-    if (!this.light && !this.stroke && !this.pumping && !this.rail && !this.glide) return;
+    if (!this.lastHold) return;
 
-    // Aim higher on a tall face where there's further to travel. Ease off
-    // before reaching that line, allowing for speed relative to the crest.
+    // Start lifting the nose before the end of the push. Otherwise the board
+    // spends most of its time light still running down the face.
     const wave = w.wave!;
     const up = this.light > 0;
-    const aim = up ? 0.12 + w.tuning.surfPump + 0.1 * this.glide + 0.07 * (wave.height - 1.5) : 0.16;
-    const active = up ? this.rebound * (1 - smoothstep(0.76, 1.09, this.light)) : smoothstep(0, 0.18, this.stroke);
-    const steer = clamp((aim - height) * 7.5 + 0.38 * (w.riderVel[0] - wave.speed), -1, 1);
+    const clear = wave.side * (w.boardPos[2] - wave.breakZ(w.time)) / wave.height;
+    const shoulder = smoothstep(13, 23, clear);
+    const high = 0.205 + 0.02 * this.glide + w.tuning.surfPump + 0.05 * (wave.height - 1.5) * (1 - shoulder);
+    const low = 0.35 - 0.1 * shoulder + 0.12 * smoothstep(0.18, 0.36, this.held);
+    const aim = (up ? high : low) - 0.225 * shoulder;
+    const weight = up ? this.rebound * (1 - smoothstep(0.92, 1.16, this.light))
+      : (1 - smoothstep(0.6, 0.78, this.held)) * this.planted;
+    const active = (1 - 0.04 * shoulder) * weight;
+    // Allow room to change rails and keep some speed along the wave
+    // when the nose is already pointing almost straight at the beach.
+    const steer = clamp((aim - height) * 7.5 + (up ? 0.76 : 1.2) * (w.riderVel[0] - wave.speed), -1, 1);
+    const recover = 1.2 * smoothstep(0.86, 0.99, this.f[0]) - 1;
     this.pumping = approach(this.pumping, active, 9 * dt);
-    this.rail = approach(this.rail, steer * active, 12 * dt);
+    this.rail = approach(this.rail, Math.max(steer, recover) * active, 12 * dt);
     const settle = smoothstep(0.6, 0.9, this.held) + smoothstep(1, 1.3, this.light);
     this.glide = Math.max(0, this.glide - dt * (0.08 + 4 * settle));
   }
@@ -301,7 +314,7 @@ export class Surfer {
     const steer = this.edge * (0.65 + 0.35 * turning);
     const turn = steer * clamp((0.8 * speed + 2.7) / arc, 1, 3.2 + t.surfPivot * pivot) * (1 - 0.3 * front);
     const pumping = this.pumping;
-    const pumpRate = this.rail * (this.rail > 0 ? 2.85 : 2.15);
+    const pumpRate = this.rail * (this.rail > 0 ? 4.2 : 3);
     const rate = (turn + (1 - Math.abs(edge)) * level * (1 - pumping) + side * pumpRate) * hold;
     const slow = (4 - 1.6 * this.drive) * turning * (1 - smoothstep(3.5, 6.5, speed));
     // As the rider comes off the rail, bring the nose back in line with travel through the water.
@@ -323,7 +336,7 @@ export class Surfer {
     const bank = Math.atan2(G * r[1] + lateral, G * Math.max(0.45, n[1]));
     const low = t.surfTilt + (t.driveTilt - t.surfTilt) * this.drive;
     const limit = (low + (t.snapTilt - low) * tail) * DEG;
-    const cap = limit * (1 - 0.29 * pumping);
+    const cap = limit * (1 - 0.4 * pumping);
     this.bank = clamp(bank, -cap, cap) * hold * (1 - 0.3 * skid * pivot);
     // Put the tail into the rising water and turn the rail toward shore while
     // it still has grip. A steeper approach needs a faster change of direction.
@@ -336,10 +349,17 @@ export class Surfer {
       this.lean = Math.atan2(dot(up, r), dot(up, n));
       this.fresh = false;
     }
-    this.lean = approach(this.lean, this.bank * 0.9, t.surfLeanRate * dt);
-    this.ahead = t.weightShift * 0.78 * front * (1 - 0.75 * pumping) - tail * (0.2 - 0.14 * turning) - 0.05 * this.release + 0.08 * skid * pivot;
+    // Move the hips back across the board as the legs extend. The rider
+    // can then draw it uphill under bent knees as soon as the weight lifts.
+    const crossBack = this.light ? -0.47 : -0.7 + 1.38 * smoothstep(0.12, 0.33, this.held);
+    const lean = this.bank * 0.9 * (1 - pumping) + side * pumping * crossBack;
+    this.lean = approach(this.lean, lean, t.surfLeanRate * dt);
+    const forwardTrim = front * (1 - pumping);
+    const seat = t.weightShift * 0.78 * forwardTrim + pumping * (this.light ? -0.1 : -0.04);
+    this.ahead = seat - tail * (0.2 - 0.14 * turning) - 0.05 * this.release + 0.08 * skid * pivot;
     const noseLift = t.surfStall * (edge ? 1 : smoothstep(0.18, 0.48, this.back));
-    this.pitch = (t.surfPitch - 3 * Math.max(front, pumping) + tail * (noseLift * (1 - turning) + 2 * turning)) * DEG;
+    const pitch = t.surfPitch - 3 * forwardTrim + (this.light ? 5 : -1.25) * pumping;
+    this.pitch = (pitch + tail * (noseLift * (1 - turning) + 2 * turning)) * DEG;
     if (this.pushingOff) this.pitch += 10 * DEG * this.launchLoad;
 
     // Bent knees give the rail a little more room to slide on touchdown.

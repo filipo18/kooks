@@ -29,9 +29,9 @@ On a wave that breaks right, **D** takes you up the face toward the curling lip 
 
 ## Pump for speed
 
-Try it on a clean stretch at the Nursery. Press **W** for about half a second, then let go. The rider gets light and the board comes back up the face. Press **W** again as the rise flattens out. Watch the board drop, let go and wait for the next rise. Leave a little more time between pushes on a big wave.
+Try it on a clean stretch at the Nursery. Press **W** for about half a second, then let go. The rider gets light and the board comes back up the face. Press **W** again as the rise flattens out. Watch the board drop, let go and wait for the next rise. Aim for a little over a second from one press to the next. If you miss a push, give the legs time to bend again.
 
-Holding **W** gives you a quick start and settles into a small forward lean. Tapping as fast as you can gives the legs no time to bend. Keep **S** for stalls and snaps. You can steer out of a pump at any time.
+Holding **W** gives you a quick start and settles into a small forward lean. Tapping as fast as you can gives the legs no time to bend. Keep **S** for stalls and snaps. You can steer out of a pump at any time. The judge counts turns you steer with **A** or **D**. Pumping alone earns no turns.
 
 ## Ride the lip
 

@@ -139,6 +139,107 @@ test.each(BREAK_IDS)('watching the rise beats holding or mashing W at %s', (id) 
   expect(distance('sloppy')).toBeGreaterThan(held + (pumped - held) * 2 / 3);
 });
 
+test.each(BREAK_IDS)('the board keeps coming back up at a one to 1.3 second rhythm at %s', (id) => {
+  for (const period of [120, 138, 156]) {
+    const w = start(waveSeed(id, 0));
+    ride(w, 2);
+    let low = Infinity;
+    let high = 0;
+    let bottomAt = 0;
+    let good = 0;
+    let pushes = 0;
+    ride(w, 9, (t) => {
+      const tick = Math.round(t / STEP);
+      const phase = tick % period;
+      if (phase === 60) low = Infinity;
+      if (phase >= 60) {
+        const height = w.boardPos[1] / w.wave!.height;
+        if (height < low) {
+          low = high = height;
+          bottomAt = phase - 60;
+        }
+        high = Math.max(high, height);
+      }
+      if (!phase && tick >= 3 * period) {
+        expect(high - low, String(tick)).toBeGreaterThanOrEqual(0.12);
+        expect(bottomAt * STEP).toBeLessThanOrEqual(0.2);
+      }
+      return { trim: phase < 60 ? 1 : 0 };
+    }, () => {
+      const timing = w.surfer!.timed;
+      if (timing?.at !== w.time) return;
+      pushes++;
+      if (timing.timing === 'good') good++;
+    });
+    expect(pushes).toBe(Math.floor((9 / STEP - 1) / period));
+    expect(good / pushes).toBeGreaterThanOrEqual(0.7);
+    expect(w.restarts).toBe(0);
+    expect(w.mode).toBe('riding');
+  }
+});
+
+// Look at the last tenth of a second of climbing, seen 0.2 s late.
+// An unsure player reacts up to 0.3 s later and varies the hold by 0.15 s.
+function followRise(w: World, error: number) {
+  const next = random(7);
+  const seen: number[] = [];
+  let pressing = true;
+  let rose = false;
+  let change = 0.5;
+  let released = 0;
+  return (t: number) => {
+    seen.push(w.boardPos[1] / w.wave!.height);
+    const rate = (seen[Math.max(0, seen.length - 24)] - seen[Math.max(0, seen.length - 36)]) / 0.1;
+    if (pressing && t >= change) {
+      pressing = rose = false;
+      released = t;
+      change = Infinity;
+    } else if (!pressing) {
+      rose ||= rate > 0.12;
+      if (rose && rate < 0.1 && change === Infinity) change = t + 2 * error * next();
+      if (t >= change || t - released > 1.6) {
+        pressing = true;
+        change = t + 0.5 + error * (2 * next() - 1);
+      }
+    }
+    return { trim: pressing ? 1 : 0 };
+  };
+}
+
+test.each(BREAK_IDS)('waiting for the rise to flatten pays more than pushing early or late at %s', (id) => {
+  const run = (style: 'hold' | 'early' | 'late' | 'watch' | 'uneven', hold = 48) => {
+    const w = start(waveSeed(id, 0));
+    const react = followRise(w, style === 'uneven' ? 0.15 : 0);
+    ride(w, 2);
+    const from = w.riderPos[2];
+    let good = 0;
+    let pushes = 0;
+    ride(w, 6, (t) => {
+      if (style === 'watch' || style === 'uneven') return react(t);
+      const tick = Math.round(t / STEP);
+      const press = style === 'hold' || (style === 'early' ? tick % 96 < hold : tick % 240 < 60);
+      return { trim: press ? 1 : 0 };
+    }, () => {
+      const timing = w.surfer!.timed;
+      if (timing?.at !== w.time) return;
+      pushes++;
+      if (timing.timing === 'good') good++;
+      if (style === 'early' || style === 'late') expect(timing.timing).toBe(style);
+    });
+    if (style === 'watch' || style === 'uneven') expect(good / pushes).toBeGreaterThanOrEqual(0.6);
+    expect(w.restarts).toBe(0);
+    expect(w.mode).toBe('riding');
+    return w.wave!.side * (w.riderPos[2] - from);
+  };
+  const held = run('hold');
+  const good = run('watch');
+  expect(good).toBeGreaterThan(held * 1.2);
+  expect(run('uneven')).toBeGreaterThan(held * 1.2);
+  expect(run('early')).toBeLessThanOrEqual((held + good) / 2);
+  expect(run('early', 72)).toBeLessThanOrEqual((held + good) / 2);
+  expect(run('late')).toBeLessThanOrEqual((held + good) / 2);
+});
+
 test.each(BREAK_IDS)('pumping alone earns no turns at %s', (id) => {
   const w = start(waveSeed(id, 0));
   const judge = new Judge();
