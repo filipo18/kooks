@@ -9,7 +9,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BONES } from '../src/render/body/bones.ts';
 import { RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
-import { TAIL_LOCKS, TIE, WISPS } from '../src/render/body/ponytail.ts';
+import { drawStrands } from './strands.ts';
+import { BASE_END, BODY_END, BREAK_END, ESCAPES, FLY_END, LOCKS, TAIL_LOCKS, TIE } from '../src/render/body/ponytail.ts';
 import { dress, type Point } from './clothes.ts';
 import { add, build, contours, cross, dot, restFingers, smooth, sub, unit, type P } from './shape.ts';
 
@@ -63,6 +64,7 @@ const EYE = [0.9, 0.9, 0.07];
 /** Triangles left in the simple body. */
 const SIMPLE = 7000;
 
+drawStrands();
 for (const rider of RIDER_IDS) make(rider);
 
 function make(rider: RiderId) {
@@ -350,7 +352,7 @@ function make(rider: RiderId) {
   }
   const simple = simpler(index, SIMPLE);
 
-  // Wet hair, combed back by the wind and the water: locks that each start on the scalp and follow the head.
+  // Draw the guides in the resting head so every layer follows its own skull.
   let seed = 11;
   const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -373,73 +375,96 @@ function make(rider: RiderId) {
       radius = Math.min(radius, height / dot(normal, ray));
     }
     if (!Number.isFinite(radius)) radius = 0.09;
-    const ear = smooth(0.48, 0.18, Math.abs(ray[0])) * smooth(0.12, -0.16, ray[1]) * smooth(0.28, 0.68, Math.abs(ray[2]));
+    const ear = smooth(0.48, 0.26, Math.abs(ray[0] + 0.045)) * smooth(0.005, -0.19, ray[1]) * smooth(0.28, 0.68, Math.abs(ray[2]));
     const p = add(centre, ray, radius + lift);
-    p[2] = Math.sign(p[2]) * mix(Math.abs(p[2]), Math.min(Math.abs(p[2]), 0.068), ear);
+    p[2] = Math.sign(p[2]) * mix(Math.abs(p[2]), Math.min(Math.abs(p[2]), 0.066 + 0.16 * lift), ear);
     return p;
   }
-  const LOCKS = 1330;
   const KNOTS = 10;
   const hair: number[] = [];
   const tails = rider === 'maya' ? TAIL_LOCKS : 0;
-  // Layers of wet hair fan from the tie, then gather into tapered, wavy ends.
+  // A shared bend carries the tail down from the tie. The ends separate into waves.
   for (let l = 0; l < tails; l++) {
     const phase = l * 2.4;
     const radius = Math.sqrt(chance());
-    const length = mix(0.24, 0.39, chance());
+    const length = mix(0.235, 0.39, chance());
     for (let k = 0; k < KNOTS; k++) {
       const t = k / (KNOTS - 1);
-      const spread = radius * (0.014 + 0.031 * Math.sin(2.6 * t));
-      const wave = 0.011 * t * Math.sin(t * 12 + phase);
-      hair.push(TIE[0] - 0.104 * (1 - Math.exp(-6 * t)) + spread * Math.cos(phase) * t + wave,
-        TIE[1] + 0.048 * Math.sin(4 * t) - length * t ** 1.55 + spread * Math.cos(phase) * (1 - t),
-        spread * Math.sin(phase) + wave);
+      const spread = radius * (0.012 + 0.023 * Math.sin(2.6 * t));
+      const wave = 0.022 * t * Math.sin(t * 11 + phase);
+      hair.push(TIE[0] + 0.012 - 0.1 * (1 - Math.exp(-5 * t)) + spread * Math.cos(phase) * t + wave + 0.018 * Math.sin(t * 6),
+        TIE[1] + 0.026 * Math.sin(4 * t) - length * t ** 1.48 + spread * Math.cos(phase) * (1 - t),
+        spread * Math.sin(phase) + wave + 0.031 * Math.sin(t * 8) * t);
     }
   }
-  // A broken, rounded hairline, with a dip over the temples and a clear arch around the ear.
-  // Seed extra locks along the edge where they are seen against skin.
+
+  const toTie = unit(sub([...TIE], centre));
   for (let l = tails; l < LOCKS; l++) {
-    const wisp = l >= LOCKS - WISPS;
-    const angle = l * 2.399963 + 0.08 * (chance() - 0.5);
+    const base = l < BASE_END;
+    const fly = l >= BREAK_END && l < FLY_END;
+    const wisp = l >= FLY_END;
+    const escaped = rider === 'maya' && l >= LOCKS - ESCAPES;
+    const angle = escaped ? (l % 2 ? 1 : -1) * ((l % 3 ? 0.984 : 2.04) + 0.13 * chance())
+      : l * 2.399963 + 0.066 * (chance() - 0.5);
     const x = Math.cos(angle), z = Math.sin(angle);
-    const recede = rider === 'sal' ? 0.2 * smooth(0.2, 0.65, x) : 0;
-    const edge = -0.96 + 0.81 * smooth(-0.73, -0.1, x) - 0.35 * smooth(0.08, 0.32, x)
-      + 0.69 * smooth(0.31, 0.58, x) + 0.31 * smooth(0.58, 0.96, x) + recede;
-    const latitude = wisp ? edge - 0.075 * chance()
-      : mix(edge, 1.57, l % 5 === 0 ? 0 : chance() ** 1.42) + 0.115 * (chance() - 0.5);
+    const recede = rider === 'sal' ? 0.18 * smooth(0.35, 0.68, x) * smooth(1.02, 0.8, x) + 0.064 : 0;
+    const edge = -0.91 + 0.72 * smooth(-0.74, -0.07, x) - 0.27 * smooth(0.04, 0.34, x)
+      + 0.59 * smooth(0.32, 0.57, x) + 0.40 * smooth(0.57, 0.91, x) + recede
+      + 0.025 * Math.sin(angle * 17) + 0.019 * Math.sin(angle * 9 + 1);
+    const latitude = escaped ? (x > 0 ? -0.16 : -0.28) + 0.16 * chance() : wisp ? edge - 0.09 * chance()
+      : mix(edge, 1.56, l % 5 === 0 ? 0 : chance() ** 1.4) + 0.105 * (chance() - 0.45);
     const root: P = [x * Math.cos(latitude), Math.sin(latitude), z * Math.cos(latitude)];
-    const crest = smooth(0.02, 0.65, root[1]);
+    const crest = smooth(0.02, 0.75, root[1]);
     const turn = chance() - 0.5;
     const phase = chance() * 6.28;
-    const wave = rider === 'teo' ? 0.008 : 0.002;
-    const wavePhase = rider === 'teo' ? root[0] * 8 + root[2] * 6 + 0.26 * phase : phase;
-    const temple = smooth(0.44, 0.25, root[0]) * smooth(0.15, -0.1, root[1]);
-    const length = mix(0.52, 0.98, chance()) * (1 + crest * 0.38);
-    const lift = wisp ? mix(0.0015, 0.0034, chance())
-      : mix(0.006, 0.014, chance()) + crest * (rider === 'teo' ? 0.024 : 0.008);
-    const toTie = unit(sub([...TIE], centre));
-    const sweep: P = rider === 'maya' ? toTie : [-0.68, -0.66 + 0.92 * crest, turn * 0.49 + 0.63 * crest];
+    const temple = smooth(0.51, 0.28, root[0]) * smooth(0.1, -0.21, root[1]) * smooth(-0.1, 0.2, root[0]);
+    const length = mix(0.52, 1.09, chance()) * (1 + crest * 0.33);
+    const volume = (rider === 'teo' ? 0.028 : rider === 'noa' ? 0.021 : 0.009) * crest;
+    const lift = wisp ? mix(0.0023, 0.005, chance()) : base ? 0.006 + (rider === 'noa' ? 0.78 : 0.41) * volume
+      : (mix(0.007, 0.014, chance()) + volume + (l >= BODY_END ? 0.004 : 0) + (fly ? 0.004 : 0)) * (1 - 0.47 * temple);
+    // Send the sides down behind the ears. Turn the crown back and a little across.
+    const front = smooth(0.42, 0.89, x);
+    const back = smooth(-0.18, -0.78, root[0]);
+    const sweep: P = rider === 'maya' ? toTie : [
+      -0.86 + 0.2 * back, -0.64 + crest * 0.92 + 0.52 * front - 0.25 * back,
+      turn * 0.29 + (rider === 'sal' ? 0.19 : 0.44) * crest + 0.36 * root[2] * back,
+    ];
     const tangent = unit(add(sweep, root, -dot(sweep, root)));
     const across = cross(tangent, root);
-    const arc = wisp ? mix(0.19, 0.44, chance()) : rider === 'maya' ? Math.min(1.47, Math.acos(dot(root, toTie))) : length * (1 - 0.64 * temple);
-    const base = scalp(root, 0);
+    const nape = smooth(-0.2, -0.63, root[0]);
+    const remaining = Math.max(0.07, latitude + 0.82);
+    const arc = wisp ? mix(0.18, 0.43, chance()) : rider === 'maya' ? Math.min(1.85, Math.acos(dot(root, toTie)))
+      : mix(length * (1 - 0.72 * temple), Math.min(length * 1.16, remaining * (0.9 + turn * 0.2)), nape);
+    const start = scalp(root, 0);
+    const wave = rider === 'teo' ? 0.007 : 0.0025;
+    const offset = rider === 'teo' ? root[0] * 8 + root[2] * 6 + 0.21 * phase : phase;
     for (let k = 0; k < KNOTS; k++) {
       const t = k / (KNOTS - 1);
-      const bend = Math.sin(wavePhase + 6.7 * t);
-      if (rider === 'noa') {
-        // Tightly wound, with the last half turn curling back into the crown.
-        const curl = t * (10.7 + 2.1 * turn) + phase;
-        const radius = (wisp ? 0.002 : 0.0048 + 0.003 * turn) * (0.74 + 0.5 * t);
-        const rise = wisp ? lift + 0.003 : lift + 0.013 * crest + 0.006;
-        const p = add(base, root, Math.sin(t * 1.99) * rise - 0.002);
+      const bend = Math.sin(offset + 7.4 * t);
+      if (escaped) {
+        const flow = t * (0.059 + 0.075 * (turn + 0.5));
+        hair.push(start[0] + 0.009 * bend * t + (x > 0 ? 0.018 : -0.02) * t,
+          start[1] - flow, start[2] + Math.sign(z) * (0.009 * Math.sin(4.1 * t) + 0.007 * t * bend + 0.003));
+      } else if (rider === 'noa' && !base) {
+        const curl = t * (10.4 + 3.2 * turn) + phase;
+        const radius = (wisp ? 0.0014 : 0.0046 + 0.0026 * turn) * (0.74 + 0.5 * t);
+        const rise = lift + (wisp ? 0.002 : 0.005);
+        const p = add(add(start, root, Math.sin(t * 2.30) * rise - 0.001), tangent, t * 0.011);
         hair.push(...add(add(p, tangent, Math.cos(curl) * radius), across, Math.sin(curl) * radius));
       } else {
-        const twist = (rider === 'maya' ? 0.27 * Math.sin(root[2] * 4 - 0.8) * crest : 0) + turn * 0.34;
-        const drift = wisp ? turn * 0.17 + 0.012 * bend : twist + wave * 14 * bend;
-        const way = add(add(root, tangent, Math.tan(t * arc)), across, t * drift);
-        const up = Math.sin(Math.min(1, t * 1.9) * 1.57) * (lift + (wisp ? 0 : wave * bend * (0.32 + crest * 0.68)));
-        const p = scalp(unit(way), up * (1 - (wisp ? 0.5 : 0.28) * t) - 0.0007);
-        if (rider !== 'maya' && rider !== 'sal' && p[1] < eye[1] - 0.055) p[1] = eye[1] - 0.055 + 0.15 * (p[1] - eye[1] + 0.055);
+        const twist = (rider === 'maya' ? 0.14 * Math.sin(root[2] * 4 - 0.8) * crest : 0) + turn * 0.22;
+        const drift = wisp ? turn * 0.11 : twist + wave * 10 * bend;
+        const way = add(add([0, 0, 0], root, Math.cos(t * arc)), tangent, Math.sin(t * arc));
+        const dir = unit(add(way, across, Math.sin(t * arc) * drift));
+        const up = Math.sin(t * 2.29) * (lift + (wisp || base ? 0 : wave * bend * (0.35 + crest * 0.65)));
+        // End the sweep before a ray can meet the neck or the far side of the head.
+        if (dir[1] < -0.747) {
+          dir[1] = -0.747 + 0.08 * (dir[1] + 0.747);
+          const scale = Math.sqrt((1 - dir[1] ** 2) / (dir[0] ** 2 + dir[2] ** 2));
+          dir[0] *= scale;
+          dir[2] *= scale;
+        }
+        const p = scalp(dir, up - 0.00015);
         hair.push(...p);
       }
     }

@@ -19,4 +19,9 @@ Run `node scripts/makeSurfer.ts /path/to/makehuman/data` to make `maya.bin`,
 The shoulders, hands and feet are shaped from the same mesh and joints in
 `scripts/shape.ts`. The cloth panels, linings and hems are cut from that mesh
 in `scripts/clothes.ts`. The drawstring, seams, surface textures, hair paths,
-lashes, skin and eyes are drawn in code. No additional assets are needed.
+lashes, skin and eyes are drawn in code.
+
+The same command writes `strands.rgba`. The eight pictures are original
+procedural drawings made by `scripts/strands.ts`, shared by all four surfers.
+They need no downloaded hair assets. The guides in each body and the beard
+and stubble in `facialHair.ts` use the CC0 scalp and face surfaces above.

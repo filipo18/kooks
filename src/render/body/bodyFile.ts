@@ -9,7 +9,7 @@ export interface BodyFile {
   full: BufferGeometry;
   simple: BufferGeometry;
   /** The middles of the locks of hair, root to tip, m. */
-  hair: { knots: number; places: Float32Array };
+  hair: { knots: number; places: Float32Array; strands?: Uint8Array<ArrayBuffer> };
 }
 
 /** Reads what scripts/makeSurfer.ts wrote. */
@@ -80,7 +80,13 @@ function joinSeams(geometry: BufferGeometry): void {
 
 /** Every body is a separate local asset. Only the current choice is fetched. */
 export async function theBody(rider: RiderId = 'maya', signal?: AbortSignal): Promise<BodyFile> {
-  const response = await fetch(new URL(`./${rider}.bin`, import.meta.url), { signal });
+  const [response, atlas] = await Promise.all([
+    fetch(new URL(`./${rider}.bin`, import.meta.url), { signal }),
+    fetch(new URL('./strands.rgba', import.meta.url), { signal }),
+  ]);
+  if (!atlas.ok) throw new Error(`The hair did not load: ${atlas.status}`);
   if (!response.ok) throw new Error(`The surfer's body did not load: ${response.status}`);
-  return readBody(await response.arrayBuffer());
+  const body = readBody(await response.arrayBuffer());
+  body.hair.strands = new Uint8Array(await atlas.arrayBuffer());
+  return body;
 }
