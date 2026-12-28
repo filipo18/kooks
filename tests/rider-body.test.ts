@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { MeshStandardMaterial, Quaternion, Vector3, type WebGLRenderer } from 'three';
 import { beforeAll, expect, test, vi } from 'vitest';
+import { Face } from '../src/render/body/face.ts';
 import { BONES } from '../src/render/body/bones.ts';
 import { ride } from './helpers.ts';
 import type { Skeleton } from '../src/render/body/skeleton.ts';
@@ -354,9 +355,10 @@ test('the face reacts to a push, a drop, a landing and a fall, then relaxes', ()
   expect(Math.max(...hold({}, 70))).toBeLessThan(0.001);
   expect(hold({ edge: -1 }, 9)[0]).toBeGreaterThan(0.5);
   expect(hold({ edge: 0, boardVel: [8, -5, 0] }, 10)[1]).toBeGreaterThan(0.7);
-  expect(hold({ boardVel: [8, 0, 0], clearance: 0.4 }, 16)[1]).toBeGreaterThan(0.7);
+  hold({ boardVel: [8, 0, 0], clearance: 0.1 }, 3);
+  expect(hold({ boardPos: [0, 0.4, 0], clearance: 0.4 }, 18)[1]).toBeGreaterThan(0.7);
   expect(hold({ clearance: 0, load: 2 }, 3)[3]).toBe(0);
-  expect(hold({ load: 1 }, 18)[3]).toBeGreaterThan(0.6);
+  expect(hold({ load: 1 }, 32)[3]).toBeGreaterThan(0.6);
   expect(Math.max(...hold({}, 90))).toBeLessThan(0.001);
   hold({ clearance: 0.5 }, 15);
   expect(hold({ clearance: 0, mode: 'crashed' }, 12)[2]).toBeGreaterThan(0.7);
@@ -366,14 +368,63 @@ test('the face reacts to a push, a drop, a landing and a fall, then relaxes', ()
 
 test('coming out of a barrel brings a smile but a new wave clears it', () => {
   const wave = new World({ switches: { surf: true } }).wave!;
-  const cover = vi.spyOn(wave, 'barrelAt').mockReturnValue(0.9);
+  const cover = vi.spyOn(wave, 'barrelAt').mockReturnValue(0.63);
   const pose = leaning(0, 0.71, 0, { wave });
   const grin = () => (surfer as unknown as { mesh: import('three').SkinnedMesh }).mesh.morphTargetInfluences![4];
-  surfer.update(pose, 0, TOW, 0.1);
+  for (let i = 0; i < 30; i++) surfer.update(pose, 0, TOW, 1 / 60);
   expect(grin()).toBe(0);
   cover.mockReturnValue(0);
-  for (let i = 0; i < 24; i++) surfer.update(pose, 0, TOW, 1 / 60);
+  for (let i = 0; i < 30; i++) surfer.update(pose, 0, TOW, 1 / 60);
   expect(grin()).toBeGreaterThan(0.65);
   surfer.update({ ...pose, wave: null }, 0, TOW, 1 / 60);
   expect(grin()).toBe(0);
+});
+
+test('the eyes widen at take-off speeds but stay calm through a pump and its release', () => {
+  const face = new Face();
+  const pose = emptyPose();
+  face.react(pose, 0, true, 1 / 60);
+  pose.boardVel[1] = -1.9;
+  expect(face.react(pose, 0, false, 0.1)[1]).toBe(0);
+  pose.boardVel[1] = -2.4;
+  pose.trim = 1;
+  const [effort, wide] = face.react(pose, 0, false, 0.1);
+  expect(effort).toBeGreaterThan(0.6);
+  expect(wide).toBe(0);
+  pose.trim = 0;
+  expect(face.react(pose, 0, false, 0.1)[1]).toBe(0);
+  pose.edge = -1;
+  expect(face.react(pose, 0, false, 0.1)[1]).toBeGreaterThan(0.6);
+});
+
+test('a low hop, a short flight or the water dropping away earns no grin', () => {
+  for (const [height, frames, rise] of [[0.27, 24, 0.2], [0.4, 16, 0.2], [0.4, 24, 0.07]]) {
+    const face = new Face(), pose = emptyPose();
+    pose.clearance = height;
+    for (let i = 0; i < frames; i++) {
+      pose.boardPos[1] = rise * Math.sin(Math.PI * i / frames);
+      face.react(pose, 0, i === 0, 1 / 60);
+    }
+    pose.clearance = 0;
+    for (let i = 0; i < 60; i++) expect(face.react(pose, 0, false, 1 / 60)[3]).toBe(0);
+  }
+});
+
+test.each(['landing', 'barrel'])('a fall in the middle of a grin clears the %s', (move) => {
+  const face = new Face(), pose = emptyPose();
+  const air = move === 'landing';
+  for (let i = 0; i < 30; i++) {
+    pose.clearance = air ? 0.35 : 0;
+    pose.boardPos[1] = pose.clearance * Math.sin(Math.PI * i / 30);
+    face.react(pose, air ? 0 : 0.63, i === 0, 1 / 60);
+  }
+  pose.clearance = 0;
+  const grin = () => face.react(pose, 0, false, 1 / 60)[3];
+  for (let i = 0; i < 12; i++) expect(grin()).toBe(0);
+  for (let i = 0; i < 21; i++) grin();
+  expect(grin()).toBeGreaterThan(0.8);
+  pose.mode = 'crashed';
+  expect(grin()).toBe(0);
+  pose.mode = 'riding';
+  for (let i = 0; i < 60; i++) expect(grin()).toBe(0);
 });
