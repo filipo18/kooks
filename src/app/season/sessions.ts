@@ -67,12 +67,12 @@ export const SESSIONS: readonly Session[] = [
   {
     id: 'jetty-2', place: 'jetty', name: 'A suggestion', waves: 6, size: 1,
     goals: [{ kind: 'move', move: 'air', count: 1 }, { kind: 'move', move: 'air', count: 1, least: 0.8 }, { kind: 'mix', moves: ['air', 'top turn'] }],
-    tip: 'An air: from low on the wave, climb with D and Space held. Just before the top swap D for A, and a moment later let go of Space.',
+    tip: 'Build speed with W. Switch to D and Space, then let go of both about three quarters up the face. Press Space again to land.',
   },
   {
     id: 'jetty-3', place: 'jetty', name: 'Nine lives', waves: 5, size: 2,
     goals: [{ kind: 'win' }, { kind: 'score', points: 4 }, { kind: 'total', points: 7.5 }],
-    tip: 'One air you land is worth more than a wave full of turns.',
+    tip: 'For a bigger air, turn back down just before releasing Space. Point the nose along your path to land.',
     rival: { who: 'noa', scores: [1.7, 0.6, 1.9, 0.5, 1.8] },
   },
   {
@@ -103,7 +103,7 @@ export const SESSIONS: readonly Session[] = [
     id: 'widow-3', place: 'widow', name: 'The wall', waves: 5, size: 2,
     goals: [{ kind: 'win' }, { kind: 'score', points: 6 }, { kind: 'total', points: 11 }],
     tip: 'An air or a barrel is worth most. The Needle holds on best out here, the Shortboard turns quicker.',
-    rival: { who: 'mo', scores: [2.8, 3.3, 1.9, 3.6, 3.1] },
+    rival: { who: 'mo', scores: [2.8, 3.2, 1.9, 3.4, 3.1] },
   },
 ];
 

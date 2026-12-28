@@ -2,7 +2,7 @@ import type { Controls } from '../sim/controls.ts';
 import type { Judge } from '../sim/surf/score.ts';
 import { STEP, type World } from '../sim/world.ts';
 
-export type Hint = 'speed' | 'bottom turn' | 'tap' | 'tight' | 'push';
+export type Hint = 'speed' | 'bottom turn' | 'tap' | 'tight' | 'push' | 'air';
 
 /** A hint stays up this long, s, and after it there is none for this long. */
 const SHOWN = 5;
@@ -32,6 +32,7 @@ interface Now {
 
 /** When each one helps, in the order they are learned. */
 const HELPS: Record<Hint, (now: Now) => boolean> = {
+  air: ({ height, climb, along, crouched }) => height > 0.4 && climb > 1 && along > 6 && crouched > 0.25,
   speed: ({ height, speed }) => height > 0.45 && speed < 9.5,
   'bottom turn': ({ height, climb }) => height < 0.4 && climb < 0.5,
   // Held so long that they are about to go over the top, or face the wrong way.
@@ -118,7 +119,7 @@ export class Hints {
     if (before.crouched > 0.2 && !keys.crouched) this.tick('push');
     this.sinceTight = keys.tight > 0.2 ? 0 : this.sinceTight + STEP;
     for (const { name } of judge.moves.slice(this.moves)) {
-      if (name === 'bottom turn') this.tick('bottom turn');
+      if (name === 'bottom turn' || name === 'air') this.tick(name);
       if (this.sinceTight < 0.8) this.tick('tight');
     }
     this.moves = judge.moves.length;

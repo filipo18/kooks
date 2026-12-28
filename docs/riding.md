@@ -35,7 +35,11 @@ Try each move from a fresh start. Times are approximate seconds from a standing 
 
 **Barrel.** Hold S until the curling lip reaches the board. Switch to W + Space and stay low until you see open water ahead of the break.
 
-**Air.** Crouch and climb. Turn back down as you approach the lip and release Space while still rising. In the air, A and D rotate the nose while momentum carries you forward. Line the nose up with your path before landing.
+**Air.** Build speed with W. Switch to D + Space to drive up the face. Let go of both about three quarters of the way up, while the board is still climbing fast. Leave some speed along the wave. Going straight up can send you over the back.
+
+In the air, tap A or D to line the nose up with your path. Press Space or S again as you come down to bend your knees. Landing sideways catches a rail. The Jetty goal measures the gap under the board above the local water.
+
+For a bigger air, try changing rails just before you release Space. This example starts hands off.
 
 | Seconds | An air on a right at the Jetty |
 |---|---|
