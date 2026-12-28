@@ -70,9 +70,9 @@ function portrait(rider: RiderId) {
   return { targets, expression };
 }
 
-/** Where the suit ends: above the wrist, at the hip, and up the neck, m. */
+/** Wrist clearance, rise at the side of the thigh and collar height, m. */
 const WRIST = 0.03;
-const HIP_RISE = 0.116;
+const HIP_RISE = 0.047;
 const COLLAR = 0.039;
 /** Where the eyes' own picture is, in the empty corner of the body's. */
 const EYE = [0.9, 0.9, 0.07];
@@ -113,7 +113,8 @@ async function make(rider: RiderId) {
   const scale = 1.8 / (high - low);
   // Forward along x, up along y, and the right hand towards z.
   const breadth = { maya: 0.014, noa: 0.019, sal: 0.015, teo: 0.011 }[rider];
-  v = v.map(([x, y, z]) => build([z * scale, (y - low) * scale, -x * scale], breadth));
+  const inset = { maya: 0.016, noa: 0.019, sal: 0.02, teo: 0.023 }[rider];
+  v = v.map(([x, y, z]) => build([z * scale, (y - low) * scale, -x * scale], breadth, inset));
 
   // Joints, which MakeHuman gives as the middles of groups of points.
   const rig = JSON.parse(read('rigs/default.mhskel')) as { bones: Record<string, { head: string; tail: string }>; joints: Record<string, number[]> };
@@ -186,7 +187,8 @@ async function make(rider: RiderId) {
     const has = (like: RegExp) => [...of].some(([n, w]) => w > 0.02 && like.test(n));
     if (rider === 'teo') {
       if (has(/^(upper|fore|hand|finger|elbow|shoulder)/)) return -0.2;
-      return Math.min(p[1] - joints.kneeR[1] - 0.068, joints.hipR[1] + 0.114 - p[1] - 0.09 * p[0]);
+      // The leg continues 45 mm up inside the open hem.
+      return Math.min(p[1] - joints.kneeR[1] - 0.113, joints.hipR[1] + 0.114 - p[1] - 0.09 * p[0]);
     }
     let inside = 0.2;
     for (const s of ['L', 'R']) {
@@ -199,16 +201,23 @@ async function make(rider: RiderId) {
       }
     }
     if (has(/^(pelvis|spine1|hipHalf|thigh|kneeHalf|shin|foot|toes)/)) {
-      // The leg opening rises to the side of the hip, with more coverage across the seat.
-      const front = smooth(-0.1, 0.08, p[0]);
-      const rise = HIP_RISE * smooth(0.043 - 0.028 * front, 0.17 - 0.025 * front, Math.abs(p[2]));
-      const hem = rider === 'sal' ? joints.footR[1] + 0.036 : rider === 'noa' ? joints.kneeR[1] + 0.19 : 0.777 + rise;
+      // Keep the entire opening on the thigh, clear of the fold at the hip.
+      const rise = HIP_RISE * smooth(0.028, 0.19, Math.abs(p[2]));
+      const hem = rider === 'sal' ? joints.footR[1] + 0.036 : rider === 'noa' ? joints.kneeR[1] + 0.19 : 0.747 + rise;
       inside = Math.min(inside, p[1] - hem);
     }
     if (has(/^(neck\d|head|chest|clavicle.)$/)) {
       // The collar slopes down to the throat.
       const way = unit([0.42, 1, 0]);
       inside = Math.min(inside, COLLAR - dot(sub(p, joints.neck1), way));
+      // Keep the head in the four strongest influences all around the collar.
+      const collar = smooth(0.055, 0.021, Math.abs(inside)) * smooth(0.12, 0.07, Math.abs(p[2]));
+      for (const name of ['clavicleL', 'clavicleR']) {
+        const w = of.get(name);
+        if (!collar || !w) continue;
+        of.set(name, w * (1 - collar));
+        of.set('chest', (of.get('chest') ?? 0) + w * collar);
+      }
     }
     return inside;
   });

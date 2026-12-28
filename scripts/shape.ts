@@ -10,12 +10,15 @@ export const lerp = (a: P, b: P, t: number) => add(a, sub(b, a), t);
 export const bell = (d: number, width: number) => Math.exp(-((d / width) ** 2));
 
 /** Keep the spread of the hands and the feet on the deck. Move the arms with the shoulders. */
-export function build([x, y, z]: P, breadth: number): P {
+export function build([x, y, z]: P, breadth: number, inset: number): P {
   const side = Math.abs(z);
   const trunk = smooth(0.9, 1.21, y) * smooth(1.59, 1.45, y);
   const arm = smooth(0.18, 0.26, side) * smooth(0.82, 0.94, y);
   const width = breadth * smooth(0, 0.18, side) * Math.max(trunk, arm);
-  return [x, y, z + Math.sign(z) * width];
+  // Slope from the neck to the outside of the shoulder. Move the arm and
+  // its joints together, keeping the added width across the lower ribs.
+  const shoulder = smooth(0.067, 0.19, side) * Math.max(smooth(1.19, 1.38, y) * smooth(1.52, 1.58, y), arm);
+  return [x, y - 0.015 * shoulder, z + Math.sign(z) * (width - inset * shoulder)];
 }
 
 /** Shape changes follow the sides of each bone. Leave the underside of the foot untouched. */
@@ -34,7 +37,7 @@ export function contours(p: P, normal: P, j: Record<string, P>, of: Weights) {
       move += 0.009 * bell(z - 0.102 - (y - 1.36) * 0.17, 0.048) * bell(y - 1.37, 0.095);
     }
     move += 0.007 * bell(z - 0.089, 0.054) * bell(y - (joint('shoulder')[1] + 0.086 - 0.23 * z), 0.046);
-    move += 0.006 * around(joint('shoulder'), 0.09);
+    move += 0.003 * around(joint('shoulder'), 0.09);
   }
   if (z > 0.26 && y > 0.85) {
     const wrist = joint('hand'), elbow = joint('elbow');
