@@ -331,3 +331,68 @@ test('the hems lag, fill and cling, clear both bent knees and settle after a pau
   figure.update(pose, 0, tow, 1 / 60);
   expect(sal.mesh.morphTargetInfluences!.slice(1, 5)).toEqual([0, 0, 0, 0]);
 });
+
+test.each(RIDER_IDS)('%s rejects a body cut short in the geometry or the last face shape', (id) => {
+  const bytes = file(id);
+  expect(() => readBody(bytes.slice(0, bytes.byteLength / 2))).toThrow(RangeError);
+  expect(() => readBody(bytes.slice(0, -1))).toThrow(RangeError);
+});
+
+test('each surfer reacts with a different strength, from Sal to Noa', async () => {
+  const wardrobe = Wardrobe.for({} as WebGLRenderer);
+  let previous = 0;
+  for (const id of ['sal', 'teo', 'maya', 'noa'] as const) {
+    vi.mocked(theBody).mockResolvedValueOnce(readBody(file(id)));
+    await wardrobe.wear(id);
+    const model = wardrobe.model!;
+    model.skeleton.solve(resting(model.skeleton, id, 0));
+    model.move(0, true, [0, 0, 1, 0]);
+    const [closed, , , wince] = model.mesh.morphTargetInfluences!;
+    expect(wince).toBeGreaterThan(previous + 0.07);
+    expect(closed).toBeLessThan(0.7);
+    previous = wince;
+  }
+});
+
+test.each(RIDER_IDS)('%s shows teeth in a grin and never behind closed lips, even mid-blink', async (id) => {
+  const wardrobe = Wardrobe.for({} as WebGLRenderer);
+  vi.mocked(theBody).mockResolvedValueOnce(readBody(file(id)));
+  await wardrobe.wear(id);
+  const model = wardrobe.model!;
+  const { full, simple } = model.body;
+  const { uv } = full.attributes;
+  // Look for the enamel swatch in the triangles actually sent to the card.
+  const teeth = (geometry: typeof full) => geometry.index!.array.slice(0, geometry.drawRange.count)
+    .some(i => uv.getX(i) > 0.977 && uv.getY(i) > 0.948 && uv.getY(i) < 0.968);
+  model.skeleton.solve(resting(model.skeleton, id, 0));
+  model.move(0, true, [0, 0, 0, 1]);
+  expect(teeth(full)).toBe(true);
+  for (const blink of [0, 0.5, 1]) {
+    model.move(blink, true);
+    expect(teeth(full)).toBe(false);
+  }
+  expect(teeth(simple)).toBe(false);
+});
+
+test('Teo keeps the two hems apart when his back knee folds in', async () => {
+  const renderer = {} as WebGLRenderer;
+  const figure = new SurferFigure(renderer, board, tuning.boardLength);
+  vi.mocked(theBody).mockResolvedValueOnce(readBody(file('teo')));
+  await figure.wear('teo');
+  const { mesh, skeleton } = Wardrobe.for(renderer).model!;
+  const pose = emptyPose();
+  pose.roped = false;
+  pose.boardRot = [Math.sin(-0.245), 0, 0, Math.cos(-0.245)];
+  pose.boardVel = [10, 0, 2];
+  pose.riderPos = [-0.44, 0.54, -0.305];
+  pose.lean = -0.58;
+  pose.bank = -0.49;
+  pose.edge = 0.26;
+  pose.trim = 0.59;
+  pose.slide = -0.28;
+  pose.clearance = 0.7;
+  figure.update(pose, 0, new Vector3(), 0.1);
+  const knee = (side: string) => skeleton.at('shin1' + side, 'knee' + side);
+  expect(knee('L').distanceTo(knee('R'))).toBeGreaterThan(0.26);
+  expect(legCheck(mesh)()).toBe(true);
+});
