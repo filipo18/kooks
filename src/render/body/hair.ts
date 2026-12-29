@@ -245,11 +245,11 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.wet = wet;
     shader.uniforms.gloss = { value: { maya: 0.115, noa: 0.08, teo: 0.066, sal: 0.088 }[body.rider] };
-    shader.vertexShader = 'attribute vec3 along; attribute vec3 shade; varying vec3 vAlong; varying vec3 vShade;\n' + shader.vertexShader
+    shader.vertexShader = 'attribute vec3 along; attribute vec3 shade; varying vec3 vAlong; centroid varying vec3 vShade;\n' + shader.vertexShader
       .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
         vAlong = normalMatrix * mat3(skinMatrix) * along;
         vShade = vec3(2.0 * shade.x, shade.yz);`);
-    shader.fragmentShader = 'varying vec3 vAlong; varying vec3 vShade; uniform float wet, gloss;\n' + shader.fragmentShader
+    shader.fragmentShader = 'varying vec3 vAlong; centroid varying vec3 vShade; uniform float wet, gloss;\n' + shader.fragmentShader
       .replace('#include <map_fragment>', `
         vec4 fibre = texture2D(map, vMapUv);
         fibre.rgb /= max(fibre.a, 0.02);
@@ -263,7 +263,7 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
         float ao = vShade.y * (0.32 + 0.81 * depth) * (0.59 + 0.41 * root);
         diffuseColor.rgb *= ao * vShade.x * (0.27 + 2.01 * pigment * pigment);
         diffuseColor.rgb *= mix(vec3(0.65, 0.52, 0.44), vec3(1.0), root) * (0.82 - 0.12 * wet);
-        // Between samples the coverage can run just past the edge of a lock and below zero.
+        // Centroid keeps the shade inside the lock between samples. Where that does nothing, the root still needs a floor.
         float cover = max(0.0, vShade.z);
         fibre.a *= mix(cover, sqrt(cover), wet);
         diffuseColor.a = mix(fibre.a, (1.0 - smoothstep(0.73, 0.96, vMapUv.y)) * sqrt(cover), distant);`)
