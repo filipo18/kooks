@@ -46,7 +46,7 @@ function locks(body: BodyFile) {
   const normal = new BufferAttribute(new Int8Array(vertices * 3), 3, true);
   const along = new BufferAttribute(new Int8Array(vertices * 3), 3, true);
   const uv = new BufferAttribute(new Uint16Array(vertices * 2), 2, true);
-  const shade = new BufferAttribute(new Uint8Array(vertices * 2), 2, true);
+  const shade = new BufferAttribute(new Uint8Array(vertices * 3), 3, true);
   const bone = new BufferAttribute(new Uint8Array(vertices * 4), 4);
   const weight = new BufferAttribute(new Uint8Array(vertices * 4), 4, true);
   const close = new Uint32Array((locks * (knots - 1) + tufts.length) * 6);
@@ -58,7 +58,7 @@ function locks(body: BodyFile) {
   let seed = 59;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 
-  function pair(p: Vector3, direction: Vector3, out: Vector3, across: Vector3, width: number, tile: number, t: number, brightness: number, exposure: number) {
+  function pair(p: Vector3, direction: Vector3, out: Vector3, across: Vector3, width: number, tile: number, t: number, brightness: number, exposure: number, coverage = 1) {
     for (const sign of [-1, 1]) {
       edge.copy(p).addScaledVector(across, sign * width);
       position.setXYZ(vertex, edge.x, edge.y, edge.z);
@@ -66,7 +66,7 @@ function locks(body: BodyFile) {
       normal.setXYZ(vertex, edge.x, edge.y, edge.z);
       along.setXYZ(vertex, direction.x, direction.y, direction.z);
       uv.setXY(vertex, (tile + 0.5 + 0.49 * sign) / TILES, t);
-      shade.setXY(vertex, brightness * 0.5, exposure);
+      shade.setXYZ(vertex, brightness * 0.5, exposure, coverage);
       vertex++;
     }
   }
@@ -127,6 +127,9 @@ function locks(body: BodyFile) {
         point.addScaledVector(outward, Math.sin(2.6 * t) * (tail ? 0.012 : 0.0035));
       }
     }
+    const root = path[start];
+    const fringe = !tail && !coil && root.x > joints.eyeR.x - 0.042 && root.y > joints.eyeR.y;
+    const feather = (wisp ? 0.008 : 0.016) * (0.63 + 0.52 * Math.sin(roll));
     const across = new Vector3();
     for (let k = 0; k < knots; k++) {
       const t = k / (knots - 1);
@@ -145,7 +148,9 @@ function locks(body: BodyFile) {
       }
       const rootWidth = 0.23 + 0.77 * Math.sin(Math.min(1, t * 3.1) * 1.57);
       const half = wide * (tail || coil ? 1 : rootWidth) * (1 - 0.86 * t ** 3);
-      pair(p, direction, out, across, half, tile, tail ? 0.12 + 0.88 * t : t, brightness, exposure);
+      // Let the scalp show through the bases of locks along the hairline.
+      const coverage = fringe ? Math.min(1, p.distanceTo(root) / feather) ** 2 : 1;
+      pair(p, direction, out, across, half, tile, tail ? 0.12 + 0.88 * t : t, brightness, exposure, coverage);
       const loose = (coil ? 0.22 : escaped ? 1 : l < BASE_END ? 0.14 : 0.67) * t * t;
       for (let i = vertex - 2; i < vertex; i++) {
         if (tail) {
@@ -223,11 +228,11 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
   material.addEventListener('dispose', () => map.dispose());
   material.onBeforeCompile = (shader) => {
     shader.uniforms.wet = wet;
-    shader.vertexShader = 'attribute vec3 along; attribute vec2 shade; varying vec3 vAlong; varying vec2 vShade;\n' + shader.vertexShader
+    shader.vertexShader = 'attribute vec3 along; attribute vec3 shade; varying vec3 vAlong; varying vec3 vShade;\n' + shader.vertexShader
       .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
         vAlong = normalMatrix * mat3(skinMatrix) * along;
-        vShade = vec2(2.0 * shade.x, shade.y);`);
-    shader.fragmentShader = 'varying vec3 vAlong; varying vec2 vShade; uniform float wet;\n' + shader.fragmentShader
+        vShade = vec3(2.0 * shade.x, shade.yz);`);
+    shader.fragmentShader = 'varying vec3 vAlong; varying vec3 vShade; uniform float wet;\n' + shader.fragmentShader
       .replace('#include <map_fragment>', `
         vec4 fibre = texture2D(map, vMapUv);
         fibre.rgb /= max(fibre.a, 0.02);
@@ -240,6 +245,7 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
         float ao = vShade.y * (0.32 + 0.84 * depth) * (0.41 + 0.59 * root);
         diffuseColor.rgb *= ao * vShade.x * (0.32 + 1.94 * pigment * pigment);
         diffuseColor.rgb *= mix(vec3(0.56, 0.42, 0.34), vec3(1.0), root) * (1.0 - 0.39 * wet);
+        fibre.a *= mix(vShade.z, 1.0, wet);
         diffuseColor.a = mix(fibre.a, 1.0 - smoothstep(0.68, 0.94, vMapUv.y), distant);`)
       .replace('#include <alphatest_fragment>', `
         if (diffuseColor.a < mix(0.058, 0.19, wet)) discard;
