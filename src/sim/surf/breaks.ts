@@ -1,5 +1,7 @@
-/** The five waves of the season. */
-export const BREAK_IDS = ['nursery', 'point', 'jetty', 'shelf', 'widow'] as const;
+/** The five waves of the season, in the order they open. */
+export const SEASON_IDS = ['nursery', 'point', 'jetty', 'shelf', 'widow'] as const;
+/** Every wave there is. The trips north are open from the start. New ones go last, so that old seeds keep their waves. */
+export const BREAK_IDS = [...SEASON_IDS, 'lofoten', 'aurora'] as const;
 export type BreakId = (typeof BREAK_IDS)[number];
 
 export interface BreakSpec {
@@ -15,6 +17,9 @@ export const BREAKS: Record<BreakId, BreakSpec> = {
   jetty: { sizes: [1.5, 1.7, 1.85, 2], lefts: 0.5 },
   shelf: { sizes: [1.9, 2.1, 2.25, 2.4], lefts: 0.8 },
   widow: { sizes: [2.6, 2.8, 3, 3.2], lefts: 0 },
+  // The same bay twice. By day it breaks both ways off the boulders. At night it is smaller, longer and all rights.
+  lofoten: { sizes: [1.8, 2, 2.2, 2.4], lefts: 0.4 },
+  aurora: { sizes: [1.6, 1.8, 1.95, 2.1], lefts: 0 },
 };
 
 /** A seed says which break its wave comes from, so everything that keeps a seed can bring the same wave back. */

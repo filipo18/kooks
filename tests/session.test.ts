@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { asks, SESSIONS, sessionCalled, type Session } from '../src/app/season/sessions.ts';
 import { Run } from '../src/app/season/run.ts';
-import { BREAK_IDS, BREAKS } from '../src/sim/surf/breaks.ts';
+import { BREAKS, SEASON_IDS } from '../src/sim/surf/breaks.ts';
 import type { Move, MoveName, Ride } from '../src/sim/surf/score.ts';
 
 const move = (name: MoveName, more: Partial<Move> = {}): Move => ({ name, at: 1, speed: 8, clear: 1, turned: 90, lasted: 1, height: 0.5, worth: 0.5, ...more });
@@ -10,7 +10,7 @@ const heat: Session = { id: 'x', place: 'point', name: 'x', waves: 3, size: 0, g
 const with3 = (goals: Session['goals']): Session => ({ ...heat, goals, rival: undefined });
 
 test('there are three sessions at every break in order, the last a heat, with waves that exist there', () => {
-  expect(SESSIONS.map(({ place }) => place)).toEqual(BREAK_IDS.flatMap((place) => [place, place, place]));
+  expect(SESSIONS.map(({ place }) => place)).toEqual(SEASON_IDS.flatMap((place) => [place, place, place]));
   expect(new Set(SESSIONS.map(({ id }) => id)).size).toBe(15);
   SESSIONS.forEach(({ place, size, goals, rival, waves }, i) => {
     expect(BREAKS[place].sizes[size]).toBeGreaterThan(1);

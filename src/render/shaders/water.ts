@@ -198,6 +198,7 @@ uniform float heaps;
 uniform float baked;
 uniform vec3 foamTint;
 uniform bool reef;
+uniform float horizonLift;
 /** Where the lip throws, lands and has shut the tube, in half wave heights from the break. */
 uniform vec3 turns;
 ${COMMON}
@@ -282,6 +283,10 @@ void main() {
   r.z *= chopSize * chopSize;
   // Far off every pixel holds many ripples, also where the card thinks otherwise.
   float many = smoothstep(50.0, 170.0, far);
+  #ifdef AURORA
+  // Keep the longer ripples in the path of the moon.
+  if (far > 22.0) r.xy += oneRipple(vWater.xy, 49.0, 0.14, vec2(0.7, 0.4), 0.084 * smoothstep(22.0, 70.0, far)).xy;
+  #endif
   r = vec4(r.xy * (1.0 - many), max(r.z, 0.03 * many), r.w * (1.0 - many));
   vec3 n = normalize(plain - alongZ * r.x - upFlow * r.y);
   // A ripple can't turn its back to the eye and still be seen.
@@ -334,6 +339,9 @@ void main() {
   vec2 level2 = normalize(toEye.xz + 1e-4);
   float against = 0.45 + 0.55 * smoothstep(-0.6, 0.7, -dot(level2, normalize(sun.xz)));
   body += TOP_GLOW * sunlight * exp(-absorb * (0.9 + 2.6 * max(0.0, 2.05 - high)) * unit) * top * against * mix(1.0, shade, 0.7) * vec3(0.8, 1.0, 0.72);
+  #ifdef AURORA
+  body += (vec3(0.002, 0.006, 0.012) + vec3(0.003, 0.020, 0.027) * lifted) * (0.6 + 0.4 * open) * room;
+  #endif
   // Every ripple catches more or less of the sun as it leans, and gathers it under its top.
   body *= clamp(1.0 + 0.45 * r.w + 1.3 * (dot(n, sun) - dot(plain, sun)), 0.65, 1.5) * (1.0 - 0.12 * slick);
   // The lip is thin enough to see through: sky behind it from inside, the dark tube behind it from outside.
@@ -349,7 +357,7 @@ void main() {
   // There are always ripples too small to draw, so no cloud is mirrored sharply.
   float level = 0.5 * log2(1.0 + rough * 900.0) + 2.8;
   // A ray sent down by a ripple meets another ripple, and mostly goes up from there.
-  float up = sqrt(away.y * away.y + 0.004);
+  float up = sqrt(away.y * away.y + horizonLift);
   vec3 image = sky(normalize(vec3(away.x, up, away.z)), level + 1.5 * smoothstep(0.35, 0.0, abs(away.y)));
   // Rays that run along the wave cross it slowly, so they count as steeper than they are.
   float angle = atan(up + 0.18 * abs(away.z), away.x);
@@ -359,6 +367,16 @@ void main() {
   clear = mix(clear, 1.0, smoothstep(0.93, 0.98, open));
   vec3 wall = mix(deepColour * 0.9, glowSize * sunlight * vec3(0.004, 0.030, 0.026), sat(away.y * 1.4 + 0.1));
   wall = mix(wall, vec3(0.42, 0.46, 0.48), smoothstep(turns.y + 1.0, turns.z, s + away.z * skySide * 2.0) * smoothstep(0.0, 1.0, ahead));
+  #ifdef AURORA
+  wall *= vec3(0.12, 0.25, 0.34);
+  image *= 1.32;
+  // A column of facets under each lit cabin catches the same warm light.
+  if (far > 10.0 && plain.y > 0.92) {
+    float x = skySpot(-toEye).x + r.x * 0.012;
+    float panes = textureLod(skyMap, vec2(x, 0.095 + 0.17 * r.y), 2.2).r;
+    image += vec3(1.0, 0.40, 0.11) * max(0.0, panes - 0.06) * smoothstep(10.0, 50.0, far);
+  }
+  #endif
   image = mix(wall, image, clear) * mix(room, 1.0, 0.5);
   // Just behind the top the sea lies in the wave's lee. That dark band is what the crest stands out against.
   float lee = smoothstep(-0.2, -1.6, ahead) * smoothstep(-26.0, -5.0, ahead) * (1.0 - smoothstep(15.0, 42.0, far));
@@ -381,6 +399,9 @@ void main() {
   // As bright as it really is, the glitter would be as white as foam and hide where the wave is broken. Near the
   // rider only a glint of it is left.
   float glint = glitter(n, toEye, sun, rough + 0.0009);
+  #ifdef AURORA
+  glint *= 1.0 - 0.76 * many;
+  #endif
   float known = smoothstep(15.0, 55.0, far);
   colour += sunHere * step(crossed, 3.0) * mix(0.6 * glint * glint / (glint * glint + 12.0), min(4.0, glint), known);
 

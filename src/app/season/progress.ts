@@ -1,4 +1,4 @@
-import { BREAK_IDS, type BreakId } from '../../sim/surf/breaks.ts';
+import { BREAK_IDS, SEASON_IDS, type BreakId } from '../../sim/surf/breaks.ts';
 import { BOARD_IDS, RIDER_IDS, type BoardId, type RiderId } from '../../sim/surf/gear.ts';
 import { PRACTICE_IDS, type PracticeId } from './practice.ts';
 import type { Result } from './run.ts';
@@ -98,12 +98,12 @@ export class Progress {
   }
 
   get stars(): number {
-    return BREAK_IDS.reduce((sum, place) => sum + this.starsAt(place), 0);
+    return SEASON_IDS.reduce((sum, place) => sum + this.starsAt(place), 0);
   }
 
-  /** Winning the heat at one break opens the next. */
+  /** Winning the heat at one break opens the next. The trips north are always open. */
   isOpen(place: BreakId): boolean {
-    const before = BREAK_IDS[BREAK_IDS.indexOf(place) - 1];
+    const before = SEASON_IDS[SEASON_IDS.findIndex((id) => id === place) - 1];
     return !before || this.passed(sessionsAt(before)[2].id);
   }
 
@@ -127,7 +127,7 @@ export class Progress {
 
   /** What there is to do at the furthest break that is open, or the last session of all. Anything skipped on the way there can wait. */
   get next(): Session {
-    const furthest = BREAK_IDS.filter((place) => this.isOpen(place)).at(-1)!;
+    const furthest = SEASON_IDS.filter((place) => this.isOpen(place)).at(-1)!;
     return sessionsAt(furthest).find((session) => !this.passed(session.id) && this.isReady(session)) ?? SESSIONS[SESSIONS.length - 1];
   }
 

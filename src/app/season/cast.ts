@@ -60,4 +60,6 @@ export const PLACES: Record<BreakId, { name: string; season: string; about: stri
   jetty: { name: 'The Jetty', season: 'Autumn', about: 'Short and steep, left and right. Do it quickly or not at all.' },
   shelf: { name: 'Razor Shelf', season: 'Early winter', about: 'Hollow, over a reef, and it mostly goes left. The best place to be is where you can’t be seen.' },
   widow: { name: 'The Widow', season: 'The last swell', about: 'Breaks in the biggest swell of the year and at no other time.' },
+  lofoten: { name: 'Lofoten Islands', season: 'A trip north', about: 'A cold, clear bay above the Arctic Circle, with mountains on every side. It breaks left and right, and nobody there asks how good you are.' },
+  aurora: { name: 'Lofoten Islands at night', season: 'A trip north, after dark', about: 'The same bay under the northern lights. Smaller, longer and slower than by day, because you’ll be looking up.' },
 };

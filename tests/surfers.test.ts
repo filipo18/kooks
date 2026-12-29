@@ -1,12 +1,15 @@
 import { readFileSync, statSync } from 'node:fs';
-import { Box3, Line3, Mesh, type MeshStandardMaterial, Quaternion, Ray, type SkinnedMesh, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Box3, Line3, Mesh, type MeshStandardMaterial, Quaternion, Ray, type SkinnedMesh, Vector2, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { expect, test, vi } from 'vitest';
 import { footingAt } from '../src/render/boardMesh.ts';
 import { resting } from '../src/render/body/beach.ts';
 import { readBody, theBody } from '../src/render/body/bodyFile.ts';
 import { BONES, WITH_SHORTS } from '../src/render/body/bones.ts';
+import { skinDetails } from '../src/render/body/dermis.ts';
+import { eyes } from '../src/render/body/eyes.ts';
 import { Wardrobe } from '../src/render/body/model.ts';
 import { Skeleton } from '../src/render/body/skeleton.ts';
+import { drawOnto } from '../src/render/drawOnto.ts';
 import { emptyPose } from '../src/render/pose.ts';
 import { SurferFigure } from '../src/render/surfRider.ts';
 import { buildBoard, surfBoard } from '../src/sim/boardShape.ts';
@@ -14,7 +17,7 @@ import { RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
 import { defaultTuning } from '../src/sim/tuning.ts';
 
 vi.mock('../src/render/body/bodyFile.ts', { spy: true });
-vi.mock('../src/render/drawOnto.ts', () => ({ drawOnto: () => new WebGLRenderTarget(1, 1, { count: 2 }).textures }));
+vi.mock('../src/render/drawOnto.ts', () => ({ drawOnto: vi.fn(() => new WebGLRenderTarget(1, 1, { count: 2 }).textures) }));
 
 function file(id: RiderId) {
   const data = readFileSync(new URL(`../src/render/body/${id}.bin`, import.meta.url));
@@ -91,6 +94,34 @@ test.each(RIDER_IDS)('%s keeps the skin, cloth and turned edges separate at both
     expect(cloth).toBeGreaterThan(0);
     expect(lining).toBeGreaterThan(0);
   }
+});
+
+test.each(RIDER_IDS)('%s keeps the whole face inside the close-up maps and frees both pairs', async id => {
+  const wardrobe = Wardrobe.for({} as WebGLRenderer);
+  const body = readBody(file(id));
+  vi.mocked(theBody).mockResolvedValueOnce(body);
+  const bake = vi.mocked(drawOnto).mockClear();
+  await wardrobe.wear(id);
+  expect(bake).toHaveBeenCalledTimes(2);
+  const [, , , , uniforms, width] = bake.mock.calls[1];
+  const crop: Vector3 = uniforms.windowUV.value;
+  expect(crop.z * width).toBeGreaterThan(bake.mock.calls[0][5]);
+  const { position, uv, kind } = body.full.attributes;
+  const eye = body.joints.eyeR;
+  let edge = 0, count = 0;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i) - eye.y;
+    if (kind.getY(i) || position.getX(i) < eye.x || y < -0.11 || y > 0.06) continue;
+    // The eye sockets, inner mouth and teeth have their own patches.
+    if (uv.getX(i) < 0.16 || uv.getY(i) < 0.14 || uv.getY(i) > 0.94) continue;
+    edge = Math.max(edge, Math.abs((uv.getX(i) - crop.x) * crop.z - 0.5), Math.abs((uv.getY(i) - crop.y) * crop.z - 0.5));
+    count++;
+  }
+  expect(count).toBeGreaterThan(1700);
+  expect(edge).toBeLessThan(0.43);
+  const targets = bake.mock.results.map(({ value }) => vi.spyOn(value[0].renderTarget, 'dispose'));
+  wardrobe.model!.dispose();
+  for (const dispose of targets) expect(dispose).toHaveBeenCalledOnce();
 });
 
 test('a late response cannot replace the last surfer, and switching frees the previous one', async () => {
@@ -199,10 +230,11 @@ test('a body that breaks halfway leaves nothing on the graphics card', async () 
   await wardrobe.wear('noa');
   expect(warn).toHaveBeenCalledOnce();
   expect(wardrobe.model).toBeUndefined();
-  for (const dispose of [target, ...freed]) expect(dispose).toHaveBeenCalledOnce();
+  expect(target).toHaveBeenCalledTimes(2);
+  for (const dispose of freed) expect(dispose).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(1000);
   expect(wardrobe.model?.body.rider).toBe('noa');
-  expect(target).toHaveBeenCalledOnce();
+  expect(target).toHaveBeenCalledTimes(2);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -352,6 +384,35 @@ test('each surfer reacts with a different strength, from Sal to Noa', async () =
     expect(closed).toBeLessThan(0.7);
     previous = wince;
   }
+});
+
+test('the pore map averages to neutral skin at riding distance', () => {
+  const { detail, scatter } = skinDetails();
+  const data = detail.image.data as Uint8Array;
+  expect(detail.generateMipmaps).toBe(true);
+  for (let channel = 0; channel < 4; channel++) {
+    const values = data.filter((_, i) => i % 4 === channel);
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    expect(Math.abs(mean - 128)).toBeLessThan(6);
+    expect(Math.min(...values)).toBeLessThan(64);
+    expect(Math.max(...values)).toBeGreaterThan(192);
+  }
+  detail.dispose();
+  scatter.dispose();
+});
+
+test.each(RIDER_IDS)('%s has a smooth cornea across the centre of each pupil', (id) => {
+  const pair = eyes(readBody(file(id)), { value: new Vector2() }, { value: 4 });
+  const cornea = pair.children.find(layer => layer instanceof Mesh && layer.material.transparent) as Mesh;
+  const { normal, offset } = cornea.geometry.attributes;
+  const tips = [];
+  for (let i = 0; i < offset.count; i++) {
+    if (offset.getX(i) || offset.getY(i)) continue;
+    tips.push(offset.getZ(i));
+    expect(normal.getX(i)).toBeGreaterThan(0.99);
+  }
+  expect(tips.sort()).toEqual([-1, 1]);
+  expect(cornea.geometry.index!.array.every(i => i < normal.count)).toBe(true);
 });
 
 test.each(RIDER_IDS)('%s shows teeth in a grin and never behind closed lips, even mid-blink', async (id) => {

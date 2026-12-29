@@ -33,7 +33,7 @@ function pores() {
   let seed = 93;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const height = new Float32Array(size * size);
-  for (let i = 0; i < 820; i++) {
+  for (let i = 0; i < 1170; i++) {
     const x = random() * size, y = random() * size, r = 0.65 + random() * 1.3;
     for (let j = Math.floor(y) - 3; j <= y + 3; j++) for (let k = Math.floor(x) - 3; k <= x + 3; k++) {
       const d = ((j - y) ** 2 + (k - x) ** 2) / (r * r);
@@ -45,7 +45,8 @@ function pores() {
     const i = at(x, y) * 4;
     bytes[i] = 128 + 80 * (height[at(x - 1, y)] - height[at(x + 1, y)]);
     bytes[i + 1] = 128 + 80 * (height[at(x, y - 1)] - height[at(x, y + 1)]);
-    bytes[i + 2] = 128 + 115 * height[at(x, y)];
+    bytes[i + 2] = 128 + 125 * height[at(x, y)];
+    bytes[i + 3] = 128 + 190 * (random() - 0.5) - 110 * height[at(x, y)];
   }
   return new Uint8Array(bytes.buffer);
 }

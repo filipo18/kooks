@@ -19,6 +19,8 @@ const places = {
   jetty: light(36, 172, [5, 4.55, 3.85], 1, 1, 1, 1),
   shelf: light(43, 166, [5.45, 5.12, 4.65], 0.96, 0.6, 1, 1),
   widow: light(19, 170, [3.75, 3.87, 3.72], 1.12, 1, 0, 1.75),
+  lofoten: light(9, 168, [4.85, 3.23, 1.98], 1.13, 0.46, 0.39, 1.55),
+  aurora: light(28, 168, [0.39, 0.54, 0.81], 2.25, 0.65, 0, 5.6),
 };
 
 /** In wave coordinates, so the worker and the picture agree even on a left. */

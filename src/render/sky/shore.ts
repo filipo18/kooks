@@ -5,13 +5,13 @@ type RGB = [number, number, number];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const fade = (t: number) => t * t * (3 - 2 * t);
 const ramp = (t: number) => fade(Math.max(0, Math.min(1, t)));
-function hash(x: number, y: number) {
+export function hash(x: number, y: number) {
   let n = Math.imul(x, 1597334677) ^ Math.imul(y, 3812015801);
   n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
   return ((n ^ (n >>> 15)) >>> 0) / 4294967296;
 }
 
-function noise(x: number, y: number) {
+export function noise(x: number, y: number) {
   const i = Math.floor(x), j = Math.floor(y);
   const a = fade(x - i), b = fade(y - j);
   return mix(mix(hash(i, j), hash(i + 1, j), a), mix(hash(i, j + 1), hash(i + 1, j + 1), a), b);

@@ -1,10 +1,10 @@
-import { BREAK_IDS, type BreakId } from '../sim/surf/breaks.ts';
+import { SEASON_IDS, type BreakId } from '../sim/surf/breaks.ts';
 import { h } from './page.ts';
 import { PLACES } from './season/cast.ts';
 import type { Progress } from './season/progress.ts';
 
-/** Where each break is on the map, in its own units, 800 by 640. */
-const AT: Record<BreakId, [number, number]> = { nursery: [212, 508], point: [368, 398], jetty: [486, 286], shelf: [452, 150], widow: [246, 92] };
+/** Where each break of the season is on the map, in its own units, 800 by 640. */
+const AT: Record<(typeof SEASON_IDS)[number], [number, number]> = { nursery: [212, 508], point: [368, 398], jetty: [486, 286], shelf: [452, 150], widow: [246, 92] };
 
 /** The land, from the south round to the north. The sea is everything left of it. */
 const LAND = 'M60 940 L150 660 C170 610 196 590 236 566 C280 540 322 540 350 506 C372 478 356 452 392 432 C424 414 470 424 494 394 C516 366 500 340 530 316 C560 294 588 300 594 262 C600 226 566 214 546 190 C528 168 540 142 512 118 C484 94 440 108 408 82 C386 64 372 40 384 -20 L440 -320 L3000 -320 L3000 940 Z';
@@ -29,18 +29,24 @@ const DRAWING = `
   <path d="M430 150 q14 -16 30 -8 q18 -6 24 8" fill="none" stroke="#f2b134" stroke-width="2.5" opacity="0.7"/>
   <g fill="#1b2529"><path d="M372 60 l16 -40 18 34 20 -26 14 40 z"/></g>`;
 
+/** The far north doesn't fit on this map, so it has a corner of its own. */
+const NORTH = `<svg viewBox="0 0 200 46" aria-hidden="true">
+  <path d="M0 46 L14 30 22 35 40 9 50 24 58 17 72 38 82 28 100 5 112 22 121 14 136 36 148 24 160 31 178 12 200 46 Z" fill="#5d6f6c"/>
+  <path d="M40 9 L33 19 38 18 42 24 47 19.5 Z M100 5 L91 16 97 15 102 22 109 17.8 Z M178 12 L170 20 176 19 181 24 184 22 Z M58 17 L54 20.5 58 21 62 24 Z M121 14 L117 18 122 18 126 21.5 Z" fill="#f4f8f8"/>
+</svg>`;
+
 /** The whole coast, with the breaks on it as buttons. */
 export function coastMap(progress: Progress, chosen: BreakId, choose: (place: BreakId) => void): HTMLElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 800 640');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
-  const route = BREAK_IDS.map((place, i) => `${i ? 'L' : 'M'}${AT[place].join(' ')}`).join(' ');
+  const route = SEASON_IDS.map((place, i) => `${i ? 'L' : 'M'}${AT[place].join(' ')}`).join(' ');
   svg.innerHTML = `${DRAWING}<path d="${route}" fill="none" stroke="#f3efe4" stroke-width="2.5" stroke-dasharray="1 9" stroke-linecap="round" opacity="0.7"/>`;
   const map = h('div', { class: 'map' }, h('div', { class: 'chart' }));
   const chart = map.firstElementChild!;
   chart.append(svg);
-  BREAK_IDS.forEach((place, i) => {
+  SEASON_IDS.forEach((place, i) => {
     const open = progress.isOpen(place);
     const [x, y] = AT[place];
     chart.append(h('button', {
@@ -49,5 +55,11 @@ export function coastMap(progress: Progress, chosen: BreakId, choose: (place: Br
       onclick: () => choose(place),
     }, h('span', { class: 'dot' }, open ? String(i + 1) : '·'), h('span', { class: 'tag' }, open ? PLACES[place].name : 'Not yet', open && h('small', {}, `${progress.starsAt(place)}/9 ★`))));
   });
+  const trip = (place: BreakId, text: string) => h('button', {
+    type: 'button', 'aria-pressed': String(place === chosen), 'data-place': place, 'aria-label': PLACES[place].name, onclick: () => choose(place),
+  }, text);
+  const north = h('div', { class: 'north' }, h('b', {}, PLACES.lofoten.name), h('div', {}, trip('lofoten', 'Day'), trip('aurora', 'Night')));
+  north.insertAdjacentHTML('afterbegin', NORTH);
+  chart.append(north);
   return map;
 }

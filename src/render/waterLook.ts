@@ -11,6 +11,8 @@ const water = {
   jetty: { absorb: [0.80, 0.12, 0.135], scatter: [0.8, 1, 0.85], glow: 1.25, chop: 1, foam: [1, 1, 1] },
   shelf: { absorb: [0.93, 0.058, 0.046], scatter: [0.52, 1, 0.88], glow: 1.06, chop: 0.73, foam: [0.94, 1, 1] },
   widow: { absorb: [0.61, 0.18, 0.215], scatter: [0.86, 0.91, 0.78], glow: 1.05, chop: 1.55, foam: [0.91, 0.97, 1] },
+  lofoten: { absorb: [1.04, 0.10, 0.063], scatter: [0.46, 1.06, 1.16], glow: 1.33, chop: 0.61, foam: [0.97, 0.99, 1] },
+  aurora: { absorb: [0.56, 0.08, 0.052], scatter: [1.24, 1.75, 1.55], glow: 1.65, chop: 0.76, foam: [0.92, 0.98, 1] },
 } as const;
 
 /** What all water needs to be drawn, a surfed wave and open sea alike. They read the same numbers. */
@@ -27,7 +29,7 @@ export class WaterLook {
       ...sky.uniforms, ...motion.uniforms, ...mirror.uniforms, rippleTile: { value: tiles.ripple }, foamTile: { value: tiles.foam }, heapTile: { value: tiles.heap },
       time: { value: 0 }, eye: { value: new Vector3() }, boardAt: { value: new Vector3() }, fine: { value: 1 },
       absorb: { value: new Color(0.80, 0.12, 0.135) }, scatter: { value: new Color(0.8, 1, 0.85) }, glowSize: { value: 1.25 },
-      veilReach: { value: 0 }, chopSize: { value: 1 }, foamTint: { value: new Color() }, reef: { value: false }, spindrift: { value: 1 },
+      veilReach: { value: 0 }, chopSize: { value: 1 }, foamTint: { value: new Color() }, reef: { value: false }, horizonLift: { value: 0.004 }, spindrift: { value: 1 },
       shadowMap: { value: null as Texture | null }, shadowPlace: { value: new Matrix4() }, shadows: { value: 0 }, onBoard: { value: new Matrix4() }, boardSize: { value: new Vector3() },
     };
   }
@@ -50,6 +52,8 @@ export class WaterLook {
     u.chopSize.value = look.chop;
     u.foamTint.value.fromArray(look.foam);
     u.reef.value = place === 'shelf';
+    // Let grazing reflections reach the fishing village and the beach.
+    u.horizonLift.value = place === 'lofoten' || place === 'aurora' ? 0 : 0.004;
     u.veilReach.value = place ? 0.62 : 0;
     u.spindrift.value = place === 'widow' ? 3.2 : place === 'nursery' ? 0.3 : 1;
   }

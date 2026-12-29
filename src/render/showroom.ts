@@ -1,5 +1,5 @@
 import {
-  BackSide, DirectionalLight, GLSL3, HalfFloatType, type Group, type Material, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene,
+  BackSide, DirectionalLight, GLSL3, HalfFloatType, type Group, type Material, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Scene,
   ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import { buildBoard, surfBoard } from '../sim/boardShape.ts';
@@ -19,20 +19,32 @@ const ACROSS = 0.737;
 const ZERO = new Vector3();
 
 /** Damp sand, a shallow wash and parallel lines of foam out to the horizon. */
-function beach(time: { value: number }) {
+function beach(time: { value: number }, sky: Sky) {
   const material = new MeshStandardMaterial({ roughness: 0.82 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.seconds = time;
+    Object.assign(shader.uniforms, sky.uniforms);
     shader.vertexShader = 'varying vec3 beachAt;\n' + shader.vertexShader.replace('#include <project_vertex>', `
       #include <project_vertex>
       beachAt = (modelMatrix * vec4(position, 1.0)).xyz;`);
     shader.fragmentShader = 'varying vec3 beachAt; uniform float seconds;\n' + shader.fragmentShader
       .replace('#include <common>', `#include <common>
+        #ifdef AURORA
+        ${SKY_LOOKUP}
+        #endif
         float grain(vec2 p) { vec3 v = fract(p.xyx * vec3(0.123, 0.312, 0.211)); v += dot(v, v.yzx + 33.33); return fract((v.x + v.y) * v.z); }
         float swell(vec2 p) {
           vec2 i = floor(p), f = smoothstep(0.0, 1.0, fract(p));
           return mix(mix(grain(i), grain(i + vec2(1, 0)), f.x), mix(grain(i + vec2(0, 1)), grain(i + 1.0), f.x), f.y);
         }`)
+      .replace('#include <opaque_fragment>', `
+        #ifdef AURORA
+        vec3 way = normalize(beachAt - cameraPosition);
+        way.y = abs(way.y + 0.16 * (glitter - 0.5) + 0.13 * (tide - 0.5));
+        outgoingLight = outgoingLight * mix(0.38, 0.18, smoothstep(0.0, 20.0, depth))
+          + sky(normalize(way), 4.0) * smoothstep(-1.0, 9.0, depth) * (0.32 + ripples);
+        #endif
+        #include <opaque_fragment>`)
       .replace('#include <color_fragment>', `
         vec2 p = beachAt.xz;
         float grit = swell(p * 4.0) * 0.24 + grain(floor(p * 260.0)) * 0.14;
@@ -55,6 +67,7 @@ function beach(time: { value: number }) {
   };
   const floor = new Mesh(new PlaneGeometry(1200, 1200), material);
   floor.rotation.x = -Math.PI / 2;
+  sky.underLights(material);
   floor.receiveShadow = true;
   return floor;
 }
@@ -65,6 +78,7 @@ export class Showroom {
   private readonly sky: Sky;
   private readonly scene = new Scene();
   private readonly sun = new DirectionalLight();
+  private readonly key = new PointLight();
   private readonly camera = new PerspectiveCamera(28, 1, 0.04, 610);
   private readonly time = { value: 0 };
   private readonly picture = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 2 });
@@ -85,6 +99,8 @@ export class Showroom {
     this.wardrobe = Wardrobe.for(renderer);
     this.sky = sky;
     const { sun, scene } = this;
+    this.key.position.set(0.55, 2.0, 1.75);
+    this.key.color.setRGB(0.82, 5.2, 3.6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1536, 1536);
     Object.assign(sun.shadow.camera, { left: -1.9, right: 1.9, top: 1.9, bottom: -1.9, near: 16, far: 24 });
@@ -99,8 +115,10 @@ export class Showroom {
         in vec3 way; out vec4 colour;
         void main(){ colour = vec4(sky(normalize(way), 0.7), 1.0); }`,
     }));
+    const soft = dome.material;
+    scene.onBeforeRender = () => { dome.material = sky.backdrop ?? soft; };
     dome.renderOrder = 1;
-    scene.add(sun, sun.target, dome, beach(this.time));
+    scene.add(sun, sun.target, dome, beach(this.time, sky));
   }
 
   private standBoard({ rider, board }: Showing): void {
@@ -163,6 +181,15 @@ export class Showroom {
     scene.environment = sky.light;
     sun.position.copy(sun.target.position).addScaledVector(sky.uniforms.sun.value, 20);
     sun.color.copy(sky.uniforms.sunlight.value);
+    scene.environmentIntensity = sky.night ? 0.69 : 1;
+    if (sky.night) {
+      // Light reflected from the snow reaches the side of the face turned away from the moon.
+      sun.position.set(0.39, 0.58, -0.71).normalize().multiplyScalar(20).add(sun.target.position);
+      sun.color.setRGB(1.12, 1.42, 2.1);
+      if (!this.key.parent) scene.add(this.key);
+    }
+    if (!sky.night && this.key.parent) this.key.removeFromParent();
+    this.finish.uniforms.exposure.value = sky.night ? 0.62 * sky.exposure : 0.62;
     this.picture.setSize(x, y);
     renderer.setRenderTarget(this.picture);
     renderer.render(scene, camera);

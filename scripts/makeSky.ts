@@ -116,12 +116,12 @@ console.log(`${((100 * over) / (WIDE * TALL)).toFixed(2)}% was taken for sun`);
 
 // The break in the storm stays bright while the cloud base darkens. Late sun warms even the shaded clouds.
 if (place && place !== 'jetty') {
-  const warmth = { point: [1.32, 0.88, 0.62], nursery: [1.09, 1, 0.98], shelf: [0.85, 1.03, 1.15], widow: [0.83, 0.96, 1.05] }[place];
+  const warmth = { point: [1.32, 0.88, 0.62], nursery: [1.09, 1, 0.98], shelf: [0.85, 1.03, 1.15], widow: [0.83, 0.96, 1.05], lofoten: [1, 1, 1], aurora: [1, 1, 1] }[place];
   for (let i = 0; i < sky.length; i += 3) {
     const contrast = place === 'widow' ? Math.min(1.7, (bright(sky[i], sky[i + 1], sky[i + 2]) / LIGHT) ** 1.35) : 1;
     for (let k = 0; k < 3; k++) sky[i + k] *= warmth[k] * contrast;
   }
-  shore(sky, WIDE, TALL, place);
+  if (place !== 'lofoten') shore(sky, WIDE, TALL, place);
 }
 
 // The brightest colour near each spot, a little wider than one square of the small picture.
