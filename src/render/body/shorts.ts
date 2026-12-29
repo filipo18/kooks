@@ -1,5 +1,5 @@
 import { Matrix4, Vector3, type Bone } from 'three';
-import { smoothstep } from '../../sim/math.ts';
+import { clamp, smoothstep } from '../../sim/math.ts';
 import type { Pose } from '../pose.ts';
 import { WITH_SHORTS } from './bones.ts';
 import { hipJoints, limitLegs } from './settle.ts';
@@ -9,6 +9,9 @@ import { Sway } from './sway.ts';
 
 /** Metres in the standing body, matching the cut in scripts/clothes.ts. */
 const CENTRE = new Vector3(0.034, 0.6, 0.126);
+
+/** Between the middle of the rear knee and the middle of the front thigh, with cloth on both, m. */
+const CLEAR = 0.225;
 
 export class Shorts {
   private readonly legs;
@@ -44,6 +47,23 @@ export class Shorts {
         stance.knees[i].applyAxisAngle(axis, i ? -turn : turn);
       });
     }
+    // Folded deep, the rear knee can also meet the back of the front thigh. Swing it until it clears.
+    const front = joint(hips[0], stance.feet[0], skeleton.thigh, skeleton.shin, stance.knees[0]);
+    const thigh = front.clone().sub(hips[0]);
+    const axis = stance.feet[1].clone().sub(hips[1]).normalize();
+    const from = stance.knees[1].clone();
+    const gap = (angle: number) => {
+      const knee = joint(hips[1], stance.feet[1], skeleton.thigh, skeleton.shin, stance.knees[1].copy(from).applyAxisAngle(axis, angle)).sub(hips[0]);
+      return knee.addScaledVector(thigh, -clamp(knee.dot(thigh) / thigh.lengthSq(), 0, 1)).length();
+    };
+    let turn = 0;
+    for (let pass = 0; pass < 6; pass++) {
+      const short = CLEAR - gap(turn);
+      if (short < 0.001) break;
+      const slope = (gap(turn + 0.02) - gap(turn - 0.02)) / 0.04;
+      turn = clamp(turn + clamp(short / (Math.sign(slope) * Math.max(0.05, Math.abs(slope))), -0.3, 0.3), -0.9, 0.9);
+    }
+    stance.knees[1].copy(from).applyAxisAngle(axis, turn);
   }
 
   /** Follow each thigh relative to the board so the cloth lags a quick bend or turn.
