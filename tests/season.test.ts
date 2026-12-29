@@ -95,3 +95,20 @@ test('every session has something said before it, after getting through and afte
     }
   }
 });
+
+test('the trips north are open from the start and leave the season alone', () => {
+  const progress = new Progress();
+  const all = new Progress();
+  for (const { id } of SESSIONS) all.finish(result(id));
+  for (const place of ['lofoten', 'aurora'] as const) {
+    expect(progress.isOpen(place)).toBe(true);
+    expect(sessionsAt(place)).toEqual([]);
+    expect(progress.surfed(place, 6)).toBe(true);
+  }
+  expect(progress.stars).toBe(0);
+  expect(progress.next).toBe(SESSIONS[0]);
+  expect(Progress.load(progress.save()).records.get('aurora')).toBe(6);
+  expect(all.next).toBe(SESSIONS[14]);
+  // Winning at the Widow leads nowhere further.
+  expect(new Set(SESSIONS.map(({ place }) => place)).size).toBe(5);
+});

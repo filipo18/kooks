@@ -145,6 +145,11 @@ tr + tr > * { border-top: 1px solid rgb(243 239 228 / 0.22); }
 .pin.shut { opacity: 0.72; }
 .pin.shut .dot { border-style: dashed; }
 .pin[aria-pressed='true'] .dot { background: var(--flag); border-color: var(--flag); color: var(--deep); }
+.north { position: absolute; left: 25%; top: 32.5%; translate: 0 -50%; width: 170px; display: grid; gap: 8px; padding: 10px; text-align: center; border: 2px solid var(--ink); border-radius: 8px; background: rgb(7 34 44 / 0.9); }
+.chart .north svg { position: static; display: block; height: auto; }
+.north div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#menu .north button { min-height: 40px; padding: 0; }
+#menu .north button[aria-pressed='true'] { background: var(--flag); border-color: var(--flag); color: var(--deep); }
 .side { position: absolute; inset: 0 auto 0 0; width: min(430px, 100%) !important; padding: 34px 30px 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; overflow-y: auto; background: linear-gradient(90deg, rgb(7 34 44 / 0.96) 80%, rgb(7 34 44 / 0)); }
 .card { display: grid; gap: 12px; justify-items: start; padding-right: 26px; }
 .sessions { display: grid; gap: 8px; width: 100%; margin-top: 6px; }
@@ -225,6 +230,8 @@ textarea { width: 100%; resize: vertical; color: inherit; background: rgb(0 0 0 
   #menu.coast > .map { position: relative; inset: auto; width: 100%; height: var(--tall); }
   .chart { --w: min(118vw, (var(--tall) / 2 - 26px) * 3.5); left: 44%; }
   .pin .tag { font-size: 14px; }
+  .north { left: 21%; width: 130px; padding: 6px; gap: 4px; font-size: 14px; }
+  .chart .north svg { display: none; }
   .side { position: relative; padding: 20px; background: var(--deep); }
   .card, .foot { padding-right: 0; }
 }

@@ -263,11 +263,12 @@ export class Menu {
     const { name, season, about } = PLACES[place];
     const record = progress.records.get(place);
     const { next } = progress;
+    const sessions = sessionsAt(place);
     const card = h('div', { class: 'card' },
       h('p', { class: 'lead' }, `${season}`),
       h('h2', {}, name),
       h('p', {}, open ? about : `Win the heat before it and Mo will tell you where it is.`),
-      open && h('div', { class: 'sessions' }, ...sessionsAt(place).map((session) => {
+      open && sessions.length > 0 && h('div', { class: 'sessions' }, ...sessions.map((session) => {
         const ready = progress.isReady(session);
         const met = progress.goals(session.id);
         return h('button', {
@@ -276,7 +277,7 @@ export class Menu {
         }, h('span', {}, session.name, session.rival ? h('small', {}, ready ? `Heat against ${NAMES[rivalOf(session.rival.who, progress.rider)]}` : `Heat. Opens with ${FOR_HEAT} stars here`) : null), stars(met));
       })),
       open && h('div', { class: 'choices' },
-        this.button('Free surf', () => this.act.start({ place, session: null })),
+        this.button('Free surf', () => this.act.start({ place, session: null }), sessions.length ? {} : { 'data-first': true, class: 'main' }),
         ...PRACTICE_IDS.map((id) => PRACTICES[id]).filter((practice) => practice.place === place).map((practice) =>
           this.button(`Practise ${LEARN[practice.id]}${progress.practised.has(practice.id) ? ' ✓' : ''}`, () => this.practise(practice)))),
       record ? h('p', { class: 'quiet' }, `Best wave here ${record.toFixed(1)}`) : null);
