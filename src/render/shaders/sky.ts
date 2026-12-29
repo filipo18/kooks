@@ -45,7 +45,7 @@ vec3 skylight(vec3 n) { return PI * textureLod(skyMap, skySpot(normalize(vec3(n.
 /** What distance does to anything seen through it. */
 vec3 haze(vec3 colour, vec3 toward, float far) {
   vec3 flatWay = normalize(vec3(toward.x, 0.015, toward.z));
-  return mix(sky(flatWay, 3.0), colour, exp(-far * hazeScale * vec3(0.0009, 0.00115, 0.0015)));
+  return mix(textureLod(skyMap, skySpot(flatWay), 3.0).rgb, colour, exp(-far * hazeScale * vec3(0.0009, 0.00115, 0.0015)));
 }
 `;
 
@@ -77,6 +77,10 @@ void main() {
   float turn = (vUv.x - 0.5) * 2.0 * PI;
   vec3 light = mix(vec3(0.42, 0.50, 0.58), vec3(0.07, 0.13, 0.27), sqrt(vUv.y));
   if (photo > 0.5) light = texture(detail, vUv).rgb * exp2(texture(brightness, vUv).r * 8.0 - 6.0);
+
+  #ifdef LOFOTEN
+  light = bay(vUv, light, shoreLight);
+  #endif
 
   // Land lies all along the beach side and ends in a point past the far end of the wave, then open sea. So at a glance
   // you know which way the beach is and which way you ride. Two ridges and a strip of sand, the furthest one first.
@@ -144,14 +148,23 @@ void main() {
 `;
 export const SKY_FRAGMENT = /* glsl */ `
 ${MOVED}
+#ifdef AURORA
+uniform float activity;
+#endif
+#ifdef LOFOTEN
+uniform sampler2D detail;
+uniform sampler2D brightness;
+#endif
 in vec3 vWay;
 layout(location = 0) out vec4 outColour;
 layout(location = 1) out vec4 outMoved;
 void main() {
   vec3 d = normalize(vWay);
   float c = dot(d, sun);
-  vec3 colour = sky(d, 0.0);
   #ifdef AURORA
+  float skyFraction;
+  vec3 colour = moonlit(skySpot(d), sky(d, 0.0), activity, skyFraction);
+  if (d.y < 0.0) colour = sky(d, 4.0);
   // A half degree disc is only six texels in the panorama. Draw it at screen resolution.
   vec3 moon = mat3(viewMatrix) * sun;
   vec3 ray = mat3(viewMatrix) * d;
@@ -162,7 +175,14 @@ void main() {
   colour += vec3(0.82, 0.91, 1.0) * (1.05 * disc + 0.25 * exp(-r * 160.0)) * step(0.0, c);
   #else
   // The sun is half a degree wide and far brighter than a camera can hold.
-  colour += sunlight * sunDisc * (smoothstep(0.99997, 0.99999, c) * 400.0 + 0.9 * exp((c - 1.0) * 2600.0));
+  vec3 disc = sunlight * sunDisc * (smoothstep(0.99997, 0.99999, c) * 400.0 + 0.9 * exp((c - 1.0) * 2600.0));
+  #ifdef LOFOTEN
+  vec2 uv = skySpot(d);
+  vec3 colour = bay(uv, texture(detail, uv).rgb * exp2(texture(brightness, uv).r * 8.0 - 6.0) + disc, sunlight);
+  if (d.y < 0.0) colour = mix(vec3(0.11, 0.18, 0.23), sky(d, 4.0), 0.35);
+  #else
+  vec3 colour = sky(d, 0.0) + disc;
+  #endif
   #endif
   outColour = vec4(colour, 1.0);
   outMoved = vec4(moved(), 0.0, 1.0);

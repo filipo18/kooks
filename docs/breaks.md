@@ -1,4 +1,4 @@
-# Riding the five breaks
+# Riding the breaks
 
 Measured at 120 physics steps a second. Airs and scores were checked again on 28 December 2026. See [airs.md](airs.md) for takeoffs, landings and sources. The rides below start standing. Every input is a key press. The [ride tests](../tests/surf-break-rides.test.ts) keep the first cutback, air and barrel, and a 15 second ride on the biggest Widow.
 
@@ -13,8 +13,12 @@ The measurements are for the fixed opening wave at each break. The sets column g
 | The Jetty | 1.5, 1.7, 1.85, 2 | 1.85 m right | 39.4° | 6.35 m/s | 3.83 m/s | 1.43 s | 32 s |
 | Razor Shelf | 1.9, 2.1, 2.25, 2.4 | 2.25 m left | 38.8° | 7.00 m/s | 3.52 m/s | 1.91 s | 45 s |
 | The Widow | 2.6, 2.8, 3, 3.2 | 2.6 m right | 37.9° | 7.52 m/s | 4.12 m/s | 2.02 s | 53 s |
+| Lofoten Islands | 1.8, 2, 2.2, 2.4 | 2 m right | 37.1° | 6.60 m/s | 3.66 m/s | 1.7 s | 55 s |
+| Lofoten Islands at night | 1.6, 1.8, 1.95, 2.1 | 1.8 m right | 35.0° | 6.26 m/s | 3.43 m/s | 1.5 s | 70 s |
 
-Face is the steepest angle on the clean wall two wave heights ahead of the break. Peel is the distance the break travels along the crest divided by its duration. Hollow time measures how long the opening lip passes over one place along the crest. Count rows with at least 0.3 wave heights of overhang above 0.8 of the height, multiply by row spacing and divide by initial peel speed. Riding along with the lip can keep someone inside much longer. The Nursery spills without any overhang. Half the Jetty waves and four in five at Razor Shelf go left. The other three breaks go right.
+Face is the steepest angle on the clean wall two wave heights ahead of the break. Peel is the distance the break travels along the crest divided by its duration. Hollow time measures how long the opening lip passes over one place along the crest. Count rows with at least 0.3 wave heights of overhang above 0.8 of the height, multiply by row spacing and divide by initial peel speed. Riding along with the lip can keep someone inside much longer. The Nursery spills without any overhang. Half the Jetty waves, four in five at Razor Shelf and two in five at Lofoten by day go left. The others go right.
+
+The two Lofoten waves are one bay by day and by night. They are outside the season: open from the start, for free surfing, with a best score and no stars. Over 24 waves with Maya on the Shortboard, holding S until the lip arrives and then W + Space gives a barrel of half a second or more on 12 by day and 20 at night (17 at Razor Shelf, 6 at Long Point). Out of 96 airs where everything is let go at take-off, Maya lands 83 by day and 74 at night.
 
 ## Boards and surfers
 

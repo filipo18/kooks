@@ -99,8 +99,8 @@ export class Showroom {
     this.wardrobe = Wardrobe.for(renderer);
     this.sky = sky;
     const { sun, scene } = this;
-    this.key.position.set(0.24, 2.0, 1.94);
-    this.key.color.setRGB(0.8, 5.6, 3.3);
+    this.key.position.set(0.55, 2.0, 1.75);
+    this.key.color.setRGB(0.82, 5.2, 3.6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1536, 1536);
     Object.assign(sun.shadow.camera, { left: -1.9, right: 1.9, top: 1.9, bottom: -1.9, near: 16, far: 24 });
@@ -115,7 +115,8 @@ export class Showroom {
         in vec3 way; out vec4 colour;
         void main(){ colour = vec4(sky(normalize(way), 0.7), 1.0); }`,
     }));
-    sky.underLights(dome.material);
+    const soft = dome.material;
+    scene.onBeforeRender = () => { dome.material = sky.backdrop ?? soft; };
     dome.renderOrder = 1;
     scene.add(sun, sun.target, dome, beach(this.time, sky));
   }
@@ -180,9 +181,11 @@ export class Showroom {
     scene.environment = sky.light;
     sun.position.copy(sun.target.position).addScaledVector(sky.uniforms.sun.value, 20);
     sun.color.copy(sky.uniforms.sunlight.value);
-    scene.environmentIntensity = sky.night ? 0.53 : 1;
+    scene.environmentIntensity = sky.night ? 0.69 : 1;
     if (sky.night) {
-      sun.color.setRGB(0.90, 1.26, 1.80);
+      // Light reflected from the snow reaches the side of the face turned away from the moon.
+      sun.position.set(0.39, 0.58, -0.71).normalize().multiplyScalar(20).add(sun.target.position);
+      sun.color.setRGB(1.12, 1.42, 2.1);
       if (!this.key.parent) scene.add(this.key);
     }
     if (!sky.night && this.key.parent) this.key.removeFromParent();

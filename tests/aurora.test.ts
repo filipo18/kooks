@@ -30,7 +30,9 @@ test('the moon is behind the lip and turns with the sky', async () => {
   expect(sun.value.toArray()).toEqual([x, y, -z]);
   sky.face(0);
   expect(sun.value.y).toBe(y);
-  expect(sun.value.x).toBeGreaterThan(0);
+  const turn = sky.uniforms.skyTurn.value;
+  expect(sun.value.x).toBeCloseTo(x * Math.cos(turn) + z * Math.sin(turn));
+  expect(sun.value.z).toBeCloseTo(z * Math.cos(turn) - x * Math.sin(turn));
 });
 
 test('changing breaks releases the moving sky and restores the daylight shader and light', async () => {
@@ -85,4 +87,32 @@ test('reduced motion slows the lights without jumping when it changes', async ()
   sky.shine(0.5, false);
   expect(slow.g).toBeGreaterThan(start.g);
   expect(slow.g - start.g).toBeLessThan(light.g - slow.g);
+});
+
+test('day and night share the bay and switching back restores its sky and shadows', async () => {
+  const { sky } = scene();
+  sky.go('lofoten');
+  await sky.ready;
+  const dome = sky.backdrop!;
+  const day = dome.fragmentShader;
+  const mountains = dome.uniforms.mountains.value;
+  const disposed = vi.fn();
+  mountains.addEventListener('dispose', disposed);
+  sky.go('aurora');
+  await sky.ready;
+  expect(sky.backdrop!.fragmentShader).not.toBe(day);
+  expect(sky.backdrop!.uniforms.mountains.value).toBe(mountains);
+  expect(sky.uniforms.sun.value.y).toBeCloseTo(Math.sin(28 * Math.PI / 180));
+  sky.shine(1, false);
+  sky.go('lofoten');
+  await sky.ready;
+  expect(sky.backdrop!.fragmentShader).toBe(day);
+  expect(sky.backdrop!.uniforms.mountains.value).toBe(mountains);
+  expect(sky.uniforms.sun.value.toArray()).toEqual(daylight('lofoten').sun);
+  expect(sky.uniforms.sunlight.value.toArray()).toEqual(daylight('lofoten').sunlight);
+  expect(disposed).not.toHaveBeenCalled();
+  sky.go('shelf');
+  await sky.ready;
+  expect(sky.backdrop).toBeNull();
+  expect(disposed).toHaveBeenCalledOnce();
 });

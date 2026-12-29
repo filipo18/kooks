@@ -80,6 +80,7 @@ export class View {
     this.water = new WaterSurface(this.waterLook, this.wakes);
     this.surfWave = new SurfWaveSurface(this.waterLook);
     this.sky.underLights(this.surfWave.mesh.material);
+    this.sky.underLights(this.surfWave.whitewater);
     this.spray = new SurfSpray(this.sky, motion, this.film);
     this.streaks = new WindStreaks(motion, this.film);
 
@@ -189,12 +190,6 @@ export class View {
     this.rider.group.visible = this.water.mesh.visible = !surfing;
     this.surfer.group.visible = surfing;
     this.sky.face(pose.wave?.side ?? 0);
-    if (this.sky.night) {
-      const shine = () => this.sky.shine(dt, this.chase.calm, this.quality.step.fine, this.film.things, this.board.position);
-      if (this.film.timer) this.film.timer.run('aurora', shine);
-      else shine();
-    }
-    this.film.things.environment = this.sky.light;
     (surfing ? this.surfer : this.rider).update(pose, originX, top, dt);
     const hips = new Vector3(pose.riderPos[0] - originX, pose.riderPos[1], pose.riderPos[2]);
     const line = top.clone().sub(hips);
@@ -261,6 +256,12 @@ export class View {
     this.surfWave.heap(whitewater);
     this.waterLook.look(camera, this.board, pose.time);
     this.spray.look(camera.position);
+    if (this.sky.night) {
+      const shine = () => this.sky.shine(dt, this.chase.calm, fine, this.film.things, this.board.position);
+      if (this.film.timer) this.film.timer.run('aurora', shine);
+      else shine();
+    }
+    this.film.things.environment = this.sky.light;
     this.film.shoot(camera, surfing ? this.surfWave.cloud : null, { rider: hips, ...this.waterBy(pose, originX) }, pose.time, originX);
   }
 

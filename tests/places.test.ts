@@ -2,6 +2,7 @@ import { statSync } from 'node:fs';
 import { Mesh, Raycaster, Texture, Vector3, type WebGLRenderer } from 'three';
 import { afterEach, expect, test, vi } from 'vitest';
 import { SEASON_IDS, waveSeed } from '../src/sim/surf/breaks.ts';
+import { ridges, skyline } from '../scripts/lofoten.ts';
 import { Motion } from '../src/render/motion.ts';
 import { Sky } from '../src/render/sky.ts';
 import { daylight, SUN, SUNLIGHT, TURNED } from '../src/render/sun.ts';
@@ -21,15 +22,53 @@ afterEach(() => {
 });
 
 test('each packed pair fits, and the sun stays behind the lip', () => {
-  for (const id of SEASON_IDS) {
+  for (const id of [...SEASON_IDS, 'lofoten'] as const) {
     const folder = 'src/render/sky/' + (id === 'jetty' ? '' : id + '/');
-    expect(statSync(folder + 'sky.webp').size + statSync(folder + 'light.png').size).toBeLessThan(450000);
+    const sky = statSync(folder + 'sky.webp').size + statSync(folder + 'light.png').size;
+    expect(sky).toBeLessThan(450000);
+    if (id === 'lofoten') expect(sky + statSync(folder + 'land.webp').size).toBeLessThan(2500000);
     const [x, y, z] = daylight(id).sun;
     expect(x).toBeLessThan(0);
     expect(y).toBeGreaterThan(0);
     expect(Math.hypot(x, y, z)).toBeCloseTo(1);
   }
   expect(daylight(null)).toEqual(daylight('jetty'));
+});
+
+test('the Lofoten walls surround the rider and leave open sea under the sun', () => {
+  const high = (bearing: number) => Math.max(...ridges.map(line => skyline(line, bearing)));
+  for (const bearing of [-90, 0, 55, 90, 120, 137]) expect(high(bearing)).toBeGreaterThan(7);
+  const [x, , z] = daylight('lofoten').sun;
+  const sun = Math.atan2(z, x) * 180 / Math.PI;
+  for (const bearing of [sun - 2, sun, sun + 2]) expect(high(bearing)).toBe(0);
+  expect(high(sun - 17)).toBeGreaterThan(4);
+  expect(high(sun + 12 - 360)).toBeGreaterThan(4);
+});
+
+test('the sharp shore is loaded on demand, shared with the beach, and released when leaving', async () => {
+  const close = vi.fn();
+  const fetch = vi.fn(async () => new Response(new Blob()));
+  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('createImageBitmap', async () => ({ close }));
+  const sky = new Sky({ setRenderTarget() {} } as unknown as WebGLRenderer, new Motion());
+  await sky.ready;
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(sky.backdrop).toBeNull();
+  sky.go('lofoten');
+  await sky.ready;
+  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(sky.backdrop).toBe(sky.dome.material);
+  const mountain = sky.dome.material.uniforms.mountains.value as Texture;
+  const dispose = vi.spyOn(mountain, 'dispose');
+  sky.face(-1);
+  expect(sky.uniforms.skySide.value).toBe(-1);
+  sky.face(0);
+  expect(sky.backdrop?.uniforms.mountains.value).toBe(mountain);
+  sky.go('shelf');
+  await sky.ready;
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledTimes(7);
+  expect(sky.backdrop).toBeNull();
 });
 
 test('the seed changes the shadow on the same sheet without moving its water', () => {

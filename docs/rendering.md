@@ -36,11 +36,23 @@ The sky sizes include the brightness maps. The Jetty shares the original beach p
 
 Changing the sky every 14 frames while riding kept the renderer at 40 textures. The longest frame intervals in three runs were 33.4, 16.8 and 33.4 ms. Other rendering jobs can push both timings beyond budget. With other Chromium sessions drawing at once, one Point barrel run reached 18.46 ms and one sky change took 133 ms between frames.
 
+### Lofoten Islands
+
+The granite needs more detail than the usual 4096 pixels around the horizon. [makeLofoten.ts](../scripts/makeLofoten.ts) builds three height fields from [the ridges](../scripts/lofoten.ts), cuts gullies into their faces and projects the visible slopes into a band 24 degrees high. Slope, altitude and local hollows decide where snow settles. The beach, boulders and cabins come last. Four strips with gutters keep the texture under 4096 pixels on either axis while giving it 36 samples per degree.
+
+The map holds the response of the surface to three sources of light. Red is for the low sun, green for the sky, blue for the moon. Each is stored as a square root and includes the reflectance of the ground. Alpha distinguishes open sky, distance, grass, painted timber and windows. Changing the colour or brightness of a source takes no new map. Moving the sun or moon needs a new run of the generator to update the shadows.
+
+[lofoten.ts](../src/render/sky/lofoten.ts) combines those weights with the light and haze. The ride and the menu read the detailed band directly. Water and environment lighting read the same view baked into the usual panorama. The dome still follows only camera rotation and writes its usual motion vectors. As a result the cabins have no parallax. On leaving the bay the renderer releases the three textures it kept for the dome.
+
+The day sky, brightness map and relief total 2,215,102 bytes. They load only on choosing this break. On the GTX 1050 Ti at 1080p and high quality, wave 0 at Lofoten took 7.60 ms on the face and 12.21 ms in the barrel. Razor Shelf took 7.93 and 13.05 ms in the same run. These are sums of median GPU times from the profiling script, using each break's own wave and the same warmup and sample count as above. The mean frame intervals at Lofoten were 16.67 and 17.36 ms respectively. Other Chromium jobs sharing the card caused much longer intervals in earlier runs.
+
 ### Lofoten Islands at night
 
-The night sky is made in code. The moon lights the same wave tables and shadow map as the sun at other breaks, from 8° above the horizon at a bearing of 166°. The 4096 × 1024 panorama holds its halo, the stars and the distant shore. The moon itself is only six texels wide there, so the dome draws its half-degree disc at screen resolution. The stars stay fixed in the panorama as the camera moves.
+The night sky is made in code. The moon lights the same wave tables and shadow map as the sun at other breaks, from 28° above the horizon at a bearing of 168°. The 4096 × 1024 panorama holds its halo, the stars and the distant shore. The moon itself is only six texels wide there, so the dome draws its half-degree disc at screen resolution. The stars stay fixed in the panorama as the camera moves.
 
 Four overlapping sheets trace folds in bearing and elevation. A fifth makes a fainter curtain further off. The rays brighten and run along them, with a much slower change in the light of the whole sky. One draw adds the sheets into a 2048 × 384 half-float texture, or 1024 × 192 without fine ripples. The dome reads the fine rays and a soft glow from the smaller levels. Water reads the same texture at a level chosen by its roughness. The shore masks the lights. The wash on the menu beach reflects them too.
+
+Day and night share the same 2,099,486 byte relief map, even in GPU memory when switching between them. The dome adds a little green to snow facing the lights. The panorama stores the visible fraction of sky in alpha so the water can mirror the moving light without showing it through the rock. Grazing reflections sample the strip of lit windows and spread it down the bay as the ripples turn. The night sky adds no image files. The night module loads on demand and is 2.67 kB compressed. Shared code in the main and Lofoten bundles adds another 2.75 kB compressed.
 
 The prefiltered environment is made once per facing. The current strength of the lights tints spray and foam and drives a green side light on the surfer and board. Reduced motion advances the same clock at 22% speed. The simulation has no access to that clock. Leaving the break releases the moving texture and lights. Day shaders compile without the extra lookups.
 

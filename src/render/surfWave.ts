@@ -94,7 +94,7 @@ export class SurfWaveSurface implements Cloud {
   private coming: { sheet: SurfSheet; tables: Partial<Tables> } | null = null;
   /** Everything worked out about waves that may be ridden again. */
   private readonly known = new WeakMap<SurfWave, SurfSheet>();
-  private readonly whitewater: ShaderMaterial;
+  readonly whitewater: ShaderMaterial;
   private readonly uniforms;
 
   constructor(look: WaterLook) {

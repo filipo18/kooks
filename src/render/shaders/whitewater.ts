@@ -169,6 +169,10 @@ void main() {
     // Long steps through clear air, short ones near and inside the foam.
     float step = clamp(foam.x > 0.0 ? 0.035 : abs(foam.y) * 0.55, 0.035 + pixelAngle * t, 0.30 + 0.01 * t);
     if (mist > 0.0) step = min(step, 0.16);
+    #ifdef AURORA
+    // Fewer samples in the dim mist leave time to draw the moving sky.
+    step *= 1.46;
+    #endif
     if (foam.x > 0.01) {
       // How much foam lies between here and the sun. Deep inside it hardly shows, so the last answer will do.
       if (left > 0.6) {

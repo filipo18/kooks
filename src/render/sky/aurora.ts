@@ -1,10 +1,12 @@
 import {
   AdditiveBlending, Color, DoubleSide, FogExp2, GLSL3, HalfFloatType, LinearMipmapLinearFilter, InstancedMesh, OrthographicCamera, PlaneGeometry, PointLight,
-  Scene, ShaderMaterial, Vector3, WebGLRenderTarget, type WebGLRenderer,
+  Scene, ShaderMaterial, type Texture, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import { fullscreen, paint } from '../passes.ts';
 import { CURTAIN, GLOW, NIGHT } from '../shaders/aurora.ts';
 import { daylight } from '../sun.ts';
+
+export { COAST } from '../shaders/aurora.ts';
 
 const moon = daylight('aurora');
 
@@ -14,7 +16,7 @@ export class Aurora {
   private readonly camera = new OrthographicCamera();
   private readonly scene = new Scene();
   private readonly seconds = { value: 0 };
-  private readonly strength = { value: 1 };
+  readonly strength = { value: 1 };
   private readonly curtain = new InstancedMesh(new PlaneGeometry(1, 1, 2048, 1), new ShaderMaterial({
     glslVersion: GLSL3, vertexShader: CURTAIN, fragmentShader: GLOW, depthTest: false, depthWrite: false,
     side: DoubleSide, forceSinglePass: true, transparent: true, blending: AdditiveBlending,
@@ -25,8 +27,8 @@ export class Aurora {
   });
   readonly texture = this.target.texture;
 
-  constructor(renderer: WebGLRenderer, sky: WebGLRenderTarget) {
-    const night = fullscreen(NIGHT, { moon: { value: new Vector3(...moon.sun) } });
+  constructor(renderer: WebGLRenderer, sky: WebGLRenderTarget, mountains: Texture) {
+    const night = fullscreen(NIGHT, { mountains: { value: mountains }, moon: { value: new Vector3(...moon.sun) } });
     paint(renderer, night, sky);
     night.dispose();
     this.curtain.frustumCulled = false;
