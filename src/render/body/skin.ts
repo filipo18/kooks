@@ -88,7 +88,8 @@ export function suitMaterial(
         uniform float bends[${WITH_SHORTS.length}];
         attribute vec2 kind;
         varying vec3 vRest;
-        varying float vBent, vSkin, vSuit, vThin, vCheek;`)
+        // Between samples, a value can run past its triangle and turn a pixel black. Centroid keeps it inside.
+        centroid varying float vBent, vSkin, vSuit, vThin, vCheek;`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
         vRest = position;
         vMapUv += max(0.0, kind.y) * gaze;
@@ -104,7 +105,7 @@ export function suitMaterial(
         vSkin = (1.0 - smoothstep(-8.0, 0.0, kind.x)) * (1.0 - max(0.0, kind.y));
         vBent = skinWeight.x * bends[int(skinIndex.x)] + skinWeight.y * bends[int(skinIndex.y)] + skinWeight.z * bends[int(skinIndex.z)] + skinWeight.w * bends[int(skinIndex.w)];`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vBent, vSkin, vSuit, vThin, vCheek; uniform float dry, woven; uniform vec3 portrait, wash; uniform sampler2D scatter, detail, faceMap, faceSlopes;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest; centroid varying float vBent, vSkin, vSuit, vThin, vCheek; uniform float dry, woven; uniform vec3 portrait, wash; uniform sampler2D scatter, detail, faceMap, faceSlopes;')
       .replace('#include <map_fragment>', `
         vec4 look = texture2D(map, vMapUv);
         vec4 slopes = texture2D(normalMap, vNormalMapUv);
@@ -188,7 +189,8 @@ export function suitMaterial(
           diffuse += directionalLights[0].color * vec3(0.072, 0.018, 0.007) * (1.0 - 0.55 * wet) * through * sqrt(material.diffuseColor);
           #if NUM_SPOT_LIGHTS > 0
             // Replace just the sun so the rim and reflected northern lights survive.
-            reflectedLight.directDiffuse += vSkin * (diffuse - directLight.color * BRDF_Lambert(material.diffuseColor) * saturate(NL));
+            vec3 mirrored = F_Schlick(material.specularColor, material.specularF90, saturate(dot(geometryViewDir, normalize(L + geometryViewDir))));
+            reflectedLight.directDiffuse += vSkin * (diffuse - directLight.color * BRDF_Lambert(material.diffuseColor) * saturate(NL) * (1.0 - mirrored));
           #else
             reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, diffuse, vSkin);
           #endif

@@ -43,7 +43,7 @@ export class Contact {
 
   light(shader: WebGLProgramParametersWithUniforms): void {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float woven; varying float vHem;')
+      .replace('#include <common>', '#include <common>\nuniform float woven; centroid varying float vHem;')
       .replace('#include <project_vertex>', `${FLEX}\n#include <project_vertex>`);
     shader.uniforms.limbs = this.limbs;
     shader.uniforms.deckPlane = this.deck;
@@ -75,7 +75,7 @@ const FLEX = /* glsl */ `
 `;
 
 const OCCLUSION = /* glsl */ `
-  varying float vHem;
+  centroid varying float vHem;
   uniform vec4 limbs[${2 * PAIRS}], deckPlane;
 
   float openSky(vec3 p, vec3 n) {

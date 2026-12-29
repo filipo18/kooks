@@ -38,6 +38,8 @@ export class View {
   readonly chase = new ChaseCamera();
   private readonly surfWave: SurfWaveSurface;
   private readonly quality = new SurfQuality();
+  /** The menu draws a face up close, so it has to find for itself what the computer keeps up with. */
+  private readonly menuQuality = new SurfQuality();
   private readonly surfCamera = new SurfCamera();
   private readonly spray: SurfSpray;
   readonly film: Film;
@@ -123,10 +125,12 @@ export class View {
   /** Draws a surfer and a board on the beach instead of the ride. */
   show(showing: Showing, dt: number): void {
     this.sky.shine(dt, this.chase.calm);
-    const fine = this.quality.step.fine;
-    const ratio = fine ? this.menuRatio : this.rideRatio;
+    this.menuQuality.look(dt);
+    const { pixels, fine: smooth } = this.menuQuality.step;
+    const fine = smooth && this.quality.step.fine;
+    const ratio = (fine ? this.menuRatio : this.rideRatio) * pixels;
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
-    this.showroom.render(showing, dt, fine, this.rideRatio);
+    this.showroom.render(showing, dt, fine, this.rideRatio * pixels);
   }
 
   /** A new board shape or rope length needs new drawings. */
@@ -154,6 +158,7 @@ export class View {
   /** Draws surf mode as lightly as it can. Otherwise it only leaves things out when the computer can't keep up. */
   lighter(on: boolean): void {
     this.quality.choose(on);
+    this.menuQuality.choose(on);
   }
 
   resize(): void {
