@@ -80,6 +80,8 @@ The skin bake adds colour variation, sun spots and creases to the 2048-pixel bod
 
 With the same wave 0 setup, the objects pass took 0.459 ms before the skin changes and 0.485 ms after (median of 16 runs each, four per surfer). The largest increase in any surfer's median was 0.029 ms for Sal. Other Chromium sessions were drawing at the same time, so whole-frame timings varied widely. In a separate pair of runs with the GPU otherwise idle, Maya took 7.58 ms for the whole picture in both builds. The mean frame interval after the changes was 16.67 ms.
 
+Water beads, seams and folds share the existing body maps. In full detail, spray from turns, falls and barrel cover leaves a moving sheen that drains away. Light from below takes on the colour of the water. The simple ride skips the moving layer. Wet hair uses the same guides and strand atlas as before. Maya's ponytail gathers into nine locks that bend at different points and separate at the tips.
+
 ## Limits of the lighting model
 
 The photographed [HDR sky](../src/render/sky/LICENCE.md) supplies the environment lighting. The water uses a local planar reflection of the rider and board, distorted by the ripples. The curved wave's self-reflection uses the baked directions of the open sky and a colour estimate for the wall. The board and wetsuit reflect a prefiltered environment. These approximations can miss reflections beneath a curling lip. The shore is a distant part of the sky backdrop.

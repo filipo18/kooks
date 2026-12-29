@@ -1,8 +1,9 @@
 import {
   Bone, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial,
-  Skeleton as Bones, SkinnedMesh, Vector2, type WebGLRenderer,
+  Skeleton as Bones, SkinnedMesh, Vector2, Vector3, type WebGLRenderer,
 } from 'three';
 import type { RiderId } from '../../sim/surf/gear.ts';
+import type { Pose } from '../pose.ts';
 import { Leash } from '../leash.ts';
 import { type BodyFile, theBody } from './bodyFile.ts';
 import { BONES, WITH_SHORTS } from './bones.ts';
@@ -29,6 +30,7 @@ export class Model {
   readonly dry = { value: 0 };
   readonly gaze = { value: new Vector2() };
   readonly head = new Matrix4();
+  private readonly wash = { value: new Vector3() };
   private readonly bends = { value: new Float32Array(WITH_SHORTS.length) };
   private readonly lashes;
   private readonly opening = { value: 0 };
@@ -40,7 +42,7 @@ export class Model {
     this.bones = (body.rider === 'teo' ? WITH_SHORTS : BONES).map(() => new Bone());
     if (body.rider === 'teo') this.shorts = new Shorts(this.bones);
     this.skeleton = new Skeleton(body.joints);
-    this.mesh = new SkinnedMesh(body.full, suitMaterial(body, pictures, this.bends, this.gaze, this.dry));
+    this.mesh = new SkinnedMesh(body.full, suitMaterial(body, pictures, this.bends, this.gaze, this.dry, this.wash));
     this.mesh.bind(new Bones(this.bones, this.bones.map(() => new Matrix4())), new Matrix4());
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
@@ -58,8 +60,19 @@ export class Model {
     this.group.add(this.mesh, this.hair.mesh, this.leash.group);
   }
 
+  // Spray drains away more slowly than the turn that put it there.
+  soak(pose: Pose, cover: number, fresh: boolean, dt: number): void {
+    if (this.mesh.geometry === this.body.simple) return;
+    const water = this.wash.value;
+    const turn = Math.min(1, Math.abs(pose.turnRate) * 0.32 * Math.max(0, pose.load - 0.4));
+    const splash = pose.mode === 'riding' ? Math.min(1, turn + cover + Math.abs(pose.slide) + pose.splash / 6000) : 1;
+    const last = fresh ? 0 : water.x;
+    water.set(last + (splash - last) * (1 - Math.exp(-dt * (splash > last ? 9 : 1.25))), pose.time, cover);
+  }
+
   move(blink: number, beach = false, feeling: Feeling = CALM): void {
     this.hair.closeUp(beach);
+    if (beach) this.wash.value.set(0, 0, 0);
     this.dry.value = beach ? 0.235 : 0;
     this.skeleton.move(this.bones, this.bends.value);
     this.head.copy(this.bones[HEAD].matrixWorld);
@@ -94,6 +107,7 @@ export class Model {
   }
 
   plain(on: boolean): void {
+    if (on) this.wash.value.set(0, 0, 0);
     this.mesh.geometry = on ? this.body.simple : this.body.full;
     this.lashes.visible = !on;
     this.hair.plain(on);

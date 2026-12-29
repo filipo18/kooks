@@ -3,7 +3,7 @@
 export const BOUNCE = /* glsl */ `
 #if NUM_POINT_LIGHTS > 0 && NUM_DIR_LIGHTS == 1
   vec3 toCurtain = pointLights[0].position + vViewPosition;
-  vec3 skyFill = 0.11 * directionalLights[0].color + 0.14 * pointLights[0].color / max(1.0, dot(toCurtain, toCurtain));
+  vec3 skyFill = 0.13 * directionalLights[0].color + 0.055 * pointLights[0].color / max(1.0, dot(toCurtain, toCurtain));
 #else
   vec3 skyFill = vec3(1.0);
 #endif

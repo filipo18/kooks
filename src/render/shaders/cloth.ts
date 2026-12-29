@@ -99,6 +99,7 @@ export const CLOTH = /* glsl */ `
     vec3 dye = rider == 0 ? vec3(0.215, 0.014, 0.037) : rider == 1 ? vec3(0.021, 0.047, 0.073)
       : rider == 2 ? vec3(0.008, 0.165, 0.16) : vec3(0.019, 0.025, 0.035);
     vec3 colour = dye;
+    float panel = 0.0;
     if (rider == 1) {
       float hem = p.y - knee.y - 0.059;
       colour *= 1.0 - 0.55 * fade(0.047, 0.049, waist(q));
@@ -107,7 +108,12 @@ export const CLOTH = /* glsl */ `
     } else {
       float arm = smoothstep(-0.002, 0.002, sleeve(q));
       float side = step(0.085, q.z) * step(0.0, belt(q)) * step(abs(sidePanel(q) + 0.0525), 0.0525);
-      colour *= mix(1.0 - 0.39 * side, rider == 2 ? 0.44 : 0.81, arm);
+      panel = mix(side, 0.56, arm);
+      colour *= mix(1.0 - 0.62 * side, rider == 2 ? 0.39 : 0.63, arm);
+      if (q.x > 0.02 && arm < 0.5 && yoke(q) > 0.0) {
+        colour *= 0.72;
+        panel = 0.85;
+      }
       if (rider == 2) colour += vec3(0.08, 0.35, 0.28) * line(sleeve(q), 0.003);
       if (rider == 3 && q.y < 0.76 && q.x > knee.x) {
         float pad = abs(q.y - knee.y) - 0.104 + 0.39 * abs(q.z - knee.z);
@@ -118,11 +124,12 @@ export const CLOTH = /* glsl */ `
     }
     colour *= 0.94 + 0.12 * rough3(p * 60.0) + 0.072 * weave(p);
     colour = mix(colour, dye * 1.98 + 0.025, 0.91 * thread(s));
-    colour *= 1.0 - 0.58 * line(s.x, 0.0016);
+    colour *= 1.0 - 0.74 * line(s.x, 0.0023);
     float binding = rider != 1 && q.y > 1.49 ? 0.022 : 0.012;
     colour = mix(colour, dye * 0.49, fade(binding - 0.001, binding, inside));
     colour *= 1.0 - 0.25 * line(inside - binding + 0.004, 0.0012);
     float wet = smoothstep(0.38, 0.62, runs);
-    return vec4(colour, (rider < 2 ? 0.65 : 0.57) - 0.21 * wet);
+    colour *= 1.0 - 0.16 * wet + 0.17 * line(s.x - 0.004, 0.0025);
+    return vec4(colour, (rider == 1 ? 0.65 : 0.56) + 0.09 * panel - 0.19 * wet);
   }
 `;

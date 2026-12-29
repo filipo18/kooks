@@ -109,7 +109,7 @@ export function eyelashes(body: BodyFile) {
   }
   // Fine hairs start just below the last row of locks and curl back into them.
   const { hair, joints, rider } = body;
-  const roots = new Color(({ maya: 0x996c42, teo: 0x52342a, noa: 0x382221, sal: 0x736359 })[rider]);
+  const roots = new Color(({ maya: 0x805531, teo: 0x52342a, noa: 0x382221, sal: 0x736359 })[rider]);
   const still = new Vector3();
   const end = rider === 'maya' ? LOCKS - ESCAPES : LOCKS;
   for (let l = FLY_END; l < end; l++) {
@@ -123,7 +123,7 @@ export function eyelashes(body: BodyFile) {
       const length = 0.01 + 0.014 * random();
       const arc = (random() - 0.5) * (rider === 'noa' ? 0.013 : 0.0045);
       const start = root.clone().addScaledVector(side, (random() - 0.5) * 0.012).addScaledVector(up, 0.003 - 0.012 * random() ** 1.7);
-      const width = side.clone().multiplyScalar(0.00009 + 0.000145 * random());
+      const width = side.clone().multiplyScalar(0.000075 + 0.000105 * random());
       strand(roots, width, (t, shape) => shape ? still : start.clone().addScaledVector(up, length * t)
         .addScaledVector(side, arc * Math.sin(t * 3.1)).addScaledVector(out, 0.0014 * Math.sin(t * 2.7) - 0.00032));
     }
@@ -136,6 +136,13 @@ export function eyelashes(body: BodyFile) {
   geometry.morphAttributes.position = shapes.map(shape => new BufferAttribute(new Float32Array(shape), 3));
   geometry.morphTargetsRelative = true;
   const mesh = new Mesh(geometry, new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide, transparent: true, opacity: 0.46, depthWrite: false, forceSinglePass: true }));
+  mesh.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      #if NUM_POINT_LIGHTS > 0
+        outgoingLight = mix(outgoingLight, diffuseColor.rgb * vec3(0.13, 0.17, 0.24), 0.94);
+      #endif
+      #include <opaque_fragment>`);
+  };
   mesh.matrixAutoUpdate = false;
   return mesh;
 }

@@ -48,9 +48,9 @@ export function facialHair({ full, joints, rider }: BodyFile): Tuft[] {
         .addScaledVector(new Vector3().fromBufferAttribute(normal, ib), u)
         .addScaledVector(new Vector3().fromBufferAttribute(normal, ic), t - u).normalize();
       if (n.x < -0.25 || n.y > 0.45 || n.z * side < -0.15) continue;
-      const length = (short ? 0.001 : lipHair ? 0.0057 : 0.0076) * (0.53 + random() * 0.72) * (0.38 + density * 0.62);
-      const direction = new Vector3(random() * 0.55 - 0.42, -1, side * (lipHair ? 0.93 : 0.02) + random() - 0.5);
-      direction.addScaledVector(n, (short ? 1 : 0.48) + random() * 0.66 - direction.dot(n)).normalize();
+      const length = (short ? 0.0014 : lipHair ? 0.0054 : 0.0068) * (0.53 + random() * 0.72) * (0.38 + density * 0.62);
+      const direction = new Vector3(random() * 0.55 - 0.42, -1, side * (lipHair ? 0.93 : 0.23 * Math.sin(111 * z)) + 0.58 * (random() - 0.5));
+      direction.addScaledVector(n, (short ? 0.8 : 0.36) + random() * 0.52 - direction.dot(n)).normalize();
       const width = (short ? 0.00032 : 0.00084) * (0.7 + 0.6 * random());
       tufts.push({ shifts: shiftsAt(full, ia, ib, ic, u, t - u), root: p, end: p.clone().addScaledVector(direction, length), out: n, width });
     }

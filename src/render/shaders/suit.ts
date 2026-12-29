@@ -209,6 +209,9 @@ export const SUIT_FRAGMENT = /* glsl */ `
       colour *= 1.0 - 0.42 * underHair;
       shine = mix(shine, 0.98, underHair);
     }
+    float bead = drops(p * vec3(1.0, 0.74, 1.0), 0.008, 0.32);
+    reliefHeight += 0.41 * bead;
+    shine = mix(shine, 0.17, smoothstep(0.0, 0.0007, bead));
     slope -= vec2(dFdx(reliefHeight), dFdy(reliefHeight)) / size;
     vec3 detail = handDetail(q);
     colour *= vec3(1.0) + vec3(0.044, -0.084, -0.088) * detail.x - 0.23 * detail.y;

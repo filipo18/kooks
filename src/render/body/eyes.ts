@@ -91,11 +91,11 @@ export function eyes(body: BodyFile, gaze: { value: Vector2 }, opening: { value:
       if (clear) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
           float fresnel = pow(1.0 - saturate(dot(geometryViewDir, geometryNormal)), 5.0);
-          float wetLine = 1.0 - smoothstep(0.0, 0.47, abs(lidAt.y + lowerLid - 0.71 - 0.012 * lidAt.x * lidAt.x));
+          float wetLine = 1.0 - smoothstep(0.0, 0.62, abs(lidAt.y + lowerLid - 0.71 - 0.012 * lidAt.x * lidAt.x));
           vec3 reflected = reflect(-geometryViewDir, geometryNormal);
           vec3 sky = inverseTransformDirection(reflected, viewMatrix);
           float sheen = smoothstep(-0.03, 0.09, sky.y) * (1.0 - smoothstep(0.34, 0.74, sky.y));
-          vec3 reflection = totalSpecular + iblIrradiance * (0.065 * sheen + 0.14 * wetLine);
+          vec3 reflection = totalSpecular + iblIrradiance * (0.065 * sheen + 0.19 * wetLine);
           #if NUM_DIR_LIGHTS == 1
             vec3 bright = normalize(geometryViewDir + 0.58 * directLight.direction);
             float glint = pow(saturate(dot(reflected, bright)), 221.0);

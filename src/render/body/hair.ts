@@ -5,6 +5,7 @@ import {
 import { BOUNCE } from '../shaders/bounce.ts';
 import type { BodyFile } from './bodyFile.ts';
 import { facialHair } from './facialHair.ts';
+import { BUNCHES, groom, TEMPLE_END } from './groom.ts';
 import { BASE_END, BODY_END, BREAK_END, ESCAPES, FLY_END, HEIGHT, TAIL_LOCKS, TIE, TILE, TILES } from './ponytail.ts';
 import type { Skeleton as Pose } from './skeleton.ts';
 import { Sway } from './sway.ts';
@@ -40,7 +41,8 @@ function locks(body: BodyFile) {
   const tufts = facialHair(body);
   const guides = places.length / (3 * count);
   const fine = rider === 'noa' ? BREAK_END - BASE_END : BODY_END;
-  const baby = rider === 'noa' ? 0 : guides - FLY_END - (rider === 'maya' ? ESCAPES : 0);
+  const babyStart = rider === 'maya' ? TEMPLE_END : FLY_END;
+  const baby = rider === 'noa' ? 0 : guides - babyStart - (rider === 'maya' ? ESCAPES : 0);
   const locks = guides + fine + baby;
   const vertices = locks * knots * 2 + 4 * tufts.length;
   const position = new BufferAttribute(new Float32Array(vertices * 3), 3);
@@ -53,7 +55,7 @@ function locks(body: BodyFile) {
   const close = new Uint32Array((locks * (knots - 1) + tufts.length) * 6);
   const far = new Uint16Array(BODY_END * (count - 1) * 6);
   let vertex = 0, quad = 0;
-  const path = Array.from({ length: places.length / 3 }, (_, i) => new Vector3().fromArray(places, i * 3));
+  const path = groom(body);
   const edge = new Vector3();
   const axis = new Vector3();
   let seed = 59;
@@ -85,17 +87,19 @@ function locks(body: BodyFile) {
   for (let lock = 0; lock < locks; lock++) {
     const extra = lock >= guides;
     const hairline = lock >= guides + fine;
-    const startGuide = hairline ? FLY_END - fine : rider === 'noa' ? BASE_END : 0;
+    const startGuide = hairline ? babyStart - fine : rider === 'noa' ? BASE_END : 0;
     const l = extra ? lock - guides + startGuide : lock;
     const tail = l < tailCount;
     const coil = rider === 'noa' && l >= BASE_END;
     const wisp = l >= FLY_END;
+    const temple = rider === 'maya' && l >= FLY_END && l < TEMPLE_END;
     const escaped = rider === 'maya' && l >= guides - ESCAPES;
     const single = l >= BREAK_END && !wisp;
-    const tile = escaped ? 3 : picture(l, extra, coil, tail, single);
-    const wide = WIDTH[tile] * (escaped ? 0.62 : 1) * (0.67 + random() * 0.64);
-    const brightness = (0.68 + random() * 0.64) * (single ? 1.14 : 1);
-    const exposure = wisp ? (escaped ? 0.68 : 0.42) : extra ? 0.94 : tail ? 0.82 : l < BASE_END ? 0.45 : l < BODY_END ? 0.8 : 1;
+    const tile = escaped ? 2 : picture(l, extra, coil, tail, single);
+    const wide = WIDTH[tile] * (temple ? 0.57 : escaped ? 0.45 : 1) * (0.59 + random() * 0.76);
+    const brightness = (0.68 + random() * 0.63) * (single ? 1.14 : 1);
+    const layer = extra ? 0.94 : tail ? 0.82 : l < BASE_END ? 0.45 : l < BODY_END ? 0.8 : 1;
+    const exposure = !wisp ? layer : temple ? 0.31 : escaped ? 0.69 : 0.42;
     const start = l * count;
     const tip = path[start + count - 1].clone().sub(middle).normalize();
     const near = PARTS.map(([way], i) => [Math.max(0.01, way.clone().normalize().dot(tip)), i] as const).sort((a, b) => b[0] - a[0]);
@@ -125,13 +129,14 @@ function locks(body: BodyFile) {
         }
         if (coil) point.sub(root).applyAxisAngle(outward, 1.76).multiplyScalar(0.94).add(root);
         else point.addScaledVector(side, Math.sin(4 * t + roll * 2) * (0.004 + 0.004 * t));
-        point.addScaledVector(outward, Math.sin(2.6 * t) * (tail ? 0.012 : 0.0035));
+        point.addScaledVector(outward, Math.sin(2.6 * t) * (tail ? 0.008 : 0.0015));
       }
     }
     const root = path[start];
     const fringe = !tail && !coil && root.x > joints.eyeR.x - 0.042 && root.y > joints.eyeR.y;
     const feather = (wisp ? 0.008 : 0.016) * (0.63 + 0.52 * Math.sin(roll));
     const across = new Vector3();
+    const pivot = tail ? 0.48 + 0.13 * Math.cos(l % BUNCHES) : 0;
     for (let k = 0; k < knots; k++) {
       const t = k / (knots - 1);
       const p = curve[k];
@@ -152,11 +157,11 @@ function locks(body: BodyFile) {
       // Let the scalp show through the bases of locks along the hairline.
       const coverage = fringe ? Math.min(1, p.distanceTo(root) / feather) ** 2 : 1;
       pair(p, direction, out, across, half, tile, tail ? 0.12 + 0.88 * t : t, brightness, exposure, coverage);
-      const loose = (coil ? 0.22 : escaped ? 1 : l < BASE_END ? 0.14 : 0.67) * t * t;
+      const loose = (temple ? 0.1 : coil ? 0.22 : escaped ? 1 : l < BASE_END ? 0.14 : 0.67) * t * t;
       for (let i = vertex - 2; i < vertex; i++) {
         if (tail) {
-          const root = Math.max(0, 1 - 2 * t);
-          const end = Math.max(0, 2 * t - 1);
+          const root = Math.max(0, 1 - t / pivot);
+          const end = Math.max(0, (t - pivot) / (1 - pivot));
           bone.setXYZW(i, 0, PARTS.length + 1, PARTS.length + 2, 0);
           weight.setXYZW(i, root, 1 - root - end, end, 0);
         } else {
@@ -175,7 +180,7 @@ function locks(body: BodyFile) {
   for (const { root, end, out, width } of tufts) {
     const direction = end.clone().sub(root).normalize();
     const across = new Vector3().crossVectors(direction, out).normalize();
-    const brightness = rider === 'sal' ? 0.32 + 0.54 * random() : 0.77 + random() * 0.61;
+    const brightness = rider === 'sal' ? 0.34 + 0.44 * random() : 0.9 + random() * 0.43;
     pair(root, direction, out, across, width, 7, 0, brightness, 0.87);
     pair(end, direction, out, across, width * 0.68, 7, 1, brightness, 0.87);
     for (let i = vertex - 4; i < vertex; i++) weight.setX(i, 1);
@@ -214,7 +219,7 @@ function locks(body: BodyFile) {
   return { portrait, ride, beard, plain: plain * 6 };
 }
 
-const colour = { maya: '#edcf99', teo: '#583f30', noa: '#302827', sal: '#aaa6a0' };
+const colour = { maya: '#e7c894', teo: '#583f30', noa: '#302827', sal: '#aaa6a0' };
 
 function hairMaterial(body: BodyFile, wet: { value: number }) {
   const map = new DataTexture(body.hair.strands ?? null, TILE * TILES, HEIGHT);
@@ -238,19 +243,19 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
         vec4 fibre = texture2D(map, vMapUv);
         fibre.rgb /= max(fibre.a, 0.02);
         // When a wet lock is only a pixel across, shade the whole clump.
-        float distant = wet * smoothstep(0.27, 1.08, fwidth(vMapUv.x) * ${TILES}.0);
+        float distant = wet * smoothstep(0.19, 0.83, fwidth(vMapUv.x) * ${TILES}.0);
         fibre.rgb = mix(fibre.rgb, vec3(0.67, 0.5, 0.53), distant);
         float depth = fibre.r;
         float pigment = fibre.b;
-        float root = smoothstep(0.0, 0.48, vMapUv.y);
+        float root = smoothstep(0.035, 0.55, vMapUv.y);
         float ao = vShade.y * (0.32 + 0.84 * depth) * (0.41 + 0.59 * root);
         diffuseColor.rgb *= ao * vShade.x * (0.32 + 1.94 * pigment * pigment);
-        diffuseColor.rgb *= mix(vec3(0.56, 0.42, 0.34), vec3(1.0), root) * (1.0 - 0.39 * wet);
+        diffuseColor.rgb *= mix(vec3(0.56, 0.42, 0.34), vec3(1.0), root) * (0.86 - 0.29 * wet);
         fibre.a *= mix(vShade.z, 1.0, wet);
-        diffuseColor.a = mix(fibre.a, 1.0 - smoothstep(0.68, 0.94, vMapUv.y), distant);`)
+        diffuseColor.a = mix(fibre.a, 1.0 - smoothstep(0.73, 0.96, vMapUv.y), distant);`)
       .replace('#include <alphatest_fragment>', `
-        if (diffuseColor.a < mix(0.058, 0.19, wet)) discard;
-        diffuseColor.a = smoothstep(0.01, 0.79, diffuseColor.a);`)
+        if (diffuseColor.a < mix(0.072, 0.19, wet)) discard;
+        diffuseColor.a = smoothstep(0.02, 0.8, diffuseColor.a);`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         ${BOUNCE}
@@ -272,15 +277,15 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
           vec3 up = viewMatrix[1].xyz;
           vec3 skyHalf = normalize(up + geometryViewDir);
           float scattered = pow(max(0.0, 1.0 - pow2(dot(second, skyHalf))), 9.0);
-          float reflection = ao * root * (1.0 - 0.65 * distant);
-          reflectedLight.indirectSpecular = skyFill * vec3(0.018, 0.021, 0.026) * scattered * reflection * max(0.0, sky);
+          float reflection = ao * root * (1.0 - 0.73 * distant);
+          reflectedLight.indirectSpecular = skyFill * vec3(0.038, 0.046, 0.058) * scattered * reflection * max(0.0, sky);
           #if NUM_POINT_LIGHTS > 0
             // A wet lock at grazing incidence catches the moon even on dark hair.
             float rim = pow2(1.0 - abs(dot(normal, geometryViewDir))) * smoothstep(-0.2, 0.6, dot(normal, L));
             reflectedLight.indirectSpecular += 0.20 * skyFill * rim * wet;
           #endif
           reflectedLight.directSpecular = directLight.color * reflection * wrap
-            * (glint * (0.032 + wet * 0.057) + sheen * diffuseColor.rgb * 0.18);
+            * (glint * (0.052 + wet * 0.045) + sheen * diffuseColor.rgb * 0.18);
         #endif`);
   };
   return material;
@@ -291,7 +296,7 @@ export class Hair {
   readonly mesh: SkinnedMesh;
   readonly beard: (shapes: number[]) => void;
   private readonly bones = [new Bone(), ...PARTS.map(() => new Bone()), new Bone(), new Bone()];
-  private readonly tail = [new Sway(2.8, 0.65), new Sway(1.9, 0.55)];
+  private readonly tail = [new Sway(2.55, 0.72), new Sway(1.48, 0.56)];
   private readonly sways = PARTS.map(([, beats, calm]) => new Sway(beats, calm));
   private readonly portrait: BufferGeometry;
   private readonly ride: BufferGeometry;
@@ -360,8 +365,8 @@ export class Hair {
       const wind = this.speed.clone().multiplyScalar(-0.12).clampLength(0, 1.4);
       wind.y -= 1 - 0.72 * Math.min(1, (fast / BLOWN) ** 2);
       this.tail.forEach((sway, i) => {
-        const target = down.clone().lerp(wind, 0.43 + 0.28 * i);
-        const direction = clear(sway.follow(target, dt, push).clone().normalize());
+        const target = down.clone().lerp(wind, 0.39 + 0.41 * i);
+        const direction = clear(sway.follow(target, dt, push.clone().multiplyScalar(1.4 + 0.6 * i)).clone().normalize());
         const swing = new Quaternion().setFromUnitVectors(down, direction);
         const bone = this.bones[PARTS.length + 1 + i];
         bone.matrixWorld.makeRotationFromQuaternion(swing.multiply(turn));

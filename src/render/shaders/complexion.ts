@@ -37,7 +37,7 @@ export const COMPLEXION = /* glsl */ `
     colour = mix(colour, lipTone, 0.19 * lips);
     colour *= 1.0 + lips * (0.49 * furrow - 0.12 * smoothstep(0.0, 0.005, dy));
     shine += front * (0.05 - 0.049 * sun + 0.16 * mottling + 0.19 * grain);
-    shine = mix(shine, 0.46 + 0.31 * furrow + 0.08 * smoothstep(0.0, 0.005, dy), lips);
+    shine = mix(shine, 0.40 + 0.25 * furrow + 0.08 * smoothstep(0.0, 0.005, dy), lips);
 
     // Folds follow the skin when the forehead, cheeks and lips move.
     float fold = d.y - 0.004 * cos(p.z * 54.0) + 0.0015 * mottling;
