@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 function scene() {
   const render = vi.fn();
-  const renderer = { render, setRenderTarget: vi.fn() } as unknown as WebGLRenderer;
+  const renderer = { render, autoClear: true, setRenderTarget: vi.fn() } as unknown as WebGLRenderer;
   vi.stubGlobal('fetch', vi.fn(async () => new Response()));
   vi.stubGlobal('createImageBitmap', async () => ({ close() {} }));
   const sky = new Sky(renderer, new Motion());

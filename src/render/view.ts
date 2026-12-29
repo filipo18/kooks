@@ -80,7 +80,6 @@ export class View {
     this.water = new WaterSurface(this.waterLook, this.wakes);
     this.surfWave = new SurfWaveSurface(this.waterLook);
     this.sky.underLights(this.surfWave.mesh.material);
-    this.sky.underLights(this.surfWave.whitewater);
     this.spray = new SurfSpray(this.sky, motion, this.film);
     this.streaks = new WindStreaks(motion, this.film);
 
@@ -253,16 +252,12 @@ export class View {
       this.rider.plain(this.plain);
     }
     this.waterLook.uniforms.fine.value = fine ? 1 : 0;
-    this.surfWave.heap(whitewater);
+    this.surfWave.heap(whitewater, !!this.sky.backdrop);
     this.waterLook.look(camera, this.board, pose.time);
     this.spray.look(camera.position);
-    if (this.sky.night) {
-      const shine = () => this.sky.shine(dt, this.chase.calm, fine, this.film.things, this.board.position);
-      if (this.film.timer) this.film.timer.run('aurora', shine);
-      else shine();
-    }
+    const curtains = this.sky.shine(dt, this.chase.calm, fine, this.film.things, this.board.position);
     this.film.things.environment = this.sky.light;
-    this.film.shoot(camera, surfing ? this.surfWave.cloud : null, { rider: hips, ...this.waterBy(pose, originX) }, pose.time, originX);
+    this.film.shoot(camera, surfing ? this.surfWave.cloud : null, { rider: hips, ...this.waterBy(pose, originX) }, pose.time, originX, curtains);
   }
 
   /** The nearest water to the board, and the way it faces. */

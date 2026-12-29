@@ -66,7 +66,12 @@ export class Sky {
   get night() { return !!this.lights; }
 
   shine(dt: number, calm: boolean, fine = true, things?: Scene, rider?: Vector3) {
-    this.lights?.update(this.renderer, dt, calm, this.uniforms.sunlight.value, fine, things, rider, this.uniforms.skySide.value);
+    const lights = this.lights;
+    if (!lights) return;
+    lights.update(dt, calm, this.uniforms.sunlight.value, fine, things, rider, this.uniforms.skySide.value);
+    // The menu and the first environment bake need the lights now. In a ride, draw them just before the water.
+    if (!things || !this.around.has(this.facing)) lights.draw(this.renderer);
+    else return () => lights.draw(this.renderer);
   }
 
   private readonly relief = {

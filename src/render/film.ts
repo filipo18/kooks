@@ -161,7 +161,7 @@ export class Film {
   }
 
   /** Takes one picture. originX is where the picture's zero is in the world. */
-  shoot(camera: PerspectiveCamera, cloud: Cloud | null, about: About, time: number, originX: number): void {
+  shoot(camera: PerspectiveCamera, cloud: Cloud | null, about: About, time: number, originX: number, curtains?: () => void): void {
     const rolls = this.fit();
     const { renderer, motion, layOver, resolve, finish, behind } = this;
     const { depth, steps } = rolls;
@@ -181,6 +181,7 @@ export class Film {
       if (this.mirrors) this.mirror.draw(renderer, this.things, camera, about.rider, about.water, about.out);
       else this.mirror.empty();
     });
+    if (curtains) this.timed('aurora', curtains);
     this.timed('nature', () => {
       renderer.setRenderTarget(rolls.all);
       renderer.render(this.nature, camera);

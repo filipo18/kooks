@@ -2,6 +2,7 @@ import {
   Bone, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Matrix4, MeshPhongMaterial,
   Quaternion, Skeleton, SkinnedMesh, Vector3,
 } from 'three';
+import { BOUNCE } from '../shaders/bounce.ts';
 import type { BodyFile } from './bodyFile.ts';
 import { facialHair } from './facialHair.ts';
 import { BASE_END, BODY_END, BREAK_END, ESCAPES, FLY_END, HEIGHT, TAIL_LOCKS, TIE, TILE, TILES } from './ponytail.ts';
@@ -252,8 +253,9 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
         diffuseColor.a = smoothstep(0.01, 0.79, diffuseColor.a);`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        ${BOUNCE}
         float sky = inverseTransformDirection(normal, viewMatrix).y;
-        reflectedLight.indirectDiffuse = diffuseColor.rgb * mix(vec3(0.34, 0.29, 0.27), vec3(0.61, 0.69, 0.82), 0.5 + 0.5 * sky);
+        reflectedLight.indirectDiffuse = diffuseColor.rgb * skyFill * mix(vec3(0.34, 0.29, 0.27), vec3(0.61, 0.69, 0.82), 0.5 + 0.5 * sky);
         #if NUM_DIR_LIGHTS == 1
           vec3 L = directLight.direction;
           vec3 H = normalize(L + geometryViewDir);
@@ -271,7 +273,12 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
           vec3 skyHalf = normalize(up + geometryViewDir);
           float scattered = pow(max(0.0, 1.0 - pow2(dot(second, skyHalf))), 9.0);
           float reflection = ao * root * (1.0 - 0.65 * distant);
-          reflectedLight.indirectSpecular = vec3(0.018, 0.021, 0.026) * scattered * reflection * max(0.0, sky);
+          reflectedLight.indirectSpecular = skyFill * vec3(0.018, 0.021, 0.026) * scattered * reflection * max(0.0, sky);
+          #if NUM_POINT_LIGHTS > 0
+            // A wet lock at grazing incidence catches the moon even on dark hair.
+            float rim = pow2(1.0 - abs(dot(normal, geometryViewDir))) * smoothstep(-0.2, 0.6, dot(normal, L));
+            reflectedLight.indirectSpecular += 0.20 * skyFill * rim * wet;
+          #endif
           reflectedLight.directSpecular = directLight.color * reflection * wrap
             * (glint * (0.032 + wet * 0.057) + sheen * diffuseColor.rgb * 0.18);
         #endif`);

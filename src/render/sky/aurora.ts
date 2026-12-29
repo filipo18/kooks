@@ -22,7 +22,7 @@ export class Aurora {
     side: DoubleSide, forceSinglePass: true, transparent: true, blending: AdditiveBlending,
     uniforms: { seconds: this.seconds, strength: this.strength },
   }), 5);
-  private readonly target = new WebGLRenderTarget(2048, 384, {
+  private readonly target = new WebGLRenderTarget(1792, 288, {
     type: HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter,
   });
   readonly texture = this.target.texture;
@@ -35,7 +35,7 @@ export class Aurora {
     this.scene.add(this.curtain);
   }
 
-  update(renderer: WebGLRenderer, dt: number, calm: boolean, light: Color, fine: boolean, things?: Scene, rider?: Vector3, side = 1) {
+  update(dt: number, calm: boolean, light: Color, fine: boolean, things?: Scene, rider?: Vector3, side = 1) {
     const t = this.seconds.value += dt * (calm ? 0.22 : 1);
     const power = this.strength.value = 0.86 + 0.27 * Math.cos(t * 0.21) + 0.14 * Math.sin(t * 0.51);
     light.setRGB(...moon.sunlight);
@@ -47,10 +47,13 @@ export class Aurora {
       things.fog = this.air;
       if (!this.rim.parent) things.add(this.rim);
     }
-    this.target.setSize(fine ? 2048 : 1024, fine ? 384 : 192);
+    this.target.setSize(fine ? 1792 : 1024, fine ? 288 : 192);
+  }
+
+  draw(renderer: WebGLRenderer) {
     renderer.setRenderTarget(this.target);
+    if (!renderer.autoClear) renderer.clear();
     renderer.render(this.scene, this.camera);
-    renderer.setRenderTarget(null);
   }
 
   dispose() {
