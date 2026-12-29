@@ -101,7 +101,7 @@ export class SurferFigure extends RiderFigure {
     const room = 0.78 * (upright - 0.58) + 0.13 * smoothstep(0.35, 0.74, side.y);
     const offset = clamp(lateral + acrossDeck, -0.28, room);
     out.hips.addScaledVector(side, offset - lateral);
-    const rise = clamp((upright - out.hips.y) / Math.max(0.36, top.y), -0.05, 0.21)
+    const rise = clamp((upright - out.hips.y) / Math.max(0.36, top.y), -0.05, 0.16)
       * (1 - smoothstep(0.1, 0.48, pose.clearance));
     out.hips.addScaledVector(top, free * rise).add(between);
 
@@ -169,7 +169,7 @@ export class SurferFigure extends RiderFigure {
     out.hands.forEach((hand, i) => {
       hand.sub(middle);
       const last = this.previousHands[i];
-      if (!first) hand.sub(last).clampLength(0, 4.8 * dt).add(last);
+      if (!first) hand.sub(last).clampLength(0, 3.6 * dt).add(last);
       last.copy(hand);
       hand.add(middle);
     });

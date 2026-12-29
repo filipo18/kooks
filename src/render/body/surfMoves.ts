@@ -38,13 +38,13 @@ const toes = {
   drive: key([-6, 65, -5], [37, 34, 5], [15, 36, 16], [35, 41, 6], [52, -21, 33], [40, -43, 18]),
 };
 const heels = {
-  entry: key([-7, 70, -11], [42, 32, 4], [11, -21, 34], [25, -19, 79], [52, -29, 31], [49, -24, 21]),
-  low: key([-13, 51, -15], [48, 48, 8], [24, -40, 42], [41, -31, 88], [42, -45, 20], [47, -12, 30]),
-  drive: key([-7, 65, -10], [40, 38, 4], [11, -36, 36], [28, -29, 80], [35, -28, 23], [46, -16, 24]),
+  entry: key([-7, 70, -11], [42, 32, 4], [11, -21, 34], [25, -19, 79], [48, -34, 22], [50, -26, 20]),
+  low: key([-13, 51, -15], [48, 48, 8], [24, -40, 42], [41, -31, 88], [43, -44, 6], [50, -18, 22]),
+  drive: key([-7, 65, -10], [40, 38, 4], [11, -36, 36], [28, -29, 80], [44, -40, 10], [48, -22, 22]),
 };
 
-const wind = key([-11, 68, -9], [38, 40, 3], [13, 19, 24], [24, 23, 43], [44, -29, 21], [23, 5, 37]);
-const snap = key([-14, 58, -13], [49, 52, 8], [16, -24, 42], [36, -19, 94], [38, -41, 18], [47, -20, 26]);
+const wind = key([-11, 66, -9], [38, 40, 3], [13, 19, 24], [28, 23, 43], [44, -29, 21], [38, -10, 33]);
+const snap = key([-14, 58, -13], [49, 52, 8], [16, -24, 42], [36, -19, 94], [44, -41, 7], [49, -22, 22]);
 const cut = key([-13, 69, -11], [38, 39, 6], [8, 24, 13], [18, 30, 3], [36, -4, 42], [65, -12, 22]);
 const rebound = key([-8, 52, -13], [44, 58, 12], [25, 16, 29], [58, 18, 48], [45, -49, 29], [52, -41, 20]);
 
@@ -182,13 +182,11 @@ export class SurfMoves {
     const crest = uphill ? (rail > 0 ? wind : leftWind) : (rail < 0 ? snap : leftSnap);
     blend(this.move, crest, lip, this.move);
     if (rail < 0) {
-      // Draw the low hand across the knee as the shoulders come around.
+      // The low hand trails by the water, then lifts as the shoulders come around.
       const sweep = smoothstep(0.26, 0.78, this.elapsed);
-      this.move.front.x -= 11 * sweep;
-      this.move.front.y += 16 * sweep;
-      this.move.front.z += 13 * sweep;
-      this.move.rear.x -= 16 * sweep;
-      this.move.rear.z += 10 * sweep;
+      this.move.front.y += 7 * sweep;
+      this.move.front.z += 5 * sweep;
+      this.move.rear.x -= 5 * sweep;
     }
     if (tail > 0) {
       const wrap = smoothstep(0.33, 0.66, this.elapsed);
