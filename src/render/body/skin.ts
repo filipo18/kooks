@@ -1,4 +1,5 @@
 import { MeshStandardMaterial, Texture, Vector3, type Vector2, type WebGLRenderer } from 'three';
+import { BOUNCE } from '../shaders/bounce.ts';
 import { drawOnto } from '../drawOnto.ts';
 import { SUIT_FRAGMENT, SUIT_VERTEX } from '../shaders/suit.ts';
 import { skinDetails } from './dermis.ts';
@@ -108,9 +109,10 @@ export function suitMaterial(body: BodyFile, pictures: Skin, bends: Bends, gaze:
         float wetPatch = vSuit * (1.0 - smoothstep(0.36, 0.65, look.a));
         diffuseColor.rgb *= 1.0 - 0.32 * wetPatch * (1.0 - dry / 0.235);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        ${BOUNCE}
         // Leave the sky's colour in the shadows, especially under the lip of a wave.
         float up = inverseTransformDirection(geometryNormal, viewMatrix).y;
-        vec3 bounce = material.diffuseColor * vec3(0.135, 0.13, 0.12) * (1.0 - 0.6 * up);
+        vec3 bounce = material.diffuseColor * skyFill * vec3(0.135, 0.13, 0.12) * (1.0 - 0.6 * up);
         #if NUM_DIR_LIGHTS == 1
           vec3 fill = material.diffuseColor * directionalLights[0].color * (0.026 + 0.005 * up);
           bounce = mix(bounce, fill + (0.16 + 0.18 * up) * reflectedLight.indirectDiffuse, vSkin);

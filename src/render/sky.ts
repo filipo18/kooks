@@ -1,8 +1,9 @@
 import {
-  BackSide, Color, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Mesh, PMREMGenerator, RepeatWrapping, RGBAFormat, Scene,
+  BackSide, Color, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Mesh, type MeshStandardMaterial, PMREMGenerator, RepeatWrapping, RGBAFormat, Scene,
   ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { BreakId } from '../sim/surf/breaks.ts';
+import type { Aurora } from './sky/aurora.ts';
 import type { Motion } from './motion.ts';
 import { fullscreen, paint } from './passes.ts';
 import { COMMON } from './shaders/common.ts';
@@ -22,7 +23,6 @@ const photos = {
   shelf: [new URL('./sky/shelf/sky.webp', import.meta.url).href, new URL('./sky/shelf/light.png?no-inline', import.meta.url).href],
   widow: [new URL('./sky/widow/sky.webp', import.meta.url).href, new URL('./sky/widow/light.png?no-inline', import.meta.url).href],
   lofoten: [new URL('./sky/lofoten/sky.webp', import.meta.url).href, new URL('./sky/lofoten/light.png?no-inline', import.meta.url).href],
-  aurora: [new URL('./sky/widow/sky.webp', import.meta.url).href, new URL('./sky/widow/light.png?no-inline', import.meta.url).href],
 };
 
 async function load(url: string, colours: boolean, signal: AbortSignal): Promise<Texture> {
@@ -45,6 +45,7 @@ async function load(url: string, colours: boolean, signal: AbortSignal): Promise
 export class Sky {
   /** The sun and the sky as every shader reads them. */
   readonly uniforms = {
+    curtains: { value: null as Texture | null },
     skyMap: { value: null as Texture | null },
     skySide: { value: 1 },
     skyTurn: { value: 0 },
@@ -54,6 +55,25 @@ export class Sky {
     sunDisc: { value: 1 },
   };
   readonly dome: Mesh<SphereGeometry, ShaderMaterial>;
+  private readonly skies: (ShaderMaterial | MeshStandardMaterial)[] = [];
+  private lights?: Aurora;
+
+  /** Only the materials that see the curtains need the extra texture lookup. */
+  underLights(material: ShaderMaterial | MeshStandardMaterial) {
+    this.skies.push(material);
+  }
+
+  get night() { return !!this.lights; }
+
+  shine(dt: number, calm: boolean, fine = true, things?: Scene, rider?: Vector3) {
+    const lights = this.lights;
+    if (!lights) return;
+    lights.update(dt, calm, this.uniforms.sunlight.value, fine, things, rider, this.uniforms.skySide.value);
+    // The menu and the first environment bake need the lights now. In a ride, draw them just before the water.
+    if (!things || !this.around.has(this.facing)) lights.draw(this.renderer);
+    else return () => lights.draw(this.renderer);
+  }
+
   private readonly relief = {
     mountains: { value: null as Texture | null },
     detail: { value: null as Texture | null },
@@ -97,6 +117,7 @@ export class Sky {
     this.dome = new Mesh(new SphereGeometry(1, 32, 24), new ShaderMaterial({
       glslVersion: GLSL3, vertexShader: SKY_VERTEX, fragmentShader: COMMON + SKY_LOOKUP + SKY_FRAGMENT, uniforms: { ...uniforms, ...this.relief, ...motion.uniforms }, side: BackSide, depthWrite: false,
     }));
+    this.underLights(this.dome.material);
     this.dome.frustumCulled = false;
     // After the water, so the card only draws the part that shows.
     this.dome.renderOrder = 1;
@@ -113,7 +134,11 @@ export class Sky {
     u.jetty.value = this.place === 'jetty';
     paint(renderer, panorama, this.map);
     if (!u.mountains.value) u.detail.value = u.brightness.value = null;
-    renderer.setRenderTarget(null);
+    this.refresh();
+  }
+
+  private refresh() {
+    this.renderer.setRenderTarget(null);
     for (const map of this.around.values()) map.dispose();
     this.around.clear();
   }
@@ -131,9 +156,14 @@ export class Sky {
         void main() {
           vec3 d = normalize(vWay);
           outColour = vec4(d.y > 0.0 ? sky(d, 2.0) : mix(sky(vec3(d.x, 0.0, d.z), 6.0) * 0.5, vec3(0.03, 0.085, 0.085), smoothstep(0.0, -0.35, d.y)), 1.0);
+          #ifdef AURORA
+          outColour.rgb *= mix(vec3(0.18, 0.19, 0.31), vec3(1.0), smoothstep(-0.25, 0.10, d.y));
+          outColour.rgb += vec3(0.026, 0.044, 0.085) * max(0.0, d.y);
+          #endif
           outColour.rgb *= fill;
         }`,
     }));
+    this.underLights(around.material);
     return new Scene().add(around);
   }
 
@@ -150,7 +180,7 @@ export class Sky {
   private coast(mountains: Texture | null, shader: string): void {
     if (!mountains && !this.relief.mountains.value) return;
     for (const texture of Object.values(this.relief)) {
-      texture.value?.dispose();
+      if (texture.value !== mountains) texture.value?.dispose();
       texture.value = null;
     }
     this.relief.mountains.value = mountains;
@@ -161,16 +191,29 @@ export class Sky {
 
   private async replace(place: BreakId | null, signal: AbortSignal): Promise<void> {
     // Keep the old panorama until both halves are decoded. Even an aborted fetch can finish decoding.
-    const bay = place === 'lofoten' ? await import('./sky/lofoten.ts').catch(() => null) : null;
+    const [bay, night] = await Promise.all([
+      place === 'lofoten' || place === 'aurora' ? import('./sky/lofoten.ts').catch(() => null) : null,
+      place === 'aurora' ? import('./sky/aurora.ts').catch(() => null) : null,
+    ]);
     if (signal.aborted) return;
-    const urls = photos[place ?? 'jetty'];
-    const pictures = await Promise.allSettled((bay ? [...urls, bay.land] : urls).map((url, i) => load(url, i === 0, signal)));
+    const urls = place === 'aurora' ? [] : photos[place ?? 'jetty'];
+    const cached = bay && this.relief.mountains.value;
+    const pending = urls.map((url, i) => load(url, i === 0, signal));
+    if (bay && !cached) pending.push(load(bay.land, false, signal));
+    const pictures = await Promise.allSettled(pending);
     try {
       if (signal.aborted) return;
-      const [detail, brightness, mountains] = pictures;
-      const complete = detail.status === 'fulfilled' && brightness.status === 'fulfilled';
-      if (complete && bay && mountains.status === 'fulfilled') {
-        this.coast(mountains.value, bay.DAY);
+      const land = pictures[urls.length];
+      const mountains = cached ?? (land?.status === 'fulfilled' ? land.value : null);
+      if (place === 'aurora' && (!night || !mountains)) {
+        this.request = undefined;
+        console.warn('The northern lights did not load');
+        return;
+      }
+      const [detail, brightness] = pictures;
+      const complete = detail?.status === 'fulfilled' && brightness?.status === 'fulfilled';
+      if ((night || complete) && bay && mountains) {
+        this.coast(mountains, night ? night.COAST : bay.DAY);
       } else {
         this.coast(null, '');
         if (place === 'lofoten') {
@@ -185,6 +228,19 @@ export class Sky {
       this.uniforms.hazeScale.value = light.haze;
       this.uniforms.sunDisc.value = light.disc;
       this.fill.value = light.fill;
+      if (this.lights || night) {
+        this.lights?.dispose();
+        this.lights = night && mountains ? new night.Aurora(this.renderer, this.map, mountains) : undefined;
+        if (this.lights) this.dome.material.uniforms.activity = this.lights.strength;
+        this.uniforms.curtains.value = this.lights?.texture ?? null;
+        for (const material of this.skies) {
+          const defines = material.defines ??= {};
+          if (night) defines.AURORA = 1;
+          else delete defines.AURORA;
+          material.needsUpdate = true;
+        }
+        if (night) return this.refresh();
+      }
       if (complete) {
         this.draw(detail.value, brightness.value);
       } else {
@@ -206,7 +262,8 @@ export class Sky {
     const { skySide, skyTurn, sun } = this.uniforms;
     const [x, y, z] = daylight(this.place).sun;
     skySide.value = facing || 1;
-    skyTurn.value = facing ? 0 : TURNED;
+    // On the beach at night look through the gap between the high peaks.
+    skyTurn.value = facing ? 0 : this.place === 'aurora' ? 312 * Math.PI / 180 : TURNED;
     const [cos, sin] = [Math.cos(skyTurn.value), Math.sin(skyTurn.value)];
     sun.value.set(x * cos + z * sin, y, (z * cos - x * sin) * skySide.value);
   }

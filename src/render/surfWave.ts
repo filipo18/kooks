@@ -114,8 +114,14 @@ export class SurfWaveSurface implements Cloud {
   }
 
   /** Draws whitewater as a cloud with a body, or as part of the sheet. */
-  heap(body: boolean): void {
+  heap(body: boolean, bay = false): void {
     this.uniforms.heaps.value = body ? 0 : 1;
+    const { whitewater } = this;
+    if (bay !== !!whitewater.defines.LOFOTEN) {
+      if (bay) whitewater.defines.LOFOTEN = 1;
+      else delete whitewater.defines.LOFOTEN;
+      whitewater.needsUpdate = true;
+    }
   }
 
   /** Whether there is whitewater to draw on top of the sheet. */

@@ -152,6 +152,10 @@ void main() {
   float whiteness = mix(0.15, 0.20, smoothstep(-0.6, 0.3, toSun));
   vec3 light = vec3(0.0);
   float left = 1.0, shade = 0.0, sumFar = 0.0;
+  #ifdef LOFOTEN
+  // In the barrel the mist fills the screen. Take longer steps as the lip closes over the rider.
+  float stride = 1.0 + 0.74 * smoothstep(0.0, 3.0, (waveAt.y - veilAt.z) * waveAt.z / unit);
+  #endif
   t += grain * 0.05;
   for (int i = 0; i < 72; i++) {
     if (t > end || left < 0.02) break;
@@ -169,6 +173,9 @@ void main() {
     // Long steps through clear air, short ones near and inside the foam.
     float step = clamp(foam.x > 0.0 ? 0.035 : abs(foam.y) * 0.55, 0.035 + pixelAngle * t, 0.30 + 0.01 * t);
     if (mist > 0.0) step = min(step, 0.16);
+    #ifdef LOFOTEN
+    step *= stride;
+    #endif
     if (foam.x > 0.01) {
       // How much foam lies between here and the sun. Deep inside it hardly shows, so the last answer will do.
       if (left > 0.6) {

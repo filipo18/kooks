@@ -16,3 +16,7 @@ Download the 4K Radiance HDR file outside the repository. Run `node scripts/make
 The script turns the photo to the sun at that break, softens the photographed sun, adds the coast drawn by [shore.ts](shore.ts), and packs each sky into a detail map and a small brightness map. The original beach and the Jetty share both files. Their coast and the timber jetty are drawn in [the sky shader](../shaders/sky.ts).
 
 For Lofoten use `node scripts/makeSky.ts /path/to/belfast_sunset_puresky_4k.hdr lofoten 0.90`. The sky stays clear of land. [makeLofoten.ts](../../../scripts/makeLofoten.ts) generates the separate relief map, including the snow, beach, boulders and wooden cabins, from original code. Run `node scripts/makeLofoten.ts` to rebuild it. No photograph of the islands is included.
+
+## Lofoten Islands at night
+
+The moon, stars and aurora are drawn by [the night shaders](../shaders/aurora.ts) and [the dome](../shaders/sky.ts). No photographs, video frames or external sky textures are included for these lights.

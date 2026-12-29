@@ -12,7 +12,7 @@ const water = {
   shelf: { absorb: [0.93, 0.058, 0.046], scatter: [0.52, 1, 0.88], glow: 1.06, chop: 0.73, foam: [0.94, 1, 1] },
   widow: { absorb: [0.61, 0.18, 0.215], scatter: [0.86, 0.91, 0.78], glow: 1.05, chop: 1.55, foam: [0.91, 0.97, 1] },
   lofoten: { absorb: [1.04, 0.10, 0.063], scatter: [0.46, 1.06, 1.16], glow: 1.33, chop: 0.61, foam: [0.97, 0.99, 1] },
-  aurora: { absorb: [0.85, 0.09, 0.08], scatter: [0.5, 0.95, 1], glow: 1.15, chop: 0.5, foam: [0.92, 0.98, 1] },
+  aurora: { absorb: [0.56, 0.08, 0.052], scatter: [1.24, 1.75, 1.55], glow: 1.65, chop: 0.76, foam: [0.92, 0.98, 1] },
 } as const;
 
 /** What all water needs to be drawn, a surfed wave and open sea alike. They read the same numbers. */
@@ -53,7 +53,7 @@ export class WaterLook {
     u.foamTint.value.fromArray(look.foam);
     u.reef.value = place === 'shelf';
     // Let grazing reflections reach the fishing village and the beach.
-    u.horizonLift.value = place === 'lofoten' ? 0 : 0.004;
+    u.horizonLift.value = place === 'lofoten' || place === 'aurora' ? 0 : 0.004;
     u.veilReach.value = place ? 0.62 : 0;
     u.spindrift.value = place === 'widow' ? 3.2 : place === 'nursery' ? 0.3 : 1;
   }

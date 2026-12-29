@@ -22,13 +22,30 @@ vec2 skySpot(vec3 d) {
   float up = asin(clamp(d.y, -1.0, 1.0)) / (0.5 * PI);
   return vec2((atan(d.z * skySide, d.x) + skyTurn) / (2.0 * PI) + 0.5, sqrt(max(up, 0.0)));
 }
+#ifdef AURORA
+uniform sampler2D curtains;
+vec3 sky(vec3 d, float level) {
+  vec2 spot = skySpot(d);
+  vec4 background = textureLod(skyMap, spot, level);
+  // The moving layer covers 192 degrees across and 52 up. The static alpha hides it behind the shore.
+  float bearing = fract(spot.x - 0.5) * 360.0;
+  vec2 at = vec2((bearing - 15.0) / 192.0, spot.y * spot.y * (90.0 / 52.0));
+  vec3 glow = textureLod(curtains, at, max(level, 0.4)).rgb;
+  if (level < 1.0) {
+    glow = glow * 0.65 + textureLod(curtains, at, 2.5).rgb * 0.15 + textureLod(curtains, at, 5.2).rgb * 0.20;
+    glow /= 1.0 + glow.g * 0.74;
+  }
+  return background.rgb + background.a * glow;
+}
+#else
 vec3 sky(vec3 d, float level) { return textureLod(skyMap, skySpot(d), level).rgb; }
+#endif
 /** Light from the open sky on a surface facing this way. */
 vec3 skylight(vec3 n) { return PI * textureLod(skyMap, skySpot(normalize(vec3(n.x, max(n.y, 0.0) + 0.35, n.z))), 8.0).rgb; }
 /** What distance does to anything seen through it. */
 vec3 haze(vec3 colour, vec3 toward, float far) {
   vec3 flatWay = normalize(vec3(toward.x, 0.015, toward.z));
-  return mix(sky(flatWay, 3.0), colour, exp(-far * hazeScale * vec3(0.0009, 0.00115, 0.0015)));
+  return mix(textureLod(skyMap, skySpot(flatWay), 3.0).rgb, colour, exp(-far * hazeScale * vec3(0.0009, 0.00115, 0.0015)));
 }
 `;
 
@@ -131,6 +148,9 @@ void main() {
 `;
 export const SKY_FRAGMENT = /* glsl */ `
 ${MOVED}
+#ifdef AURORA
+uniform float activity;
+#endif
 #ifdef LOFOTEN
 uniform sampler2D detail;
 uniform sampler2D brightness;
@@ -141,6 +161,19 @@ layout(location = 1) out vec4 outMoved;
 void main() {
   vec3 d = normalize(vWay);
   float c = dot(d, sun);
+  #ifdef AURORA
+  float skyFraction;
+  vec3 colour = moonlit(skySpot(d), sky(d, 0.0), activity, skyFraction);
+  if (d.y < 0.0) colour = sky(d, 4.0);
+  // A half degree disc is only six texels in the panorama. Draw it at screen resolution.
+  vec3 moon = mat3(viewMatrix) * sun;
+  vec3 ray = mat3(viewMatrix) * d;
+  vec2 p = ray.xy * (moon.z / ray.z) - moon.xy;
+  float r = length(p);
+  float aa = 0.65 * fwidth(r);
+  float disc = 1.0 - smoothstep(0.0045 - aa, 0.0045 + aa, r);
+  colour += vec3(0.82, 0.91, 1.0) * (1.05 * disc + 0.25 * exp(-r * 160.0)) * step(0.0, c);
+  #else
   // The sun is half a degree wide and far brighter than a camera can hold.
   vec3 disc = sunlight * sunDisc * (smoothstep(0.99997, 0.99999, c) * 400.0 + 0.9 * exp((c - 1.0) * 2600.0));
   #ifdef LOFOTEN
@@ -149,6 +182,7 @@ void main() {
   if (d.y < 0.0) colour = mix(vec3(0.11, 0.18, 0.23), sky(d, 4.0), 0.35);
   #else
   vec3 colour = sky(d, 0.0) + disc;
+  #endif
   #endif
   outColour = vec4(colour, 1.0);
   outMoved = vec4(moved(), 0.0, 1.0);
