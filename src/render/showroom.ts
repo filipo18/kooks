@@ -1,6 +1,6 @@
 import {
   BackSide, DirectionalLight, GLSL3, HalfFloatType, type Group, type Material, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Scene,
-  ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderTarget, type WebGLRenderer,
+  ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import { buildBoard, surfBoard } from '../sim/boardShape.ts';
 import { geared } from '../sim/surf/gear.ts';
@@ -17,6 +17,7 @@ import type { Sky } from './sky.ts';
 
 const ACROSS = 0.737;
 const ZERO = new Vector3();
+const MIN_SIZE = new Vector2(1, 1);
 
 /** Damp sand, a shallow wash and parallel lines of foam out to the horizon. */
 function beach(time: { value: number }, sky: Sky) {
@@ -82,7 +83,11 @@ export class Showroom {
   private readonly camera = new PerspectiveCamera(28, 1, 0.04, 610);
   private readonly time = { value: 0 };
   private readonly picture = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 2 });
+  private readonly portrait = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+  private readonly bounds = new Vector4();
+  private readonly headCentre = new Vector3();
   private readonly finish = fullscreen(FINISH, {
+    portrait: { value: this.portrait.texture }, bounds: { value: this.bounds },
     picture: { value: this.picture.texture }, exposure: { value: 0.62 }, time: this.time, sharp: { value: 0.16 },
     shutter: { value: 0 }, spills: { value: 0 }, jitter: { value: new Vector2() }, reach: { value: new Vector2() },
     movedMap: { value: null }, depthMap: { value: null }, spill: { value: null },
@@ -96,6 +101,7 @@ export class Showroom {
 
   constructor(renderer: WebGLRenderer, sky: Sky) {
     this.renderer = renderer;
+    this.finish.defines.PORTRAIT = 1;
     this.wardrobe = Wardrobe.for(renderer);
     this.sky = sky;
     const { sun, scene } = this;
@@ -142,7 +148,7 @@ export class Showroom {
     this.scene.add(this.board);
   }
 
-  render(showing: Showing, dt: number): void {
+  render(showing: Showing, dt: number, fine: boolean, ratio: number): void {
     const { sky, renderer, sun, scene, camera, time, wardrobe } = this;
     void wardrobe.wear(showing.rider);
     const model = wardrobe.model;
@@ -166,7 +172,7 @@ export class Showroom {
     const target = showing.focus === 'board' ? 1 : 0;
     this.focus = this.focus === undefined ? target : this.focus + (target - this.focus) * (1 - Math.exp(-6 * dt));
     const f = this.focus;
-    const { x, y } = renderer.getDrawingBufferSize(this.size);
+    const { x, y } = renderer.getSize(this.size).multiplyScalar(ratio).floor().max(MIN_SIZE);
     const aspect = x / y;
     const wide = Math.min(1, Math.max(0, (aspect - 0.75) / 0.7));
     const span = (1 - f) * (1.52 - 0.26 * wide) + f * (Math.max(1.85, this.length) + 0.29) * (1.58 - 0.58 * wide);
@@ -193,6 +199,26 @@ export class Showroom {
     this.picture.setSize(x, y);
     renderer.setRenderTarget(this.picture);
     renderer.render(scene, camera);
+    // Spend four shading samples per pixel on the head. Snap the crop to whole
+    // pixels. Dense displays can show those samples directly, up to 4K.
+    this.bounds.set(0, 0, 0, 0);
+    if (model && fine) {
+      const centre = this.headCentre.copy(model.body.joints.eyeR);
+      centre.z = 0;
+      centre.x -= 0.045;
+      centre.applyMatrix4(model.head).project(camera);
+      const side = Math.min(544, Math.ceil(y * 0.47));
+      const left = Math.round((1 + centre.x) * x * 0.5 - side / 2);
+      const bottom = Math.round((1 + centre.y) * y * 0.5 - side / 2);
+      this.bounds.set(left / x, bottom / y, x / side, y / side);
+      this.portrait.setSize(side * 2, side * 2);
+      camera.setViewOffset(x, y, left, y - bottom - side, side, side);
+      sun.shadow.autoUpdate = false;
+      renderer.setRenderTarget(this.portrait);
+      renderer.render(scene, camera);
+      sun.shadow.autoUpdate = true;
+      camera.clearViewOffset();
+    }
     paint(renderer, this.finish, null);
   }
 }

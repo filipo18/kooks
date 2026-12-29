@@ -55,6 +55,10 @@ void main() {
 `;
 /** The camera: exposure, light spilling over from bright spots, and the curve of a photograph. */
 export const FINISH = /* glsl */ `
+#ifdef PORTRAIT
+uniform sampler2D portrait;
+uniform vec4 bounds;
+#endif
 uniform sampler2D picture;
 uniform sampler2D spill;
 uniform float exposure;
@@ -112,6 +116,12 @@ void main() {
   vec3 c = textureOffset(picture, vUv, ivec2(0, 1)).rgb, d = textureOffset(picture, vUv, ivec2(0, -1)).rgb;
   vec3 low = min(colour, min(min(a, b), min(c, d))), high = max(colour, max(max(a, b), max(c, d)));
   colour = clamp(colour + (colour - 0.25 * (a + b + c + d)) * sharp, low, high);
+  #ifdef PORTRAIT
+    vec2 at = (vUv - bounds.xy) * bounds.zw;
+    vec2 edge = min(at, 1.0 - at);
+    float weight = smoothstep(0.0, 0.08, min(edge.x, edge.y));
+    if (weight > 0.0) colour = mix(colour, textureLod(portrait, at, 0.0).rgb, weight);
+  #endif
   if (shutter > 0.0) colour = expose(colour);
   if (spills > 0.5) colour = mix(colour, texture(spill, vUv).rgb * 0.2, 0.075);
   vec2 off = vUv - 0.5;

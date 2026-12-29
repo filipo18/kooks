@@ -28,7 +28,7 @@ import { WaterLook } from './waterLook.ts';
 import { emptySample } from '../sim/water.ts';
 import { waveHeight } from '../sim/waves.ts';
 
-/** Never draw more than a 1080p screen's worth of pixels, however sharp the display is. */
+/** Cap the ride and the wide beach view at 1080p worth of pixels. */
 const MOST_PIXELS = 1920 * 1080;
 
 /** Draws the ride. It reads poses and never touches the physics. */
@@ -66,6 +66,8 @@ export class View {
   private plain = false;
   private dressed: Dress = { rider: 'maya', board: 'shortboard', place: null };
   private readonly showroom: Showroom;
+  private rideRatio = 1;
+  private menuRatio = 1;
 
   constructor(canvas: HTMLCanvasElement, tuning: Tuning, surfing: boolean) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -120,7 +122,10 @@ export class View {
   /** Draws a surfer and a board on the beach instead of the ride. */
   show(showing: Showing, dt: number): void {
     this.sky.shine(dt, this.chase.calm);
-    this.showroom.render(showing, dt);
+    const fine = this.quality.step.fine;
+    const ratio = fine ? this.menuRatio : this.rideRatio;
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    this.showroom.render(showing, dt, fine, this.rideRatio);
   }
 
   /** A new board shape or rope length needs new drawings. */
@@ -153,7 +158,10 @@ export class View {
   resize(): void {
     const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, Math.sqrt(MOST_PIXELS / (width * height))));
+    const limit = Math.sqrt(MOST_PIXELS / (width * height));
+    this.rideRatio = Math.min(window.devicePixelRatio, limit);
+    this.menuRatio = Math.min(window.devicePixelRatio, 2 * limit);
+    this.renderer.setPixelRatio(this.rideRatio);
     this.renderer.setSize(width, height, false);
     this.chase.camera.aspect = width / height;
     this.chase.camera.updateProjectionMatrix();
@@ -165,6 +173,7 @@ export class View {
   }
 
   render(pose: Pose, dt: number): void {
+    if (this.renderer.getPixelRatio() !== this.rideRatio) this.renderer.setPixelRatio(this.rideRatio);
     // The picture's zero moves along with the ride, because graphics cards lose precision far from it.
     const originX = Math.round(pose.boardPos[0] / 200) * 200;
     const restarted = pose.restarts !== this.restarts;
