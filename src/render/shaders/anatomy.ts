@@ -60,7 +60,7 @@ export const ANATOMY = /* glsl */ `
       edge = smoothstep(knee.y + 0.051, knee.y + 0.092, q.y);
       tan = smoothstep(knee.y + 0.001, knee.y + 0.045, q.y);
     }
-    colour *= (1.0 - 0.49 * edge) * (vec3(1.0) + vec3(0.11, 0.21, 0.27) * tan);
+    colour *= (1.0 - 0.49 * edge) * (vec3(1.0) + vec3(0.05, 0.075, 0.09) * tan);
     float mottling = rough3(p * 24.0) - 0.5;
     colour *= vec3(1.0) + vec3(0.137, 0.37, 0.43) * mottling;
     shine += 0.16 * mottling;
