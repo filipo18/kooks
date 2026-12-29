@@ -63,6 +63,12 @@ const FLEX = /* glsl */ `
     jointBend = mix(${bend('shoulderHalf')}, ${bend('elbowHalf')}, smoothstep(0.255, 0.345, side));
   }
   vBent = max(vBent, 0.82 * jointBend);
+  if (kind.x > 0.0) {
+    // The jersey tightens quickly once a joint bends. Loose shorts
+    // already have creases in their mesh, so keep the fine folds shallow.
+    float tension = smoothstep(0.2, 0.83, vBent);
+    vBent = mix(0.16 + 1.06 * tension, 0.73 * vBent, woven);
+  }
   // Measure from the tilted opening of the shorts. It rides up behind
   // a bent knee and swings with the cloth even after the leg stops.
   vHem = 0.0;
@@ -115,8 +121,22 @@ const FILL = /* glsl */ `
     reflectedLight.indirectDiffuse += material.diffuseColor * skyLight * wet;
     float fabric = woven * vSuit;
     float rubber = vSuit - fabric;
-    float soaked = smoothstep(0.31, 0.94, coat);
-    float sheen = 1.0 - 0.82 * fabric - rubber * (0.78 - 0.49 * soaked);
+    // The jersey face of a suit scatters light, even when damp. A
+    // smooth reflection only survives on small patches of standing water.
+    float soaked = 1.0 - smoothstep(0.49, 0.645, look.a);
+    float sheen = 1.0 - 0.94 * fabric - rubber * (0.88 - wet * (0.115 + 0.31 * soaked));
+    // The top of a compressed fold catches the sky. Long ridges along
+    // the waist need less of this than the small folds inside a joint.
+    float exposed = smoothstep(0.13, 0.29, abs(vRest.y - 0.98));
+    float curl = saturate(crease) * high * rubber * wet * (0.21 + 0.52 * exposed);
+    reflectedLight.indirectDiffuse += skyFill * vec3(0.048, 0.061, 0.078) * curl;
+    float bare = vSkin * (1.0 - smoothstep(1.46, 1.57, vRest.y));
+    float filmPatch = 1.0 - smoothstep(0.47, 0.67, look.a);
+    sheen *= 1.0 - bare * mix(0.52 * filmPatch, 0.8 - 0.88 * filmPatch, wet);
+    // Light scattered through skin softens the transition from the
+    // shaded underside of the thigh to the sunlit calf.
+    float leg = bare * wet * (1.0 - smoothstep(0.08, 0.24, abs(vRest.y - 0.64)));
+    reflectedLight.indirectDiffuse += material.diffuseColor * skyFill * vec3(0.14, 0.094, 0.083) * leg * (1.0 - high);
     reflectedLight.indirectSpecular += skyLight * (0.022 + 0.33 * edge) * (0.39 + coat) * wet;
     reflectedLight.indirectSpecular *= visibleSky * sheen * (1.0 - 0.52 * vSkin * (1.0 - high) * wet);
     reflectedLight.directSpecular *= sheen * mix(visibleSky, 1.0, 0.68);
@@ -130,7 +150,7 @@ const FILL = /* glsl */ `
       reflectedLight.directDiffuse *= 1.0 - 0.69 * low * turned * vSkin;
       float sunEdge = edge * smoothstep(-0.02, 0.44, NL);
       reflectedLight.directSpecular += directLight.color * sunEdge * wet
-        * (vSkin * (0.025 + 0.25 * low) + rubber * 0.059 * soaked);
+        * (vSkin * (0.025 + 0.25 * low) * (1.0 - bare * 0.58 * (1.0 - filmPatch)) + rubber * (0.018 + 0.047 * soaked));
     #endif
     reflectedLight.indirectDiffuse *= visibleSky;
   #endif

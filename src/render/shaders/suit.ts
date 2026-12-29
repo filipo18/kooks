@@ -88,7 +88,11 @@ export const SUIT_FRAGMENT = /* glsl */ `
     }
     if (vAt.x > 0.975 && vAt.y > 0.975) {
       vec3 swatch = vAt.x > 0.986 ? vec3(0.78, 0.69, 0.55) : vec3(0.077, 0.081, 0.094);
-      outLook = vec4(swatch, 0.74);
+      if (vAt.y >= 0.99 && vAt.x < 0.986) {
+        vec3 lining = rider == 0 ? vec3(0.385, 0.147, 0.209) : rider == 2 ? vec3(0.106, 0.368, 0.322) : vec3(0.235, 0.266, 0.31);
+        swatch = lining * mix(1.0, 0.61, smoothstep(0.993, 0.997, vAt.y));
+      }
+      outLook = vec4(swatch, 0.84);
       outSlopes = vec4(0.5);
       return;
     }
