@@ -99,6 +99,8 @@ export class Showroom {
         in vec3 way; out vec4 colour;
         void main(){ colour = vec4(sky(normalize(way), 0.7), 1.0); }`,
     }));
+    const soft = dome.material;
+    scene.onBeforeRender = () => { dome.material = sky.backdrop ?? soft; };
     dome.renderOrder = 1;
     scene.add(sun, sun.target, dome, beach(this.time));
   }
