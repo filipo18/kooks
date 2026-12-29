@@ -5,6 +5,8 @@ import { emptySample } from '../water.ts';
 import type { World } from '../world.ts';
 
 const G = 9.81;
+/** How fast a pump gives way to a turn, a tuck or a stall, 1/s. */
+const FADE = 9;
 const STANDING = 0.87;
 /** Seconds pushing against the lip, then pulling the board up under the rider. */
 const EXTEND = 0.16;
@@ -14,10 +16,14 @@ const POISE_FADE = 1.5;
 /** Seconds back on the water before a climb can load the legs for another push. */
 const SETTLED = 0.25;
 
-/** How a push was timed. `at` is the time in the world, s, and `worth` runs from 0, nothing gained, to 1. */
+/** Pressing W this long after letting go is late. After that it starts a new run of pumps, s. */
+const FORGOTTEN = 2.4;
+
+/** How a push was timed. A pump is short when W was not held long enough before letting go.
+ * `at` is the time in the world, s, and `worth` runs from 0, nothing gained, to 1. */
 export interface Timed {
   move: 'pump' | 'air';
-  timing: 'early' | 'good' | 'late';
+  timing: 'early' | 'good' | 'late' | 'short';
   at: number;
   worth: number;
 }
@@ -56,6 +62,8 @@ export class Surfer {
   private back = 0;
   /** How long the front foot has been weighted, then light, in seconds. */
   private held = 0;
+  /** How far a long push has settled, 0 to 1. */
+  private settled = 0;
   private light = 0;
   private rebound = 0;
   private planted = 1;
@@ -64,6 +72,8 @@ export class Surfer {
   private lastHold = 0;
   private pumping = 0;
   private rail = 0;
+  /** Whether the pump was on its way up, kept while it fades out. */
+  private rising = false;
   private glide = 0;
   private crouched = false;
   private lean = 0;
@@ -76,7 +86,7 @@ export class Surfer {
 
   /** A long push settles into a small forward lean. */
   private get pressure(): number {
-    return this.planted * (1 - 0.85 * smoothstep(2, 3.2, this.held));
+    return this.planted * (1 - 0.85 * this.settled);
   }
 
   /** A clean change of rail carries the board flat through the next climb. */
@@ -164,7 +174,22 @@ export class Surfer {
 
   private stopPump(): void {
     this.planted = 1;
-    this.held = this.light = this.rebound = this.lastHold = this.pumping = this.rail = this.glide = 0;
+    this.rising = false;
+    this.held = this.settled = this.light = this.rebound = this.lastHold = this.pumping = this.rail = this.glide = 0;
+  }
+
+  /** Something else takes over. The rail and the hips need a moment to come back from the pump. */
+  private leavePump(pressing: boolean, dt: number): void {
+    this.light = this.rebound = this.lastHold = 0;
+    this.held = pressing ? Math.max(0, Math.min(this.held, 3.2) - 3 * dt) : 0;
+    this.planted = approach(this.planted, 1, 4 * dt);
+    this.fadePump(dt);
+  }
+
+  private fadePump(dt: number): void {
+    this.pumping = approach(this.pumping, 0, FADE * dt);
+    this.rail = approach(this.rail, 0, FADE * dt);
+    this.glide = approach(this.glide, 0, FADE * dt);
   }
 
   private pushDown(height: number, time: number): void {
@@ -177,10 +202,12 @@ export class Surfer {
     const ready = loaded * rise * smoothstep(0.26, 0.38, height);
     const lost = Math.max(smoothstep(0.05, 0.11, this.top - height), smoothstep(1.28, 1.48, this.light));
     const worth = ready * (1 - lost);
-    const timing = worth >= 0.6 ? 'good' : lost > 0.4 && rise > 0.5 ? 'late' : 'early';
+    const late = (lost > 0.4 && rise > 0.5) || this.light > 1.4;
+    const timing = worth >= 0.6 ? 'good' : late ? 'late' : this.lastHold < 0.33 ? 'short' : 'early';
     this.timed = { move: 'pump', timing, at: time, worth };
     // After a miss the front foot has to take the weight again before it can push.
-    this.planted = worth;
+    // Long after letting go there is nothing left of the miss.
+    this.planted = this.light > 1.65 ? 1 : worth;
     this.spring = 0.93 * worth;
     this.glide = worth;
     this.light = 0;
@@ -189,11 +216,13 @@ export class Surfer {
   /** Take weight off the board and bend on the way up. The next press
    * extends the legs and changes rails, with a shallower bank than a turn. */
   private pump(w: World, controls: Controls, height: number, dt: number): void {
-    if (controls.crouch || controls.edge || controls.trim < 0 || this.unsettled || this.crouched) {
-      this.stopPump();
+    this.settled = Math.max(smoothstep(2, 3.2, this.held), this.settled - 3 * dt);
+    const pressing = controls.trim > 0.05;
+    if (controls.crouch || controls.edge || controls.trim < 0 || this.unsettled || this.crouched || w.mode !== 'riding') {
+      this.leavePump(pressing, dt);
       return;
     }
-    if (controls.trim > 0.05) {
+    if (pressing) {
       if (this.light > 0) this.pushDown(height, w.time);
       this.held += dt;
       this.planted = Math.max(this.planted, smoothstep(0.7, 0.95, this.held));
@@ -212,14 +241,17 @@ export class Surfer {
       this.rebound = Math.max(this.rebound, smoothstep(0.22, 0.37, this.lastHold) * recovered);
       if (height < this.bottom && this.top - this.bottom < 0.045) this.top = this.bottom = height;
       this.top = Math.max(this.top, height);
-      if (this.light > 1.65) this.stopPump();
+      if (this.light > FORGOTTEN) this.stopPump();
     }
-    if (!this.lastHold) return;
+    if (!this.lastHold) {
+      this.fadePump(dt);
+      return;
+    }
 
     // Start lifting the nose before the end of the push. Otherwise the board
     // spends most of its time light still running down the face.
     const wave = w.wave!;
-    const up = this.light > 0;
+    const up = this.rising = this.light > 0;
     const clear = wave.side * (w.boardPos[2] - wave.breakZ(w.time)) / wave.height;
     const shoulder = smoothstep(13, 23, clear);
     const high = 0.205 + 0.02 * this.glide + w.tuning.surfPump + 0.05 * (wave.height - 1.5) * (1 - shoulder);
@@ -285,8 +317,12 @@ export class Surfer {
       this.poise = 0;
       if (this.launchLoad > 0.1) this.launch = EXTEND + TUCK;
     }
-    if (letGo && this.unsettled === 0 && (this.pushingOff || this.climbing)) {
-      const timing = this.pushingOff ? 'good' : climb > 0.2 && !w.telemetry.airborne ? 'early' : 'late';
+    // Letting go of Space with the turn still held is a drive up the face, not a missed air.
+    const meant = this.climbing && (!controls.edge || height > 0.65);
+    if (letGo && this.unsettled === 0 && (this.pushingOff || meant)) {
+      // A weak push from low on the face barely leaves the water.
+      const flies = this.pushingOff && (this.launchLoad > 0.26 || height > 0.7);
+      const timing = flies ? 'good' : climb > 0.2 && !w.telemetry.airborne ? 'early' : 'late';
       this.timed = { move: 'air', timing, at: w.time, worth: this.pushingOff ? this.launchLoad : 0 };
     }
     // Remember a deliberate drive uphill even when the last part of the climb flattens out.
@@ -351,14 +387,14 @@ export class Surfer {
     }
     // Move the hips back across the board as the legs extend. The rider
     // can then draw it uphill under bent knees as soon as the weight lifts.
-    const crossBack = this.light ? -0.47 : -0.7 + 1.38 * smoothstep(0.12, 0.33, this.held);
+    const crossBack = this.rising ? -0.47 : -0.7 + 1.38 * smoothstep(0.12, 0.33, this.held);
     const lean = this.bank * 0.9 * (1 - pumping) + side * pumping * crossBack;
     this.lean = approach(this.lean, lean, t.surfLeanRate * dt);
     const forwardTrim = front * (1 - pumping);
-    const seat = t.weightShift * 0.78 * forwardTrim + pumping * (this.light ? -0.1 : -0.04);
+    const seat = t.weightShift * 0.78 * forwardTrim + pumping * (this.rising ? -0.1 : -0.04);
     this.ahead = seat - tail * (0.2 - 0.14 * turning) - 0.05 * this.release + 0.08 * skid * pivot;
     const noseLift = t.surfStall * (edge ? 1 : smoothstep(0.18, 0.48, this.back));
-    const pitch = t.surfPitch - 3 * forwardTrim + (this.light ? 5 : -1.25) * pumping;
+    const pitch = t.surfPitch - 3 * forwardTrim + (this.rising ? 5 : -1.25) * pumping;
     this.pitch = (pitch + tail * (noseLift * (1 - turning) + 2 * turning)) * DEG;
     if (this.pushingOff) this.pitch += 10 * DEG * this.launchLoad;
 

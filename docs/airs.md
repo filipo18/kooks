@@ -77,6 +77,16 @@ On the Widow all 55 falls when turning down at take-off were sideways landings. 
 
 When the player steers toward shore in flight, the rider now shortens that twist as the angle across the flow grows. The feet still apply torque and the body takes the opposite moment. The landing test is unchanged. Letting go after 0.3 s gives 74 credited airs and eight falls on the Widow. Keeping the key down can still catch a rail.
 
+This helps at every break when the key stays down a little too long. Before, half a second of it nearly always caught a rail. Maya on the Shortboard, waves 0 to 3, W for 0.8, 1.2 or 1.6 s, release at 60, 70, 80 or 90% height, 48 attempts each. Credited airs / falls:
+
+| Break | 0.3 s before | 0.3 s now | 0.5 s before | 0.5 s now | 0.75 s before | 0.75 s now |
+|---|---:|---:|---:|---:|---:|---:|
+| Nursery | 25 / 0 | 25 / 0 | 0 / 32 | 25 / 0 | 0 / 32 | 24 / 1 |
+| Point | 36 / 0 | 36 / 0 | 0 / 44 | 36 / 0 | 0 / 44 | 19 / 17 |
+| Jetty | 36 / 0 | 36 / 0 | 0 / 41 | 36 / 0 | 0 / 41 | 25 / 11 |
+| Shelf | 33 / 3 | 36 / 0 | 0 / 44 | 33 / 3 | 0 / 44 | 20 / 16 |
+| Widow | 3 / 33 | 33 / 3 | 0 / 48 | 15 / 21 | 0 / 48 | 1 / 35 |
+
 Same 96 attempts per row as above, counting credited airs.
 
 | Break | Let go, before / after | Keep turning up | Turn down |

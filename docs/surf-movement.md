@@ -138,6 +138,8 @@ The hips start moving back across the board while the legs are still extending. 
 
 The legs need time to take the weight, bend and push again. The timing depends on how far the board has risen since the low point and how much height it has lost since the top. The same measure sets the strength of the push and how much spray drag the rider saves by gliding flat. The rails, fins and skin friction still act. All the work comes through the usual leg and foot forces and the moving water. The judge ignores changes of rail made entirely by pumping. Steering into or out of a pump still counts toward a turn.
 
+A push is called short when W was held for less than about a third of a second before letting go. The timing may be right, but the front foot never took enough weight. A press more than 2.4 s after letting go starts a new run and is not timed. When A, D, S or Space takes over, the rail, hips and nose come back from the pump over about a tenth of a second.
+
 Coast for 2 s and measure metres along the wave over the next 6 s. Take Maya on the Shortboard on waves 0 to 9 and use the upper middle distance. The [keyboard player](../tests/surf-moves.test.ts) sees the board 0.2 s late, waits for the rise to flatten and pushes for 0.5 s. The uneven player waits up to another 0.3 s and varies each hold by up to 0.15 s either way. For the fixed beats, hold for 0.12 s when tapping, 0.4 s at 0.8 s and 0.5 s otherwise.
 
 | Break | Coast | Hold W | Tap every 0.25 s | 0.8 s | 1 s | 1.5 s | 2 s | Watch the rise | Uneven |

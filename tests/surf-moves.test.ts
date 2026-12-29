@@ -43,6 +43,58 @@ test('a stall, turn or tuck interrupts the rhythm', () => {
   }
 });
 
+test('letting go of W too soon is called short, and a long wait late', () => {
+  for (const [hold, wait, timing] of [[0.12, 0.8, 'short'], [0.3, 0.7, 'short'], [0.3, 1.1, 'short'], [0.5, 0.7, 'good'], [0.12, 1.8, 'late'], [0.5, 2, 'late'], [0.5, 2.6, undefined]] as const) {
+    const w = start(waveSeed('widow', 0));
+    ride(w, 2);
+    ride(w, hold, () => ({ trim: 1 }));
+    ride(w, wait);
+    ride(w, STEP, () => ({ trim: 1 }));
+    expect(w.surfer!.timed?.timing, `${hold} ${wait}`).toBe(timing);
+  }
+});
+
+test('a restart forgets the pump', () => {
+  const keys = (t: number) => ({ trim: t % 1 < 0.5 ? 1 : 0 });
+  const w = start(waveSeed('jetty', 0));
+  ride(w, 2.7, keys);
+  w.restart();
+  const fresh = start(waveSeed('jetty', 0));
+  for (const world of [w, fresh]) ride(world, 3, keys);
+  expect(w.boardPos).toEqual(fresh.boardPos);
+  expect(w.riderVel).toEqual(fresh.riderVel);
+});
+
+test('tapping another key does not bring back the push of a long held W', () => {
+  const distance = (keys: (tick: number) => object) => {
+    const w = start(waveSeed('widow', 0));
+    ride(w, 2);
+    const from = w.riderPos[2];
+    ride(w, 6, (t) => ({ trim: 1, ...keys(Math.round(t / STEP) % 240) }));
+    return Math.abs(w.riderPos[2] - from);
+  };
+  const held = distance(() => ({}));
+  expect(distance((tick) => ({ edge: tick === 239 ? 1 : 0 }))).toBeLessThan(held + 1);
+  expect(distance((tick) => ({ crouch: tick === 239 }))).toBeLessThan(held + 1);
+});
+
+test('a turn, tuck or stall takes over from a pump without a kick', () => {
+  for (const id of ['nursery', 'shelf', 'widow'] as const) {
+    for (const keys of [{ crouch: true }, { trim: -1 }, { edge: 1 }, { edge: -1 }, { trim: 1, edge: -1 }]) {
+      for (const phase of [0.2, 0.35, 0.55, 0.7]) {
+        const w = start(waveSeed(id, 0));
+        ride(w, 2);
+        ride(w, 3 + phase, (t) => ({ trim: t % 1 < 0.5 ? 1 : 0 }));
+        let last = [...w.boardVel];
+        ride(w, 0.1, () => keys, () => {
+          expect(Math.hypot(...last.map((v, i) => w.boardVel[i] - v))).toBeLessThan(0.9);
+          last = [...w.boardVel];
+        });
+      }
+    }
+  }
+});
+
 // Watch the board drop, then come back up toward half height. Allow 0.15 s
 // to react and vary both the press and release by the requested error.
 function pumpKeys(w: World, seed: number, error: number) {

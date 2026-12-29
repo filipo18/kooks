@@ -43,11 +43,12 @@ export const PRACTICES: Record<PracticeId, Practice> = {
 /** The one that gets a player ready for this session, if there is one. */
 export const practiceBefore = (session: string): Practice | null => PRACTICE_IDS.map((id) => PRACTICES[id]).find(({ before }) => before === session) ?? null;
 
-const ADVICE: Record<Timed['move'], Record<Timed['timing'], string>> = {
+const ADVICE: Record<Timed['move'], Partial<Record<Timed['timing'], string>>> = {
   pump: {
     early: 'Early. Wait until the board stops rising, then press W',
     good: 'Good. Let go to float back up, then W again at the top',
     late: 'Late. Press W sooner, just as you come over the top',
+    short: 'Too short. Hold W for half a second, then let go',
   },
   air: {
     early: 'Early. Hold on until you are higher up the wave',
@@ -99,7 +100,7 @@ export class Drill {
     this.have = Math.min(need, this.have + more);
     if (this.done) this.advice = 'That’s it. Enjoy the wave, or press N to go back';
     else if (timed?.move === id) {
-      this.advice = ADVICE[id][timed.timing];
+      this.advice = ADVICE[id][timed.timing] ?? this.practice.how;
       this.holds = id === 'air' && timed.timing === 'good' ? LANDING : Infinity;
     } else if ((this.holds -= STEP) <= 0) this.explain();
     return this.done && !done;

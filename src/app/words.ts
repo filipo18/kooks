@@ -103,7 +103,8 @@ export function earned({ moves, lost }: Ride): string {
 }
 
 /** What is written by the surfer about a push, with how many good ones that makes in a row. */
-export const timing = ({ timing: when }: Timed, row: number) => `${when[0].toUpperCase()}${when.slice(1)}${when === 'good' && row > 1 ? ` ×${row}` : ''}`;
+export const timing = ({ timing: when }: Timed, row: number) =>
+  when === 'short' ? 'Too short' : `${when[0].toUpperCase()}${when.slice(1)}${when === 'good' && row > 1 ? ` ×${row}` : ''}`;
 
 /** The hint to give. On a left the turning keys are the other way round. */
 export function hinted(hint: Hint, { wave }: World): string {
