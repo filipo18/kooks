@@ -82,7 +82,7 @@ With the same wave 0 setup, the objects pass took 0.459 ms before the skin chang
 
 ## Spray and the board's track
 
-Each row of the spray sheet leaves the wet rail with the local current and a push from the turn. The sheet and the drops follow the same paths under gravity and air drag. The foam texture opens gaps between strands as they spread. Sunlight through the wave and the share of open sky above the rider colour the spray.
+A thin wash climbs the low rail and spills round the fins into the track. Each row of the spray sheet leaves the wet rail with the local current and a push from the turn. The sheet and the drops follow the same paths under gravity and air drag. The foam texture opens gaps between strands as they spread. Where the larger drops hit the moving face they leave a short ripple and flecks of foam. Sunlight through the wave and the share of open sky above the rider colour the spray.
 
 The board smooths a strip of water between two narrow trails of bubbles. As the ripples return, loose bubbles fill some of the gaps. The marks move up the face with the water and fade over a few seconds. All of this runs in the renderer.
 
