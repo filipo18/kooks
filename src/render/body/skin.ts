@@ -108,11 +108,14 @@ export function suitMaterial(
       .replace('#include <map_fragment>', `
         vec4 look = texture2D(map, vMapUv);
         vec4 slopes = texture2D(normalMap, vNormalMapUv);
+        // Oil lies over the pores in patches, so read how shiny the skin is without its grain.
+        float evenShine = look.a;
         if (dry > 0.0) {
           vec2 uv = (vMapUv - portrait.xy) * portrait.z;
           vec2 edge = abs(uv - 0.5);
           float weight = vSkin * (1.0 - smoothstep(0.43, 0.49, max(edge.x, edge.y)));
           look = mix(look, texture2D(faceMap, uv), weight);
+          evenShine = mix(texture2D(map, vMapUv, 3.0).a, texture2D(faceMap, uv, 4.0).a, weight);
           slopes = mix(slopes, texture2D(faceSlopes, uv), weight);
         }
         diffuseColor.rgb *= pow(look.rgb, vec3(2.2));
@@ -131,7 +134,7 @@ export function suitMaterial(
           // Light that crosses the boundary of a shadow travels farther in
           // red. Keep some warm light in the skin even under the chin.
           float shade = 1.0 - smoothstep(-0.15, 0.54, broad);
-          vec3 warm = mix(vec3(1.0), vec3(1.17, 0.94, 0.85), shade);
+          vec3 warm = mix(vec3(1.0), vec3(1.1, 0.965, 0.91), shade);
           bounce = mix(bounce, warm * fill + (0.12 + 0.18 * up) * reflectedLight.indirectDiffuse, vSkin);
           reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.05, 0.98, 0.94), vSkin * shade);
         #endif
@@ -182,7 +185,7 @@ export function suitMaterial(
           vec3 diffuse = directLight.color * BRDF_Lambert(material.diffuseColor) * max(spread, 0.0);
           // The shadow map blocks the far surface of the ear, so use the incident sunlight here.
           float through = vThin * smoothstep(-0.26, 0.61, -broad) * (0.53 + 0.47 * saturate(dot(-L, geometryViewDir)));
-          diffuse += directionalLights[0].color * vec3(0.072, 0.018, 0.007) * through * sqrt(material.diffuseColor);
+          diffuse += directionalLights[0].color * vec3(0.072, 0.018, 0.007) * (1.0 - 0.55 * wet) * through * sqrt(material.diffuseColor);
           #if NUM_SPOT_LIGHTS > 0
             // Replace just the sun so the rim and reflected northern lights survive.
             reflectedLight.directDiffuse += vSkin * (diffuse - directLight.color * BRDF_Lambert(material.diffuseColor) * saturate(NL));
@@ -193,15 +196,17 @@ export function suitMaterial(
           float fuzz = vCheek * pow2(1.0 - saturate(dot(nonPerturbedNormal, geometryViewDir)));
           reflectedLight.directDiffuse += directionalLights[0].color * sqrt(material.diffuseColor) * fuzz * dry * 0.24 * smoothstep(-0.45, 0.34, broad);
           // Share the reflected light between the skin and its smoother surface film.
-          float oil = 1.0 - smoothstep(0.35, 0.57, roughnessFactor);
-          float film = mix(0.05, 0.49, wet) * vSkin * oil;
-          reflectedLight.directSpecular *= 1.0 - vSkin * (0.81 - 0.33 * oil - 0.29 * wet);
-          float alpha = mix(0.095, 0.052, wet);
+          float oil = 1.0 - smoothstep(0.35, 0.57, mix(evenShine, roughnessFactor, wet));
+          float film = mix(0.34, 0.49, wet) * vSkin * oil;
+          reflectedLight.directSpecular *= 1.0 - vSkin * mix(0.93, 0.52 - 0.33 * oil, wet);
+          float alpha = mix(0.17, 0.052, wet);
           #ifdef WET_FILM
             film += (0.09 + 0.38 * coat) * vSuit * mix(0.08, 1.0, wet) * (1.0 - 0.6 * woven) + 0.12 * coat * vSkin * wet;
-            alpha = mix(0.079, 0.16, vSuit) + min(radiusInv * 0.0014, 0.13);
+            alpha = mix(mix(0.17, 0.079, wet), 0.16, vSuit) + min(radiusInv * 0.0014, 0.13);
           #endif
-          float NH = saturate(dot(geometryNormal, normalize(L + geometryViewDir)));
+          // On dry skin every pore would flash by itself and look like glitter, so the film lies smoother than the pores.
+          vec3 filmNormal = normalize(mix(nonPerturbedNormal, geometryNormal, mix(0.38, 1.0, max(wet, vSuit))));
+          float NH = saturate(dot(filmNormal, normalize(L + geometryViewDir)));
           float gloss = D_GGX(alpha, NH) * V_GGX_SmithCorrelated(alpha, saturate(NL), dotNVms);
           reflectedLight.directSpecular = mix(reflectedLight.directSpecular, directLight.color * (0.028 * gloss * saturate(NL)), film);
         #endif`)
