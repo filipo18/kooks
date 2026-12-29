@@ -241,8 +241,9 @@ export const SUIT_FRAGMENT = /* glsl */ `
     float trail = smoothstep(0.65, 0.88, strand) * smoothstep(0.37, 0.64, runs);
     float fleck = smoothstep(0.79, 0.96, noise(p * 580.0)) * trail;
     float damp = inside > 0.0 ? 1.0 : 1.0 - 0.6 * smoothstep(shoulder.y, eye.y, p.y);
-    colour *= 1.0 - 0.18 * damp * trail;
-    shine = mix(shine, 0.23, damp * (0.36 * trail + 0.64 * fleck));
+    // Water barely darkens skin. More than this looks like dirt.
+    colour *= 1.0 - (inside > 0.0 ? 0.12 : 0.03) * damp * trail;
+    shine = mix(shine, 0.23, damp * (inside > 0.0 ? 0.14 * trail + 0.3 * fleck : 0.3 * trail + 0.64 * fleck));
     slope -= vec2(dFdx(reliefHeight), dFdy(reliefHeight)) / size;
     vec3 detail = handDetail(q);
     colour *= vec3(1.0) + vec3(0.044, -0.084, -0.088) * detail.x - 0.23 * detail.y;

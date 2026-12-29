@@ -117,7 +117,7 @@ export const CLOTH = /* glsl */ `
   vec4 fabric(vec3 p, float inside, float runs, float foldHeight) {
     vec3 q = body(p);
     vec2 s = seam(q);
-    vec3 dye = rider == 0 ? vec3(0.252, 0.012, 0.034) : rider == 1 ? vec3(0.043, 0.084, 0.128)
+    vec3 dye = rider == 0 ? vec3(0.178, 0.011, 0.034) : rider == 1 ? vec3(0.043, 0.084, 0.128)
       : rider == 2 ? vec3(0.006, 0.19, 0.17) : vec3(0.024, 0.031, 0.043);
     vec3 colour = dye;
     float panel = 0.0;
