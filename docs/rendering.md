@@ -80,6 +80,12 @@ The skin bake adds colour variation, sun spots and creases to the 2048-pixel bod
 
 With the same wave 0 setup, the objects pass took 0.459 ms before the skin changes and 0.485 ms after (median of 16 runs each, four per surfer). The largest increase in any surfer's median was 0.029 ms for Sal. Other Chromium sessions were drawing at the same time, so whole-frame timings varied widely. In a separate pair of runs with the GPU otherwise idle, Maya took 7.58 ms for the whole picture in both builds. The mean frame interval after the changes was 16.67 ms.
 
+## Spray and the board's track
+
+Each row of the spray sheet leaves the wet rail with the local current and a push from the turn. The sheet and the drops follow the same paths under gravity and air drag. The foam texture opens gaps between strands as they spread. Sunlight through the wave and the share of open sky above the rider colour the spray.
+
+The board smooths a strip of water between two narrow trails of bubbles. As the ripples return, loose bubbles fill some of the gaps. The marks move up the face with the water and fade over a few seconds. All of this runs in the renderer.
+
 ## Limits of the lighting model
 
 The photographed [HDR sky](../src/render/sky/LICENCE.md) supplies the environment lighting. The water uses a local planar reflection of the rider and board, distorted by the ripples. The curved wave's self-reflection uses the baked directions of the open sky and a colour estimate for the wall. The board and wetsuit reflect a prefiltered environment. These approximations can miss reflections beneath a curling lip. The shore is a distant part of the sky backdrop.

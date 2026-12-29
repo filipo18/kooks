@@ -11,7 +11,7 @@ Foam foamAt(vec2 water, float amount, float old, float steep, float far, float s
   float patches = textureGrad(foamTile, water / 61.0, waterX / 61.0, waterY / 61.0).a * 0.6 + wide.a * 0.4;
   // It lies in rafts and trails, thinned out where the face stretches them.
   float left = old * smoothstep(0.30, 0.56, patches) * (1.0 - 0.95 * slick);
-  float much = max(max(amount, left), track);
+  float much = max(amount, left);
   // Evened out, so that a third of the water is above two thirds, and the amount asked for is the amount seen.
   float sum = near.r * 0.62 + wide.r * 0.38 + 0.16 * (near.g - 0.69);
   if (fine > 0.5 && far < 14.0) {
@@ -38,6 +38,13 @@ Foam foamAt(vec2 water, float amount, float old, float steep, float far, float s
   f.cover = max(f.cover, smoothstep(0.80, 1.0, much));
   f.thick = sat(body * (0.25 + 0.9 * much));
   f.milk = sat(amount * 1.15 + left * 0.25 + track * 0.5) * (0.35 + 0.65 * smoothstep(edge - 0.32, edge + 0.1, net));
+  if (track > 0.001) {
+    // The thin film behind the rail never packs as tightly as broken whitewater.
+    float lace = smoothstep(0.52, 0.85, 0.64 * near.g + 0.22 * near.r + 0.14 * wide.b);
+    float flecks = min(1.0, track * (0.12 + lace * 1.18) * (0.59 + 0.57 * net));
+    f.cover = max(f.cover, flecks);
+    f.thick = max(f.thick, 0.57 * flecks);
+  }
   // Bubbles of every size leave darker gaps, also where foam covers everything.
   f.tone = 0.55 + 0.38 * smoothstep(0.25, 0.85, near.g) + 0.30 * smoothstep(0.35, 0.9, high - 0.35);
   f.slope = vec2(0.0);
