@@ -60,6 +60,12 @@ At both Lofoten breaks the whitewater takes longer steps through the mist as the
 
 At 1920 × 1080 on the GTX 1050 Ti, the median GPU times for the face and barrel were 7.98 and 12.97 ms at Razor Shelf, 7.63 and 11.09 ms at Lofoten by day and 8.28 and 11.64 ms at night. The curtain draw just before the water took 0.41 ms on the face and 0.40 ms in the barrel. These measurements used the profiling scene with one renderer, cycling through all three breaks three times on wave 0, with 48 warmup and 96 measured frames for each view. Both Lofoten breaks averaged 16.67 ms between frames in all three runs. The Shelf barrel ranged from 17.88 to 18.40 ms.
 
+### Wave face and lip
+
+Fine lines of air follow the water up the face. As the lip rolls over they run forward and down the sheet, breaking into strands at the edge. The camera sees through the gaps to the wave below. At Razor Shelf the refracted view of the reef stays fixed to the seabed as the wave passes. The whitewater now takes longer steps through the mist inside the barrel at every break.
+
+On the GTX 1050 Ti at 1080p, three alternating runs of the face and barrel scenes gave median GPU times of 7.64 and 12.08 ms before this change and 7.62 and 10.85 ms after. At the lowest setting they went from 3.57 and 4.37 ms to 3.53 and 4.13 ms. Other jobs shared the card, so small differences are within the noise.
+
 ## What changes with quality
 
 The renderer starts at full resolution, capped at 1080p worth of pixels. Sustained late frames reduce scene resolution to 85%, then 70% per axis. The next step removes fine ripple detail and motion blur. The lowest setting draws at 60% per axis with simplified figures and surface foam in place of volumetric foam. Bloom is disabled there. Temporal reconstruction still runs at the output resolution. **Lighter picture** selects the lowest setting directly.

@@ -252,7 +252,7 @@ export class View {
       this.rider.plain(this.plain);
     }
     this.waterLook.uniforms.fine.value = fine ? 1 : 0;
-    this.surfWave.heap(whitewater, !!this.sky.backdrop);
+    this.surfWave.heap(whitewater);
     this.waterLook.look(camera, this.board, pose.time);
     this.spray.look(camera.position);
     const curtains = this.sky.shine(dt, this.chase.calm, fine, this.film.things, this.board.position);

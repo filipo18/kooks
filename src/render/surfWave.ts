@@ -107,21 +107,15 @@ export class SurfWaveSurface implements Cloud {
       shoulder: { value: new Vector2() }, veil: { value: 0 }, veilAt: { value: new Vector3() }, heaps: { value: 0 },
       depthMap: { value: null as Texture | null }, unproject: { value: new Matrix4() }, pixelAngle: { value: 0.001 },
     };
-    this.mesh = new Mesh(new BufferGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: this.uniforms, side: 2 }));
+    this.mesh = new Mesh(new BufferGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: this.uniforms }));
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.whitewater = fullscreen(WHITEWATER, this.uniforms);
   }
 
   /** Draws whitewater as a cloud with a body, or as part of the sheet. */
-  heap(body: boolean, bay = false): void {
+  heap(body: boolean): void {
     this.uniforms.heaps.value = body ? 0 : 1;
-    const { whitewater } = this;
-    if (bay !== !!whitewater.defines.LOFOTEN) {
-      if (bay) whitewater.defines.LOFOTEN = 1;
-      else delete whitewater.defines.LOFOTEN;
-      whitewater.needsUpdate = true;
-    }
   }
 
   /** Whether there is whitewater to draw on top of the sheet. */
