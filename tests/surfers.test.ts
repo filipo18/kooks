@@ -1,10 +1,12 @@
 import { readFileSync, statSync } from 'node:fs';
-import { Box3, Line3, Mesh, type MeshStandardMaterial, Quaternion, Ray, type SkinnedMesh, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Box3, Line3, Mesh, type MeshStandardMaterial, Quaternion, Ray, type SkinnedMesh, Vector2, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { expect, test, vi } from 'vitest';
 import { footingAt } from '../src/render/boardMesh.ts';
 import { resting } from '../src/render/body/beach.ts';
 import { readBody, theBody } from '../src/render/body/bodyFile.ts';
 import { BONES, WITH_SHORTS } from '../src/render/body/bones.ts';
+import { skinDetails } from '../src/render/body/dermis.ts';
+import { eyes } from '../src/render/body/eyes.ts';
 import { Wardrobe } from '../src/render/body/model.ts';
 import { Skeleton } from '../src/render/body/skeleton.ts';
 import { emptyPose } from '../src/render/pose.ts';
@@ -352,6 +354,35 @@ test('each surfer reacts with a different strength, from Sal to Noa', async () =
     expect(closed).toBeLessThan(0.7);
     previous = wince;
   }
+});
+
+test('the pore map averages to neutral skin at riding distance', () => {
+  const { detail, scatter } = skinDetails();
+  const data = detail.image.data as Uint8Array;
+  expect(detail.generateMipmaps).toBe(true);
+  for (let channel = 0; channel < 4; channel++) {
+    const values = data.filter((_, i) => i % 4 === channel);
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    expect(Math.abs(mean - 128)).toBeLessThan(6);
+    expect(Math.min(...values)).toBeLessThan(64);
+    expect(Math.max(...values)).toBeGreaterThan(192);
+  }
+  detail.dispose();
+  scatter.dispose();
+});
+
+test.each(RIDER_IDS)('%s has a smooth cornea across the centre of each pupil', (id) => {
+  const pair = eyes(readBody(file(id)), { value: new Vector2() }, { value: 4 });
+  const cornea = pair.children.find(layer => layer instanceof Mesh && layer.material.transparent) as Mesh;
+  const { normal, offset } = cornea.geometry.attributes;
+  const tips = [];
+  for (let i = 0; i < offset.count; i++) {
+    if (offset.getX(i) || offset.getY(i)) continue;
+    tips.push(offset.getZ(i));
+    expect(normal.getX(i)).toBeGreaterThan(0.99);
+  }
+  expect(tips.sort()).toEqual([-1, 1]);
+  expect(cornea.geometry.index!.array.every(i => i < normal.count)).toBe(true);
 });
 
 test.each(RIDER_IDS)('%s shows teeth in a grin and never behind closed lips, even mid-blink', async (id) => {

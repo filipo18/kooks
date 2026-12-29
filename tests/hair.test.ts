@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { MeshPhongMaterial, MeshStandardMaterial, Vector3, type WebGLRenderer } from 'three';
 import { expect, test, vi } from 'vitest';
 import { readBody, theBody } from '../src/render/body/bodyFile.ts';
+import { eyelashes } from '../src/render/body/lashes.ts';
 import { Wardrobe } from '../src/render/body/model.ts';
 import { HEIGHT, LOCKS, TAIL_LOCKS, TILE, TILES } from '../src/render/body/ponytail.ts';
 import { emptyPose } from '../src/render/pose.ts';
@@ -56,6 +57,24 @@ test.each(RIDER_IDS)('%s keeps hair within the asset budget and releases the atl
   vi.mocked(theBody).mockResolvedValueOnce(dressed(next));
   await wardrobe.wear(next);
   expect(dispose).toHaveBeenCalledOnce();
+});
+
+test.each(RIDER_IDS)('%s keeps fine hairs on both temples still through a blink and a grin', (id) => {
+  const body = dressed(id);
+  const { geometry } = eyelashes(body);
+  const { position } = geometry.attributes;
+  const { eyeR } = body.joints;
+  const sides = new Set<number>();
+  let movement = 0;
+  for (let i = 0; i < position.count; i++) {
+    if (position.getY(i) < eyeR.y + 0.035 || Math.abs(position.getZ(i)) < 0.04) continue;
+    sides.add(Math.sign(position.getZ(i)));
+    for (const shape of geometry.morphAttributes.position!) {
+      movement = Math.max(movement, new Vector3().fromBufferAttribute(shape, i).length());
+    }
+  }
+  expect(sides).toEqual(new Set([-1, 1]));
+  expect(movement).toBe(0);
 });
 
 test('the ponytail stays outside the chest in both deep turns', async () => {

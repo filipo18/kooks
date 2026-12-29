@@ -52,6 +52,10 @@ The full body casts shadows and reflects with the same shapes. At riding distanc
 
 On the GTX 1050 Ti at 1080p, the open face on wave 0 took 7.49 to 7.51 ms before these changes and 7.55 to 7.62 ms after, across the four surfers. Each run used the Shortboard, neutral controls, 48 warmup frames and 96 measured frames. These are sums of median GPU times per pass. The mean frame interval stayed at 16.67 ms. The renderer reported 50 textures after each surfer took a turn on the beach and then on the wave.
 
+The skin bake puts colour variation, sun spots and lip creases in the existing 2048-pixel body maps. The pore tile supplies slopes, colour and roughness in one sample. Its mipmaps average out at riding distance. The fine hairline shares the brows and lashes mesh, and the separate irises and corneas still draw only on the beach. The four body downloads are unchanged. The production JavaScript grew by about 1 kB gzipped.
+
+With the same wave 0 setup, the objects pass took 0.466 ms before the skin changes and 0.480 ms after (median of 16 runs each, four per surfer). The largest increase in any surfer's median was 0.017 ms. Two runs with Maya at 60 Hz took 7.58 ms before and 7.61 ms after for the whole picture. Concurrent rendering made whole-frame comparisons unreliable in other runs.
+
 ## Limits of the lighting model
 
 The photographed [HDR sky](../src/render/sky/LICENCE.md) supplies the environment lighting. The water uses a local planar reflection of the rider and board, distorted by the ripples. The curved wave's self-reflection uses the baked directions of the open sky and a colour estimate for the wall. The board and wetsuit reflect a prefiltered environment. These approximations can miss reflections beneath a curling lip. The shore is a distant part of the sky backdrop.

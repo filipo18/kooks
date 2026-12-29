@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { shiftsAt } from './facialHair.ts';
+import { ESCAPES, FLY_END, LOCKS } from './ponytail.ts';
 import type { BodyFile } from './bodyFile.ts';
 
 /** Sample the brow ridge at three heights, so each hair can follow the forehead. */
@@ -104,6 +105,26 @@ export function eyelashes(body: BodyFile) {
           return root;
         });
       }
+    }
+  }
+  // Fine hairs start just below the last row of locks and curl back into them.
+  const { hair, joints, rider } = body;
+  const roots = new Color(({ maya: 0x996c42, teo: 0x52342a, noa: 0x382221, sal: 0x736359 })[rider]);
+  const still = new Vector3();
+  const end = rider === 'maya' ? LOCKS - ESCAPES : LOCKS;
+  for (let l = FLY_END; l < end; l++) {
+    const root = new Vector3().fromArray(hair.places, l * hair.knots * 3);
+    if (root.x < joints.eyeR.x - 0.049) continue;
+    const out = root.clone().sub(joints.scalp).normalize();
+    const up = new Vector3(-0.65, 1, 0).projectOnPlane(out).normalize();
+    const side = new Vector3().crossVectors(up, out);
+    for (let i = 0; i < 9; i++) {
+      const length = 0.006 + 0.011 * random();
+      const arc = (random() - 0.5) * (rider === 'noa' ? 0.013 : 0.006);
+      const start = root.clone().addScaledVector(side, (random() - 0.5) * 0.009).addScaledVector(up, -0.009 * random() ** 2);
+      const width = side.clone().multiplyScalar(0.00007 + 0.000115 * random());
+      strand(roots, width, (t, shape) => shape ? still : start.clone().addScaledVector(up, length * t)
+        .addScaledVector(side, arc * Math.sin(t * 3.1)).addScaledVector(out, 0.0024 * Math.sin(t * 2.8) - 0.0004));
     }
   }
   const geometry = new BufferGeometry();

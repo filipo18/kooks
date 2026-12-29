@@ -16,7 +16,8 @@ function surface(body: BodyFile, clear: boolean) {
     for (const [j, r] of [0, 2, 3.5, 4.8, 5.7, 6.2, 7, 9, 11, 13, 15, 16.5].entries()) {
       const curve = Math.sqrt(18 * 18 - r * r) - 18;
       const front = clear ? curve + 0.09 + Math.max(0, 1 - r * r / 39) * 0.95 : Math.min(curve, -1.54 + 0.014 * r * r);
-      for (let k = 0; k < width; k++) {
+      const ring = pos.length / 3;
+      for (let k = 0; k < (j ? width : 1); k++) {
         const a = k / width * Math.PI * 2;
         const y = r * Math.cos(a), z = r * Math.sin(a);
         // Tuck the white behind the lower lid and outer corner.
@@ -24,9 +25,10 @@ function surface(body: BodyFile, clear: boolean) {
         pos.push(lower.x - 0.00062 + (front + tuck) * 0.001, centre + y * 0.001, eye.z + z * 0.001);
         offsets.push(z, y, sign);
         if (!j) continue;
-        const i = start + (j - 1) * width + k, n = start + (j - 1) * width + (k + 1) % width;
-        index.push(i, i + width, n + width);
-        if (j > 1) index.push(i, n + width, n);
+        // One shared tip keeps the highlight smooth across the pupil.
+        const i = ring + k, n = ring + (k + 1) % width;
+        if (j === 1) index.push(start, i, n);
+        else index.push(i - width, i, n, i - width, n, n - width);
       }
     }
   }
@@ -40,12 +42,12 @@ function surface(body: BodyFile, clear: boolean) {
 
 const socket = /* glsl */ `
   varying vec2 irisAt, lidAt;
-  uniform float opening;
+  uniform float opening, lowerLid;
   uniform vec3 tint;
   // The moving upper lid shades the iris. Distances are measured from the gaze axis.
   float shade() {
     float gap = opening - lidAt.y - 0.023 * lidAt.x * lidAt.x;
-    return 0.12 + 0.88 * smoothstep(0.3, 7.1, gap);
+    return 0.15 + 0.85 * smoothstep(0.4, 6.4, gap);
   }
 `;
 
@@ -56,7 +58,7 @@ const pigment = /* glsl */ `
   vec3 iris = mix(tint * vec3(1.47, 1.0, 0.55), tint, smoothstep(2.6, 4.5, r + rays));
   iris *= (1.0 + rays) * (1.0 - 0.88 * smoothstep(4.72, 5.94, r + rays * 0.3));
   iris = mix(vec3(0.003, 0.002, 0.002), iris, smoothstep(2.48, 2.87, r));
-  vec3 white = mix(vec3(0.35, 0.34, 0.31), vec3(0.29, 0.195, 0.16), smoothstep(7.5, 13.0, r));
+  vec3 white = mix(vec3(0.46, 0.45, 0.42), vec3(0.32, 0.21, 0.18), smoothstep(7.5, 13.0, r));
   vec3 eye = mix(iris, white, smoothstep(5.87, 6.72, r));
   float duct = 1.0 - smoothstep(-11.2, -8.1, lidAt.x);
   diffuseColor.rgb = mix(eye, vec3(0.33, 0.135, 0.105), duct) * shade();
@@ -65,12 +67,13 @@ const pigment = /* glsl */ `
 /** Two eyes fix on one point 2.5 m ahead. The lids stay put when the eyes turn. */
 export function eyes(body: BodyFile, gaze: { value: Vector2 }, opening: { value: number }) {
   const pair = new Group();
+  const lowerLid = 0.55 * (body.joints.lid.y - body.joints.lower.y) * 1000;
   const tint = new Color(({ maya: 0x62847b, teo: 0x824924, noa: 0x64371e, sal: 0x64786b })[body.rider]);
   for (const clear of [false, true]) {
     const material = new MeshStandardMaterial({ roughness: clear ? 0.115 : 0.87, transparent: clear, depthWrite: !clear });
     material.customProgramCacheKey = () => clear ? 'cornea' : 'iris';
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { gaze, opening, tint: { value: tint }, spacing: { value: body.joints.eyeR.z } });
+      Object.assign(shader.uniforms, { gaze, opening, lowerLid: { value: lowerLid }, tint: { value: tint }, spacing: { value: body.joints.eyeR.z } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec3 offset;
@@ -88,18 +91,27 @@ export function eyes(body: BodyFile, gaze: { value: Vector2 }, opening: { value:
       if (clear) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
           float fresnel = pow(1.0 - saturate(dot(geometryViewDir, geometryNormal)), 5.0);
-          float wetLine = 1.0 - smoothstep(0.0, 0.45, abs(lidAt.y + 3.42 - 0.013 * lidAt.x * lidAt.x));
-          vec3 sky = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
-          float sheen = smoothstep(0.0, 0.22, sky.y) * (1.0 - smoothstep(0.45, 0.87, sky.y));
-          float wet = 0.016 + 0.16 * fresnel + 0.23 * wetLine;
-          float glint = pow(saturate(dot(sky, normalize(vec3(0.91, 0.33, -0.29)))), 250.0);
-          vec3 reflection = 0.65 * totalSpecular + vec3(0.016, 0.024, 0.032) * sheen + vec3(0.075, 0.06, 0.05) * wetLine;
-          diffuseColor.a = wet;
-          outgoingLight = (reflection * (0.18 + 0.82 * shade()) + vec3(1.0) * glint) / wet;
+          float wetLine = 1.0 - smoothstep(0.0, 0.47, abs(lidAt.y + lowerLid - 0.71 - 0.012 * lidAt.x * lidAt.x));
+          vec3 reflected = reflect(-geometryViewDir, geometryNormal);
+          vec3 sky = inverseTransformDirection(reflected, viewMatrix);
+          float sheen = smoothstep(-0.03, 0.09, sky.y) * (1.0 - smoothstep(0.34, 0.74, sky.y));
+          vec3 reflection = totalSpecular + iblIrradiance * (0.043 * sheen + 0.12 * wetLine);
+          #if NUM_DIR_LIGHTS == 1
+            vec3 bright = normalize(geometryViewDir + 0.58 * directLight.direction);
+            float glint = pow(saturate(dot(reflected, bright)), 221.0);
+            reflection += directLight.color * (0.92 * glint + 0.005 * sheen + 0.014 * wetLine);
+          #endif
+          diffuseColor.a = 0.022 + 0.16 * fresnel + 0.21 * wetLine;
+          outgoingLight = reflection * (0.08 + 0.92 * shade()) / diffuseColor.a;
           #include <opaque_fragment>`);
       } else {
         shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', pigment)
-          .replace('#include <opaque_fragment>', 'outgoingLight = totalDiffuse * 0.36 + diffuseColor.rgb * 0.23;\n#include <opaque_fragment>');
+          .replace('#include <opaque_fragment>', `
+            outgoingLight = totalDiffuse * 0.35 + diffuseColor.rgb * iblIrradiance * 0.16;
+            #if NUM_DIR_LIGHTS == 1
+              outgoingLight += diffuseColor.rgb * directionalLights[0].color * 0.039;
+            #endif
+            #include <opaque_fragment>`);
       }
     };
     const layer = new Mesh(surface(body, clear), material);
