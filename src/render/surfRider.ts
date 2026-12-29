@@ -16,18 +16,21 @@ const STYLE = {
   maya: { pace: 1, bend: 0, sweep: 1 },
   teo: { pace: 0.94, bend: 3, sweep: 0.95 },
   noa: { pace: 1.22, bend: 1, sweep: 1.08 },
-  sal: { pace: 0.83, bend: -1, sweep: 0.88 },
+  sal: { pace: 0.88, bend: -1, sweep: 0.88 },
 };
 
 export class SurferFigure extends RiderFigure {
   private readonly moves = new SurfMoves();
   private readonly hips = new Sway(3.2, 0.74);
+  private readonly water = new Sway(0.9, 0.87);
   private readonly roll = new Sway(2.4, 0.88);
   private readonly legs = new Sway(3.5, 0.8);
   private readonly belt = new Sway(2.8, 0.74);
   private readonly ribs = new Sway(2.55, 0.68);
   private readonly sight = new Sway(8, 0.8);
+  private readonly sweep = [new Sway(3.2, 0.8), new Sway(2.35, 0.85)];
   private readonly previousHands = [new Vector3(), new Vector3()];
+  private swivel = 0;
   private reach = 0;
   private extension = 0;
 
@@ -55,15 +58,19 @@ export class SurferFigure extends RiderFigure {
     const mass = middle.clone().sub(between);
     const dt = this.took;
     const first = this.fresh || !this.wasStanding;
-    if (first) for (const part of [this.hips, this.roll, this.legs, this.belt, this.ribs, this.sight]) part.cut();
+    if (first) for (const part of [this.hips, this.water, this.roll, this.legs, this.belt, this.ribs, this.sight, ...this.sweep]) part.cut();
     const { pace, bend, sweep } = STYLE[this.rider];
     const t = pose.time * pace;
     const head = (i: number) => pose.boardPos[i] + 1.55 * (pose.riderPos[i] - pose.boardPos[i]);
     this.covered = pose.wave?.barrelAt(head(0), head(1), head(2), pose.time) ?? 0;
-    const goal = this.moves.sample(pose, t, this.covered, dt, first);
+    // Slow changes in pressure, speed and board angle shift weight between the feet.
+    const water = this.water.follow(new Vector3(pose.speed, nose.y, side.y), dt);
+    const surge = clamp(pose.speed - water.x + 2.5 * (water.y - nose.y), -1, 1);
+    const rock = clamp(2 * (side.y - water.z) + 1.5 * pose.slide, -1, 1);
+    const shift = Math.sin(2.8 * t + 1.3 + 0.64 * Math.sin(1.7 * t)) + 0.55 * surge;
+    const balance = Math.sin(4.3 * t + 0.4 * Math.sin(2.2 * t)) + 0.36 * Math.sin(8.7 * t) + 0.45 * rock;
+    const goal = this.moves.sample(pose, shift, balance, this.covered, dt, first);
     const scale = (skeleton.thigh + skeleton.shin) / 0.86;
-    const balance = Math.sin(4.3 * t + 0.4 * Math.sin(2.2 * t)) + 0.46 * Math.sin(8.7 * t);
-    const shift = Math.sin(3.1 * t + 1.6) + 0.38 * Math.sin(7.2 * t);
     const reach = mass.length();
     const rate = first || dt <= 0 ? 0 : (reach - this.reach) / dt;
     this.reach = reach;
@@ -77,20 +84,26 @@ export class SurferFigure extends RiderFigure {
     out.knees[0].copy(way(knees.x + 2 * shift));
     out.knees[1].copy(way(knees.y + 3 * balance)).addScaledVector(top, 0.47);
 
-    goal.hips.x += 1.8 * shift + 10 * clamp(mass.dot(nose), -0.25, 0.25);
-    goal.hips.y += 1.75 * balance - bend + 11 * clamp(reach - 0.82, -0.16, 0.12);
-    goal.hips.z += 1.6 * balance + 12 * clamp(mass.dot(side), -0.4, 0.4);
+    goal.hips.x += 2.2 * shift + 10 * clamp(mass.dot(nose), -0.25, 0.25);
+    goal.hips.y += 2.1 * balance - bend + 11 * clamp(reach - 0.82, -0.16, 0.12);
+    goal.hips.z += 1.9 * balance + 12 * clamp(mass.dot(side), -0.4, 0.4);
     const hips = this.hips.follow(goal.hips, dt);
     out.hips.copy(nose).multiplyScalar(hips.x).addScaledVector(top, hips.y).addScaledVector(side, hips.z)
       .multiplyScalar(0.01 * scale);
-    // Let the board roll under the pelvis without carrying the whole rider with it.
-    const lag = this.roll.follow(out.hips, dt).clone().sub(out.hips);
+    // Between turns the knees take the roll. On a loaded rail the hips travel with it.
+    const roll = this.roll.follow(top, dt);
+    const unloaded = (1 - Math.abs(pose.edge)) * (1 - smoothstep(0, 0.18, pose.clearance));
+    this.swivel = first ? unloaded : this.swivel + clamp(unloaded - this.swivel, -5 * dt, 5 * dt);
+    const free = this.swivel;
+    const upright = 0.01 * scale * hips.y;
     const lateral = out.hips.dot(side);
-    // When folded keep the seat back of the ankles, leaving room for the drop knee.
-    const tuck = 1 - smoothstep(0.47, 0.65, out.hips.dot(top));
-    const slip = lag.dot(side) * 0.65;
-    const back = clamp(lateral + slip, -0.29, -(0.12 + 0.014 * bend) * tuck);
-    out.hips.addScaledVector(side, back - lateral).add(between);
+    const acrossDeck = 0.22 * roll.dot(side) + free * 0.27 * side.y;
+    const room = 0.78 * (upright - 0.58) + 0.13 * smoothstep(0.35, 0.74, side.y);
+    const offset = clamp(lateral + acrossDeck, -0.28, room);
+    out.hips.addScaledVector(side, offset - lateral);
+    const rise = clamp((upright - out.hips.y) / Math.max(0.36, top.y), -0.05, 0.21)
+      * (1 - smoothstep(0.1, 0.48, pose.clearance));
+    out.hips.addScaledVector(top, free * rise).add(between);
 
     // Keep a level reference for the chest and eyes when the rail rolls under the feet.
     const forward = nose.clone().setY(0).normalize();
@@ -105,23 +118,16 @@ export class SurferFigure extends RiderFigure {
     orient(belt, out.hipsUp, out.hipsFacing);
     out.hipsUp.lerp(top, 0.48 * smoothstep(0.6, 1.3, out.hipsUp.angleTo(top))).normalize();
 
-    // When the board tips quickly the hips stay up over the weight instead, as far as the knees stay clear of the deck.
-    const spare = clamp(lateral + slip - back, 0, 0.14);
-    if (spare > 0) {
-      const seat = out.hips.clone();
-      let least = 0, most = 1;
-      for (let pass = 0; pass < 7; pass++) {
-        const share = pass ? (least + most) / 2 : 1;
-        out.hips.copy(seat).addScaledVector(side, share * spare);
-        const clear = hipJoints(out, skeleton).every((hip, i) => {
-          const knee = joint(hip, out.feet[i], skeleton.thigh, skeleton.shin, out.knees[i]);
-          return knee.sub(out.feet[i]).dot(top) > 0.06;
-        });
-        if (clear) least = share;
-        else most = share;
-        if (least === most) break;
+    // If the toes roll up under a bent knee, lift the seat and let the feet move across it.
+    for (let pass = 0; pass < 3; pass++) {
+      const joints = hipJoints(out, skeleton);
+      let short = 0;
+      for (let i = 0; i < 2; i++) {
+        const knee = joint(joints[i], out.feet[i], skeleton.thigh, skeleton.shin, out.knees[i]);
+        short = Math.max(short, 0.083 - knee.sub(out.feet[i]).dot(top));
       }
-      out.hips.copy(seat).addScaledVector(side, least * spare);
+      if (short < 0.001) break;
+      out.hips.addScaledVector(top, short * 0.65).addScaledVector(side, -short * 0.65);
     }
 
     const heading = ribs.z * 0.73 + goal.ribs.z * 0.27;
@@ -137,12 +143,14 @@ export class SurferFigure extends RiderFigure {
     const arm = (skeleton.upper + skeleton.fore) / 0.5;
     for (const i of [0, 1] as const) {
       const away = i === 0 ? -1 : 1;
-      const wrist = i ? goal.rear : goal.front;
+      const aim = i ? goal.rear : goal.front;
+      const trail = this.sweep[i].follow(aim, dt);
+      const wrist = aim.lerp(trail, 1 - smoothstep(0, 0.09, pose.clearance));
       const drift = i ? balance : shift;
       out.hands[i].copy(shoulders)
         .addScaledVector(right, away * arm * (0.19 + sweep * (wrist.x * 0.01 - 0.19) + 0.035 * drift))
         .addScaledVector(facing, arm * wrist.z * 0.01)
-        .addScaledVector(UP, arm * (wrist.y * 0.01 + 0.04 * drift + 0.16 * this.extension) + 0.2 * pose.flail);
+        .addScaledVector(UP, arm * (wrist.y * 0.01 + 0.036 * drift + 0.12 * this.extension) + 0.2 * pose.flail);
       out.elbows[i].copy(out.chestUp).multiplyScalar(-0.65).addScaledVector(right, 0.52 * away).normalize();
       out.fingers[i].copy(out.hands[i]).sub(shoulders).normalize();
       out.palms[i].copy(UP).negate().addScaledVector(right, -0.74 * away).normalize();
@@ -157,7 +165,7 @@ export class SurferFigure extends RiderFigure {
       settle(out, middleOf(out, skeleton).multiplyScalar(planing), skeleton);
       for (const point of points) point.add(middle);
     }
-    limitLegs(out, skeleton, false, planing * 0.05);
+    limitLegs(out, skeleton, false, 0.05);
     out.hands.forEach((hand, i) => {
       hand.sub(middle);
       const last = this.previousHands[i];

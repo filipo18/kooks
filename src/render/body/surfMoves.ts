@@ -21,29 +21,30 @@ function key(hips: Triple, legs: Triple, belt: Triple, ribs: Triple, front: Trip
 
 type Shape = ReturnType<typeof key>;
 
-const trim = key([-7, 77, -9], [37, 26, 2], [6, 1, 23], [22, 10, 43], [35, -39, 23], [42, -39, 13]);
-const soft = key([-4, 70, -12], [42, 38, 3], [11, 3, 27], [31, 16, 50], [42, -33, 30], [49, -32, 13]);
-const fold = key([-11, 48, -15], [46, 68, 17], [31, 16, 42], [67, 27, 62], [43, -48, 22], [45, -34, 17]);
-const held = key([-9, 51, -14], [42, 60, 14], [23, 12, 35], [55, 22, 52], [38, -40, 19], [49, -32, 19]);
+const trim = key([-8, 74, -9], [38, 24, 1], [9, 1, 21], [27, 10, 39], [26, -56, 9], [52, -30, 7]);
+const soft = key([0, 65, -12], [40, 35, 2], [14, 5, 28], [34, 16, 53], [39, -31, 26], [37, -42, 11]);
+const change = key([-7, 62, -10], [38, 40, 2], [18, 4, 29], [40, 14, 53], [44, -21, 28], [47, -28, 17]);
+const fold = key([-4, 49, -15], [33, 65, 8], [34, 15, 42], [70, 25, 62], [43, -48, 22], [63, -24, 4]);
+const held = key([-2, 54, -14], [35, 57, 6], [23, 12, 35], [55, 22, 52], [32, -40, 15], [60, -26, 3]);
 
 const reach = key([2, 74, -9], [54, 35, 14], [18, 8, 24], [44, 13, 35], [60, -26, 32], [51, -38, 13]);
-const load = key([-4, 55, -12], [50, 59, 14], [22, 14, 33], [52, 23, 50], [46, -47, 21], [52, -47, 18]);
-const extend = key([0, 79, -8], [46, 31, 8], [9, 6, 18], [26, 11, 34], [46, -23, 21], [63, -11, 15]);
+const load = key([-4, 55, -12], [50, 59, 8], [22, 14, 33], [52, 23, 50], [46, -47, 21], [52, -47, 18]);
+const extend = key([-3, 72, -10], [46, 31, 1], [15, 6, 18], [34, 11, 34], [41, -21, 20], [54, -16, 15]);
 const stall = key([-17, 61, -12], [36, 36, 4], [4, 3, 26], [18, 9, 54], [44, -3, 34], [43, -30, 24]);
 
 const toes = {
-  entry: key([-6, 70, -7], [39, 35, 4], [11, 23, 16], [32, 27, 9], [54, -24, 32], [45, -35, 18]),
+  entry: key([-6, 70, -7], [39, 35, 4], [17, 26, 16], [40, 35, 8], [54, -24, 32], [45, -35, 18]),
   low: key([-13, 51, -9], [41, 54, 10], [34, 41, 25], [70, 49, 29], [44, -57, 26], [49, -32, 24]),
   drive: key([-6, 65, -5], [37, 34, 5], [15, 36, 16], [35, 41, 6], [52, -21, 33], [40, -43, 18]),
 };
 const heels = {
   entry: key([-7, 70, -11], [42, 32, 4], [11, -21, 34], [25, -19, 79], [52, -29, 31], [49, -24, 21]),
-  low: key([-13, 51, -15], [48, 48, 8], [24, -40, 42], [41, -31, 88], [52, -52, 23], [50, -9, 36]),
-  drive: key([-7, 65, -10], [40, 38, 4], [11, -36, 36], [28, -29, 80], [52, -37, 24], [48, -18, 30]),
+  low: key([-13, 51, -15], [48, 48, 8], [24, -40, 42], [41, -31, 88], [42, -45, 20], [47, -12, 30]),
+  drive: key([-7, 65, -10], [40, 38, 4], [11, -36, 36], [28, -29, 80], [35, -28, 23], [46, -16, 24]),
 };
 
-const wind = key([-15, 75, -9], [38, 40, 9], [4, 24, 19], [6, 28, 20], [48, -17, 26], [43, 36, 24]);
-const snap = key([-14, 58, -13], [49, 52, 8], [16, -24, 42], [36, -19, 94], [48, -42, 30], [54, -24, 26]);
+const wind = key([-11, 68, -9], [38, 40, 3], [13, 19, 24], [24, 23, 43], [44, -29, 21], [23, 5, 37]);
+const snap = key([-14, 58, -13], [49, 52, 8], [16, -24, 42], [36, -19, 94], [38, -41, 18], [47, -20, 26]);
 const cut = key([-13, 69, -11], [38, 39, 6], [8, 24, 13], [18, 30, 3], [36, -4, 42], [65, -12, 22]);
 const rebound = key([-8, 52, -13], [44, 58, 12], [25, 16, 29], [58, 18, 48], [45, -49, 29], [52, -41, 20]);
 
@@ -83,6 +84,7 @@ export class SurfMoves {
   private stroke = 0;
   private pressing = false;
   private rail = 0;
+  private exit = 0;
   private elapsed = 0;
   private depth = 0;
   private held = 0;
@@ -90,16 +92,19 @@ export class SurfMoves {
   private air = 0;
   private landing = 0;
 
-  sample(pose: Pose, time: number, covered: number, dt: number, first: boolean) {
+  sample(pose: Pose, shift: number, balance: number, covered: number, dt: number, first: boolean) {
     const { target } = this;
-    const shift = Math.sin(6.6 * time + 0.6 * Math.sin(2.5 * time));
-    const weight = clamp(0.5 + 0.38 * shift + 0.18 * (pose.load - 1), 0, 1);
+    const weight = clamp(0.5 + 0.14 * shift - 0.33 * balance + 0.18 * (pose.load - 1), 0, 1);
     blend(trim, soft, weight, target);
+    target.front.lerpVectors(trim.front, soft.front, clamp(0.5 + 0.41 * shift + 0.16 * balance, 0, 1));
 
     const tail = Math.max(0, -pose.trim);
     const edge = Math.abs(pose.edge);
     const wanted = clamp(pose.bend - tail * 0.78, 0, 1);
     if (first) this.depth = wanted;
+    // Come through a bent, soft stance before changing rails or returning to trim.
+    this.exit = first ? edge : Math.max(edge, this.exit - 1.65 * dt);
+    blend(target, change, this.exit, target);
     this.pump(pose, dt, first);
     blend(target, stall, tail, target);
     this.carve(pose, edge, tail, dt, first);
@@ -109,17 +114,22 @@ export class SurfMoves {
     const low = smoothstep(0, 1, this.depth);
     if (first || this.depth === 0) this.held = 0;
     if (this.depth > 0.95) this.held += dt;
-    const finish = smoothstep(0, 0.15, this.held);
-    const upper = low * (0.65 + 0.35 * finish);
+    const finish = smoothstep(0.04, 0.21, this.held);
+    const rising = wanted < 0.98 && this.held > 0;
+    const upper = (rising ? this.depth ** 1.6 : low) * (0.65 + 0.35 * finish);
     const free = 1 - 0.52 * edge;
-    const height = target.hips.y + (fold.hips.y - target.hips.y) * low;
-    target.hips.lerp(fold.hips, low * free).setY(height);
-    target.legs.lerp(fold.legs, low * free);
-    target.belt.lerp(fold.belt, upper * free);
-    target.ribs.lerp(fold.ribs, upper * free);
-    target.front.lerp(fold.front, upper * free);
-    target.rear.lerp(fold.rear, upper * free);
-    blend(target, held, smoothstep(0.15, 0.54, this.held) * low * (1 - edge), target);
+    blend(fold, held, smoothstep(0.21, 0.55, this.held) * (1 - edge), this.move);
+    const settled = smoothstep(0.25, 0.62, this.held);
+    this.move.ribs.z += 7 * settled * shift;
+    this.move.front.y += 7 * settled * shift;
+    this.move.rear.z += 11 * settled * balance;
+    const height = target.hips.y + (this.move.hips.y - target.hips.y) * low;
+    target.hips.lerp(this.move.hips, low * free).setY(height);
+    target.legs.lerp(this.move.legs, low * free);
+    target.belt.lerp(this.move.belt, upper * free);
+    target.ribs.lerp(this.move.ribs, upper * free);
+    target.front.lerp(this.move.front, low * free);
+    target.rear.lerp(this.move.rear, low * free);
 
     const inside = smoothstep(0, 0.55, covered);
     this.cover = first ? inside : this.cover + clamp(inside - this.cover, -3 * dt, 3.5 * dt);
@@ -159,7 +169,7 @@ export class SurfMoves {
     blend(arc.entry, arc.low, dip, this.move);
     blend(this.move, arc.drive, smoothstep(0.405, 0.79, this.elapsed), this.move);
     // The hips start up before the leading hand reaches the water.
-    const through = smoothstep(0.17, 0.45, this.elapsed);
+    const through = smoothstep(0.12, 0.43, this.elapsed);
     const rise = smoothstep(0.57, 0.85, this.elapsed);
     for (const part of ['ribs', 'front', 'rear'] as const) {
       this.move[part].lerpVectors(arc.entry[part], arc.low[part], through).lerp(arc.drive[part], rise);
@@ -168,9 +178,18 @@ export class SurfMoves {
     const climbing = smoothstep(0.2, 1.2, pose.boardVel[1]);
     const sliding = smoothstep(0.1, 0.64, Math.abs(pose.slide));
     const uphill = rail === pose.wave?.side;
-    const lip = uphill ? smoothstep(0.25, 0.44, high) * climbing * (1 - 0.55 * this.depth) : smoothstep(0.4, 0.72, high);
+    const lip = uphill ? smoothstep(0.34, 0.56, high) * climbing * (1 - 0.55 * this.depth) : smoothstep(0.4, 0.72, high);
     const crest = uphill ? (rail > 0 ? wind : leftWind) : (rail < 0 ? snap : leftSnap);
     blend(this.move, crest, lip, this.move);
+    if (rail < 0) {
+      // Draw the low hand across the knee as the shoulders come around.
+      const sweep = smoothstep(0.26, 0.78, this.elapsed);
+      this.move.front.x -= 11 * sweep;
+      this.move.front.y += 16 * sweep;
+      this.move.front.z += 13 * sweep;
+      this.move.rear.x -= 16 * sweep;
+      this.move.rear.z += 10 * sweep;
+    }
     if (tail > 0) {
       const wrap = smoothstep(0.33, 0.66, this.elapsed);
       blend(this.move, rail > 0 ? cut : leftCut, tail * (0.5 + 0.5 * sliding), this.move);

@@ -247,15 +247,17 @@ For the longer bottom turn, use the Jetty's first wave. Hold A from 0.5 to 1.1 s
 
 The rider moves between whole-body poses. Each pose sets the hips, knees, rear heel, belt, ribs and wrists. The legs take the load as the rail bites, then push back while the shoulders finish the fold. Reversing the rail starts another dip. The chest angles are relative to the horizon so the rider can lean while the board rolls underneath.
 
-For a separate crouch check, hold Space from 1 to 2 s on the Jetty's first wave. At 60 pictures a second Maya's waist drops from 74 cm to 47 cm above the board in about 0.45 s. Over the next 0.2 s the waist starts to rise while the line from hips to neck tips from 45° to 55° off vertical and the front wrist drops another 5 cm relative to the waist. The rider settles into a softer crouch if Space stays down.
+For a separate crouch check, hold Space from 1 to 2 s on the Jetty's first wave. At 60 pictures a second Maya's waist drops from 72 cm to 49 cm vertically above the board. It covers 90% of the distance in 0.42 s and reaches the low point at 0.50 s. Over the next 0.2 s the waist starts to rise while the line from hips to neck tips from 49° to 57° off vertical and the front wrist drops another 6 cm relative to the waist. The rider settles into a softer crouch if Space stays down.
+
+To check the release, use Maya on the Shortboard at the Jetty. Pump from 1.0 to 1.5 s and 2.1 to 2.6 s, then hold Space from 3.2 to 4.2 s. The board rolls sharply when Space comes up. The knees absorb the roll as the seat moves sideways and the chest opens. Measure height against gravity here. A measurement along the deck normal counts a sideways shift as part of the rise. At 30, 60 and 144 pictures a second the pelvis drops less than 2 mm in world height and the head rises about 23 cm in 0.4 s.
 
 | Maya on the Jetty in the longer bottom turn | 1.80 s | 2.00 s | 2.20 s | 2.50 s |
 | --- | ---: | ---: | ---: | ---: |
-| Pelvis above board centre along deck normal | 55 cm | 58 cm | 67 cm | 67 cm |
-| Front knee bend from straight | 119° | 117° | 103° | 102° |
-| Rear knee bend from straight | 115° | 109° | 91° | 93° |
-| Rear shin above deck plane | 24° | 25° | 34° | 35° |
-| Front middle fingertip above board centre vertically | 24 cm | 4 cm | 40 cm | 53 cm |
+| Pelvis above board centre along deck normal | 54 cm | 58 cm | 67 cm | 67 cm |
+| Front knee bend from straight | 119° | 116° | 103° | 103° |
+| Rear knee bend from straight | 117° | 110° | 93° | 93° |
+| Rear shin above deck plane | 25° | 27° | 34° | 36° |
+| Front middle fingertip above board centre vertically | 21 cm | 0 cm | 22 cm | 59 cm |
 
 The rear shin angle comes from the game ankle and knee joints. A banked deck can hide much of that height in a side view. Across the four riders on the Jetty and the Shelf, the lowest hips came within 0.1 s of peak load. The lowest rear shin angles ranged from 12° to 28°. The pool shot cannot establish that angle.
 
@@ -269,7 +271,7 @@ For the top turn, steer uphill on wave seed 0 at 1.5 s, reverse at 2.15 s and le
 | --- | --- | --- |
 | Trim | The front knee always led a lunge. Both arms held the same shape. | Both heels stay low over the curved deck, and the knees share the bend. The hands correct independently. Long flat sections still have less variety than the drone clip. |
 | Bottom turn | The back stayed tall while the board banked. | Fold through the hips, let the inside hand fall and turn the chin up before rising. The hand can still pass higher than in the pool shot. |
-| Top turn | Both hands lifted with the deck. | Lift the rear arm on extension and sweep it down as the shoulders reverse. The front hand follows the rail. The board turns faster in some game runs. |
+| Top turn | Both hands lifted with the deck. | Bring the rear forearm across the chest and let it drop as the shoulders reverse. The front hand follows the rail. The board turns faster in some game runs. |
 | Air | The wrist stayed up beside the head until contact. | Reach out on the climb, hold the rear arm higher and lower both wrists on descent. The rear leg stays more tightly attached to the board than in the spray. |
 | Pump | From the side one arm disappeared behind the other. | Open the trailing elbow and separate the hands as the front foot loads. The reach follows the press and the elbow follows the legs. |
 | Snap and cutback | The arms spread like wings during a sliding hop. Pulling the rear arm in on every slide then put the fingers through the thigh. | Follow the slide under back foot pressure. Turn the elbow with the wrist as it crosses the chest, leaving space for the knee. Extreme banks still give a sharper silhouette change than the distant shot. |

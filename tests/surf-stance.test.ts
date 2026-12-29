@@ -59,8 +59,8 @@ test.each([30, 60, 144])('Space folds and releases smoothly at %i pictures per s
     const i = Math.floor(tick);
     blendPose(steps[i], steps[i + 1], tick - i, pose);
     figure.update(pose, 0, tow, 1 / fps);
-    const height = skeleton.at('pelvis', 'pelvis').sub(new Vector3(...pose.boardPos))
-      .applyQuaternion(new Quaternion(...pose.boardRot).invert()).y;
+    // Measure the rise against gravity. The deck normal swings through 46° on release.
+    const height = skeleton.at('pelvis', 'pelvis').y - pose.boardPos[1];
     if (frame > fps) fastest = Math.max(fastest, Math.abs(height - heights[frame - 1]) * fps);
     heights.push(height);
     const spine = skeleton.at('chest', 'neck1').sub(skeleton.at('pelvis', 'pelvis'));
@@ -83,6 +83,79 @@ test.each([30, 60, 144])('Space folds and releases smoothly at %i pictures per s
   expect(up).toBeGreaterThan(0.19);
   expect(up).toBeLessThan(0.46);
   expect(fastest).toBeLessThan(1.9);
+});
+
+test.each([30, 60, 144])('the board rolls under the rider as Space is released at %i fps', async (fps) => {
+  const { figure, skeleton } = await surfer('maya');
+  const tuning = geared(defaultTuning(), 'maya', 'shortboard');
+  figure.setBoard(buildBoard(surfBoard(tuning)), tuning.boardLength);
+  const world = new World({ switches: { surf: true }, tuning, wave: makeWave(waveSeed('jetty', 0)) });
+  const steps = [emptyPose()];
+  readPose(world, steps[0]);
+  for (let tick = 0; tick < 564; tick++) {
+    const pump = tick >= 120 && tick < 180 || tick >= 252 && tick < 312;
+    world.step({ ...neutralControls(), trim: +pump, crouch: tick >= 384 && tick < 504 });
+    const step = emptyPose();
+    readPose(world, step);
+    steps.push(step);
+  }
+
+  const pose = emptyPose();
+  let hips = 0, head = 0, bank = 0;
+  const release = Math.floor(4.2 * fps);
+  for (let frame = 0; frame <= release + 0.4 * fps; frame++) {
+    const tick = frame * 120 / fps;
+    const i = Math.floor(tick);
+    blendPose(steps[i], steps[i + 1], tick - i, pose);
+    figure.update(pose, 0, tow, 1 / fps);
+    if (frame < release) continue;
+    const seat = skeleton.at('pelvis', 'pelvis').y;
+    const chin = skeleton.at('head', 'head').y;
+    if (frame === release) {
+      hips = seat;
+      head = chin;
+    }
+    bank = Math.max(bank, new Vector3(0, 0, 1).applyQuaternion(new Quaternion(...pose.boardRot)).y);
+    expect(seat).toBeGreaterThan(hips - 0.03);
+    expect(chin).toBeGreaterThan(head - 0.03);
+    const elapsed = (frame - release) / fps;
+    if (elapsed < 0.18) expect(chin - head).toBeLessThan(0.14);
+    if (elapsed > 0.35) expect(chin - head).toBeGreaterThan(0.16);
+  }
+  expect(bank).toBeGreaterThan(0.5);
+});
+
+test.each(RIDER_IDS)('%s keeps both knees soft at pump peaks and on the way out of turns', async (id) => {
+  const { figure, skeleton } = await surfer(id);
+  const tuning = geared(defaultTuning(), id, 'shortboard');
+  figure.setBoard(buildBoard(surfBoard(tuning)), tuning.boardLength);
+  const pose = emptyPose();
+  for (const turning of [false, true]) {
+    const world = new World({ switches: { surf: true }, tuning, wave: makeWave(waveSeed('jetty', 0)) });
+    for (let frame = 0; frame < (turning ? 360 : 194); frame++) {
+      const t = frame / 60;
+      const crouch = turning && t >= 3.6 && t < 4.4;
+      const edge = t >= 0.8 && t < 1.6 || crouch ? 1 : t >= 2.2 && t < 3.2 || t >= 4.8 && t < 5.6 ? -1 : 0;
+      const trim = t >= 1 && t < 1.5 || t >= 2.1 && t < 2.6 ? 1 : 0;
+      const keys = { ...neutralControls(), edge: turning ? edge : 0, trim: turning ? 0 : trim, crouch };
+      world.step(keys);
+      world.step(keys);
+      readPose(world, pose);
+      figure.update(pose, 0, tow, dt);
+      const exit = turning ? t >= 3.3 && t < 3.6 || t >= 5.7 : t >= 1.8 && t < 2.1 || t >= 2.9;
+      if (!exit) continue;
+      expect(world.mode).toBe('riding');
+      for (const side of ['L', 'R']) {
+        const knee = skeleton.at('shin1' + side, 'knee' + side);
+        const thigh = skeleton.at('thigh1' + side, 'hip' + side).sub(knee);
+        const shin = knee.sub(skeleton.at('foot' + side, 'foot' + side));
+        expect(thigh.angleTo(shin)).toBeGreaterThan(40 * Math.PI / 180);
+      }
+      const forward = new Vector3(1, 0, 0).applyQuaternion(new Quaternion(...pose.boardRot)).setY(0).normalize();
+      const spine = skeleton.at('chest', 'neck1').sub(skeleton.at('pelvis', 'pelvis'));
+      expect(Math.atan2(spine.dot(forward), spine.y)).toBeGreaterThan(15 * Math.PI / 180);
+    }
+  }
 });
 
 test.each(RIDER_IDS)('%s drops the back knee inward and folds the chest over the front thigh', async (id) => {
