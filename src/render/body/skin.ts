@@ -97,7 +97,7 @@ export function suitMaterial(
         vec3 face = vec3(position.xy, abs(position.z)) - socket;
         float ear = smoothstep(0.035, 0.048, face.z) * (1.0 - smoothstep(0.021, 0.046, abs(face.y + 0.015)));
         float nose = smoothstep(0.028, 0.046, face.x) * (1.0 - smoothstep(0.011, 0.022, abs(position.z)));
-        vThin = 0.94 * ear + 0.65 * nose * (1.0 - smoothstep(0.015, 0.03, abs(face.y + 0.036)));
+        vThin = 0.6 * ear + 0.65 * nose * (1.0 - smoothstep(0.015, 0.03, abs(face.y + 0.036)));
         vCheek = smoothstep(-0.122, -0.07, face.y) * (1.0 - smoothstep(-0.02, 0.02, face.y))
           * smoothstep(0.023, 0.054, abs(position.z)) * smoothstep(-0.06, 0.0, face.x);
         vSuit = smoothstep(-1.0, 1.0, kind.x);
@@ -131,7 +131,7 @@ export function suitMaterial(
           // Light that crosses the boundary of a shadow travels farther in
           // red. Keep some warm light in the skin even under the chin.
           float shade = 1.0 - smoothstep(-0.15, 0.54, broad);
-          vec3 warm = mix(vec3(1.0), vec3(1.28, 0.91, 0.79), shade);
+          vec3 warm = mix(vec3(1.0), vec3(1.17, 0.94, 0.85), shade);
           bounce = mix(bounce, warm * fill + (0.12 + 0.18 * up) * reflectedLight.indirectDiffuse, vSkin);
           reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.05, 0.98, 0.94), vSkin * shade);
         #endif
@@ -194,7 +194,7 @@ export function suitMaterial(
           reflectedLight.directDiffuse += directionalLights[0].color * sqrt(material.diffuseColor) * fuzz * dry * 0.24 * smoothstep(-0.45, 0.34, broad);
           // Share the reflected light between the skin and its smoother surface film.
           float oil = 1.0 - smoothstep(0.35, 0.57, roughnessFactor);
-          float film = mix(0.094, 0.49, wet) * vSkin * oil;
+          float film = mix(0.05, 0.49, wet) * vSkin * oil;
           reflectedLight.directSpecular *= 1.0 - vSkin * (0.81 - 0.33 * oil - 0.29 * wet);
           float alpha = mix(0.095, 0.052, wet);
           #ifdef WET_FILM
@@ -210,7 +210,7 @@ export function suitMaterial(
         float oiliness = 1.0 - smoothstep(0.4, 0.65, look.a);
         // The neck has far fewer texels per centimetre than the face.
         float grain = vSkin * (0.34 + 0.66 * smoothstep(1.59, 1.64, vRest.y));
-        slopes.xy += (0.32 + 0.16 * oiliness) * pores.xy * grain;
+        slopes.xy += (0.32 + 0.04 * oiliness) * pores.xy * grain;
         diffuseColor.rgb *= 1.0 + 0.4 * pores.z * grain;
         #ifdef WET_FILM
           slopes.zw *= 1.97;

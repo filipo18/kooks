@@ -247,8 +247,10 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
         float ao = vShade.y * (0.32 + 0.81 * depth) * (0.59 + 0.41 * root);
         diffuseColor.rgb *= ao * vShade.x * (0.27 + 2.01 * pigment * pigment);
         diffuseColor.rgb *= mix(vec3(0.65, 0.52, 0.44), vec3(1.0), root) * (0.82 - 0.12 * wet);
-        fibre.a *= mix(vShade.z, sqrt(vShade.z), wet);
-        diffuseColor.a = mix(fibre.a, (1.0 - smoothstep(0.73, 0.96, vMapUv.y)) * sqrt(vShade.z), distant);`)
+        // Between samples the coverage can run just past the edge of a lock and below zero.
+        float cover = max(0.0, vShade.z);
+        fibre.a *= mix(cover, sqrt(cover), wet);
+        diffuseColor.a = mix(fibre.a, (1.0 - smoothstep(0.73, 0.96, vMapUv.y)) * sqrt(cover), distant);`)
       .replace('#include <alphatest_fragment>', `
         #ifdef ALPHA_TO_COVERAGE
           if (diffuseColor.a < mix(0.072, 0.19, wet)) discard;
