@@ -216,7 +216,12 @@ export const SUIT_FRAGMENT = /* glsl */ `
       vec3 roots = rider == 3 ? vec3(0.066, 0.055, 0.05) : browColour;
       colour = mix(colour, roots, 0.94 * max(temple * (0.6 + 0.4 * noise(p * 700.0)), scalp));
       float tZone = fade(0.01, 0.04, q.z) * front * fade(0.044, 0.075, abs(d.y));
-      shine = 0.555 + 0.47 * grainShade - 0.056 * tZone + 0.28 * stubble - 0.04 * runs;
+      shine = 0.69 + 0.43 * grainShade - 0.045 * tZone + 0.24 * stubble - 0.055 * runs;
+      // The collar and cuffs keep skylight off the skin immediately inside.
+      float contact = fade(0.0, 0.014, -inside);
+      colour *= 1.0 - vec3(0.48, 0.61, 0.65) * contact;
+      float jaw = line(d.y + 0.126, 0.057) * fade(-0.081, 0.023, d.x) * fade(0.035, 0.087, q.z);
+      colour *= 1.0 - vec3(0.13, 0.31, 0.39) * jaw;
       if (d.y > -0.14) complexion(p, d, front, ear, socket, lips, dy, colour, shine, reliefHeight);
       shine = mix(shine, 1.0, max(crease, foldAtCorner));
       float underHair = max(scalp, smoothstep(-0.025, 0.001, q.y - hairline + 0.009 * (patches - 0.5)) * smoothstep(-0.059, -0.013, d.x));
@@ -238,6 +243,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
     colour = mix(colour, colour * vec3(1.06, 0.82, 0.84) + vec3(0.13, 0.09, 0.094), nail);
     shine = mix(shine, 0.34, nail);
     colour *= vShade;
+    if (inside < 0.0) colour.r *= 1.0 + 0.48 * (1.0 - vShade);
     outLook = vec4(pow(max(colour, 0.0), vec3(1.0 / 2.2)), clamp(shine, 0.04, 1.0));
     outSlopes = vec4(clamp(slope, -1.0, 1.0), clamp(fold, -1.0, 1.0)) * 0.5 + 0.5;
   }`;
