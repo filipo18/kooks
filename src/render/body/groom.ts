@@ -91,7 +91,11 @@ export function groom(body: BodyFile) {
         p.y -= crest * bend * lift * (0.74 + 0.43 * Math.sin(phase));
         p.z *= 1 - 0.07 * temple * bend;
         p.x -= bend * crest * 0.005;
-        if (l < BASE_END) p.setLength(p.length() - 0.0045 * bend);
+        // Keep the inner coils below the overhanging wisps.
+        if (l < BODY_END) {
+          const press = l < BASE_END ? 0.0045 + 0.003 * crest : 0.0035;
+          p.setLength(p.length() - press * bend);
+        }
       } else {
         const front = smooth(p.x, -0.048, 0.054);
         const wave = Math.sin(phase + 4.2 * t);
@@ -108,5 +112,5 @@ export function groom(body: BodyFile) {
       p.add(centre);
     }
   }
-  return { path, tones };
+  return { path, tones, surface };
 }

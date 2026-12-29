@@ -213,18 +213,26 @@ export const SUIT_FRAGMENT = /* glsl */ `
       if (rider == 0 || rider == 3) {
         vec3 ray = normalize(vec3(d.x + 0.074, d.y - 0.023, p.z));
         float x = ray.x / max(0.01, length(ray.xz));
-        float edge = -0.68 + 0.52 * smoothstep(-0.78, -0.12, x) + 0.32 * smoothstep(0.28, 0.54, x)
+        float edge = -0.74 + 0.45 * smoothstep(-0.44, -0.18, x) + 0.13 * smoothstep(0.09, 0.32, x)
+          + 0.32 * smoothstep(0.28, 0.54, x)
           + 0.18 * smoothstep(0.59, 0.94, x);
         if (rider == 3) edge += (0.11 + 0.09 * smoothstep(0.26, 0.67, abs(ray.z))) * smoothstep(0.3, 0.8, x);
         float angle = atan(p.z, d.x + 0.074);
+        if (rider == 0) edge += 0.059 * sin(6.0 * angle - 0.7) * smoothstep(0.59, 0.94, x) + 0.052 * smoothstep(0.62, 0.83, x);
         edge += 0.033 * sin(15.0 * angle) + 0.018 * sin(29.0 * angle) - 0.041 * cos(7.0 * angle) * smoothstep(0.59, 0.94, x);
+        // Follow the roots round the ear and up from the nape.
+        float comb = d.y + 0.31 * d.x + 0.002 * sin(131.0 * d.x);
+        float side = smoothstep(-0.74, -0.3, x) * fade(0.28, 0.7, x);
+        strands = mix(strands, noise(vec3(comb * 820.0, d.x * 64.0, 1.2)), side);
         hairline = eye.y + 0.023 + sin(edge) * length(vec3(d.x + 0.074, d.y - 0.023, p.z));
       }
       float scalp = smoothstep(-0.011, 0.024, q.y - hairline + 0.013 * (strands - 0.5) + 0.018 * (patches - 0.5));
-      scalp *= 1.0 - smoothstep(0.077, 0.085, q.z) * fade(eye.y + 0.005, eye.y + 0.024, q.y);
-      vec3 roots = rider == 3 ? vec3(0.046, 0.032, 0.024) : browColour;
+      float cheek = rider == 0 ? 0.083 : 0.075;
+      float rim = smoothstep(cheek, cheek + 0.004, q.z) * fade(-0.001, 0.016, d.y);
+      scalp *= 1.0 - rim;
+      vec3 roots = rider == 3 ? vec3(0.105, 0.099, 0.094) : browColour;
       roots *= 0.61 + 0.75 * strands;
-      colour = mix(colour, roots, 0.94 * max(temple * (0.3 + 0.5 * noise(p * vec3(960.0, 110.0, 320.0))), scalp));
+      colour = mix(colour, roots, max(temple * (0.3 + 0.5 * noise(p * vec3(960.0, 110.0, 320.0))), scalp));
       float tZone = fade(0.01, 0.04, q.z) * front * fade(0.044, 0.075, abs(d.y));
       shine = 0.69 + 0.43 * grainShade - 0.045 * tZone + 0.24 * stubble - 0.055 * runs;
       // The collar and cuffs keep skylight off the skin immediately inside.
