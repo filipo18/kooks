@@ -191,7 +191,15 @@ export class Skeleton {
       const longest = length * (freeArms ? (i ? 0.92 : 0.955) : STRAIGHTEST);
       if (freeArms) hand.copy(shoulder).add(arm.clampLength(length * 0.42, longest));
       else if (arm.length() > longest) hand.copy(shoulder).addScaledVector(arm.normalize(), longest);
-      const elbow = joint(shoulder, hand, this.upper, this.fore, pose.elbows[i]);
+      // Carry the bend around with a sweeping wrist. Projecting a fixed
+      // elbow direction onto a crossing arm can make it flip at the chest.
+      let bendArm = pose.elbows[i];
+      if (deckUp) {
+        const facing = new Vector3(1, 0, 0).applyQuaternion(chest);
+        const swing = new Quaternion().setFromUnitVectors(facing, arm.normalize());
+        bendArm = bendArm.clone().addScaledVector(facing, -bendArm.dot(facing)).applyQuaternion(swing);
+      }
+      const elbow = joint(shoulder, hand, this.upper, this.fore, bendArm);
       const poke = elbow.clone().sub(shoulder.clone().add(hand).multiplyScalar(0.5));
       if (poke.length() < 0.02) poke.copy(pose.elbows[i]);
       const upper = frame(elbow.clone().sub(shoulder), poke).multiply(rest[`upper${s}`]);
