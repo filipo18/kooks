@@ -135,6 +135,12 @@ export const SUIT_FRAGMENT = /* glsl */ `
       float light = clamp(average.g / source.g, 0.76, 1.25);
       vec3 reflectance = max(photo / source, 0.04) / mix(1.0, light, 0.5);
       colour = base * pow(reflectance, vec3(2.2));
+      if (rider == 1 && q.x > 0.05 && q.y > 1.15 && q.y < 1.47) {
+        float warmth = smoothstep(0.02, 0.2, reflectance.r - reflectance.g);
+        float centre = fade(0.021, 0.051, q.z) * line(p.y - 1.29, 0.085);
+        colour = mix(colour, base * (0.49 + 0.51 * reflectance.g), warmth * 0.94);
+        colour = mix(colour, base, centre);
+      }
       // High frequencies in the pigment supply the fine relief and roughness.
       vec2 relief = vec2(
         textureLodOffset(skinPhoto, vAt, 0.0, ivec2(-1, 0)).g - textureLodOffset(skinPhoto, vAt, 0.0, ivec2(1, 0)).g,
@@ -193,13 +199,21 @@ export const SUIT_FRAGMENT = /* glsl */ `
         colour = mix(colour, browColour * (0.31 + 1.9 * grain), stubble);
       }
       float hairline = eye.y - 0.045 + 0.064 * smoothstep(-0.116, -0.064, d.x) + 0.056 * smoothstep(-0.043, 0.017, d.x);
-      if (rider == 3) hairline += 0.013 * smoothstep(-0.049, -0.014, d.x);
       float temple = line(d.x + 0.042 + d.y * 0.15, 0.013) * smoothstep(0.058, 0.072, q.z) * smoothstep(-0.012, 0.016, d.y);
-      float sweep = p.z + sign(p.z) * 0.53 * d.y * smoothstep(0.01, 0.07, q.z);
+      float sweep = p.z + (0.42 * sign(p.z) * smoothstep(0.01, 0.07, q.z)
+        + (rider == 3 ? -0.63 : 0.39)) * d.y + 0.0027 * sin(152.0 * d.y + 12.0 * p.z);
       float strands = noise(vec3(sweep * 940.0, d.y * 70.0, 4.1));
-      float scalp = smoothstep(-0.014, 0.012, q.y - hairline + 0.012 * (strands - 0.5) + 0.009 * (patches - 0.5));
+      if (rider == 0 || rider == 3) {
+        vec3 ray = normalize(vec3(d.x + 0.074, d.y - 0.023, p.z));
+        float x = ray.x / max(0.01, length(ray.xz));
+        float edge = -0.68 + 0.52 * smoothstep(-0.78, -0.12, x) + 0.32 * smoothstep(0.28, 0.54, x)
+          + 0.18 * smoothstep(0.59, 0.94, x);
+        if (rider == 3) edge += (0.11 + 0.09 * smoothstep(0.26, 0.67, abs(ray.z))) * smoothstep(0.3, 0.8, x);
+        hairline = eye.y + 0.023 + sin(edge) * length(vec3(d.x + 0.074, d.y - 0.023, p.z));
+      }
+      float scalp = smoothstep(-0.007, 0.021, q.y - hairline + 0.008 * (strands - 0.5) + 0.014 * (patches - 0.5));
       scalp *= 1.0 - smoothstep(0.077, 0.085, q.z) * fade(eye.y + 0.005, eye.y + 0.024, q.y);
-      vec3 roots = rider == 3 ? vec3(0.1, 0.085, 0.08) : browColour;
+      vec3 roots = rider == 3 ? vec3(0.066, 0.055, 0.05) : browColour;
       colour = mix(colour, roots, 0.94 * max(temple * (0.6 + 0.4 * noise(p * 700.0)), scalp));
       float tZone = fade(0.01, 0.04, q.z) * front * fade(0.044, 0.075, abs(d.y));
       shine = 0.555 + 0.47 * grainShade - 0.056 * tZone + 0.28 * stubble - 0.04 * runs;
@@ -209,6 +223,16 @@ export const SUIT_FRAGMENT = /* glsl */ `
       colour *= 1.0 - 0.42 * underHair;
       shine = mix(shine, 0.98, underHair);
     }
+    // Tiny drops collect around stitches and below the collar. Some join and run.
+    float pool = smoothstep(0.37, 0.68, runs) * 0.56 + 0.23 * line(p.y - shoulder.y, 0.14);
+    if (inside > 0.0) pool += 0.62 * line(seam(q).x, 0.014) + 0.45 * line(inside - 0.027, 0.019);
+    pool *= 1.0 - 0.82 * smoothstep(eye.y, eye.y + 0.034, p.y);
+    float fine = drops(p + 1.36, 0.0042, 0.12 + pool);
+    float bead = drops(p * vec3(1.0, 0.69, 1.0), 0.009, 0.68 * pool);
+    float trail = drops(p * vec3(1.0, 0.12, 1.0) + 0.074, 0.008, 0.21 * pool);
+    reliefHeight += 0.27 * fine + 0.31 * bead + 0.066 * trail;
+    shine = mix(shine, 0.17, smoothstep(0.0, 0.00065, fine + bead + trail));
+    colour *= 1.0 - 0.12 * smoothstep(0.0, 0.00052, trail);
     slope -= vec2(dFdx(reliefHeight), dFdy(reliefHeight)) / size;
     vec3 detail = handDetail(q);
     colour *= vec3(1.0) + vec3(0.044, -0.084, -0.088) * detail.x - 0.23 * detail.y;

@@ -16,7 +16,7 @@ export function tailClearance(pose: Skeleton, tie: Vector3) {
   }
   avoid(pose.at('neck2', 'neck2'), 0.118);
   avoid(pose.at('neck1', 'neck1'), 0.126);
-  avoid(pose.at('chest', 'chest'), 0.172);
+  avoid(pose.at('chest', 'chest'), 0.182);
   for (const side of ['L', 'R']) {
     const shoulder = pose.at('upper1' + side, 'shoulder' + side);
     avoid(shoulder.clone().lerp(pose.at('chest', 'chest'), 0.46), 0.16);

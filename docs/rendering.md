@@ -60,6 +60,12 @@ At both Lofoten breaks the whitewater takes longer steps through the mist as the
 
 At 1920 × 1080 on the GTX 1050 Ti, the median GPU times for the face and barrel were 7.98 and 12.97 ms at Razor Shelf, 7.63 and 11.09 ms at Lofoten by day and 8.28 and 11.64 ms at night. The curtain draw just before the water took 0.41 ms on the face and 0.40 ms in the barrel. These measurements used the profiling scene with one renderer, cycling through all three breaks three times on wave 0, with 48 warmup and 96 measured frames for each view. Both Lofoten breaks averaged 16.67 ms between frames in all three runs. The Shelf barrel ranged from 17.88 to 18.40 ms.
 
+### Wave face and lip
+
+Fine lines of air follow the water up the face. As the lip rolls over they run forward and down the sheet, breaking into strands at the edge. The camera sees through the gaps to the wave below. At Razor Shelf the refracted view of the reef stays fixed to the seabed as the wave passes. The whitewater takes longer steps through the mist inside the barrel at every break. Ropes of foam roll down the front and spread out over the flat as a thin net of bubbles. The dense part of the breaker hides spray behind it.
+
+Across nine pairs of runs on the GTX 1050 Ti at 1080p, the median water and sky pass went from 4.38 to 4.51 ms on the face and from 5.88 to 5.71 ms in the barrel. At the lowest setting it went from 1.75 to 1.76 ms and from 2.56 to 2.36 ms. Other jobs shared the card and interrupted the separate whitewater pass, so these runs cannot establish the frame rate in isolation.
+
 ## What changes with quality
 
 The renderer starts at full resolution, capped at 1080p worth of pixels. Sustained late frames reduce scene resolution to 85%, then 70% per axis. The next step removes fine ripple detail and motion blur. The lowest setting draws at 60% per axis with simplified figures and surface foam in place of volumetric foam. Bloom is disabled there. Temporal reconstruction still runs at the output resolution. **Lighter picture** selects the lowest setting directly.
@@ -79,6 +85,14 @@ On the GTX 1050 Ti at 1080p, the open face on wave 0 took 7.49 to 7.51 ms before
 The skin bake adds colour variation, sun spots and creases to the 2048-pixel body maps. For the beach it also draws a 512-pixel square around the face into two 1024-pixel maps, one for colour and roughness and one for slopes. They take 10.7 MiB including mipmaps per loaded surfer. The ride skips both samples. A repeating pore tile supplies smaller variations in one sample and its mipmaps average out at riding distance. The fine hairline shares the brows and lashes mesh. The separate irises and corneas still draw only on the beach. The four body downloads are unchanged. The production JavaScript grew by 2.2 kB gzipped.
 
 With the same wave 0 setup, the objects pass took 0.459 ms before the skin changes and 0.485 ms after (median of 16 runs each, four per surfer). The largest increase in any surfer's median was 0.029 ms for Sal. Other Chromium sessions were drawing at the same time, so whole-frame timings varied widely. In a separate pair of runs with the GPU otherwise idle, Maya took 7.58 ms for the whole picture in both builds. The mean frame interval after the changes was 16.67 ms.
+
+Water beads, seams and folds share the existing body maps. In full detail, spray from turns, falls and barrel cover leaves a moving sheen that drains away. Light from below takes on the colour of the water. The simple ride skips the moving layer. Maya’s and Sal’s locks follow the shape of the head from hairline to crown. The beard moves with the face on the same mesh as the lashes. Maya's ponytail gathers into nine locks that bend at different points and separate at the tips.
+
+## Spray and the board's track
+
+A thin wash climbs the low rail and spills round the fins into the track. Each row of the spray sheet leaves the wet rail with the local current and a push from the turn. The sheet and the drops follow the same paths under gravity and air drag. The foam texture opens gaps between strands as they spread. Where the larger drops hit the moving face they leave a short ripple and flecks of foam. Sunlight through the wave and the share of open sky above the rider colour the spray.
+
+The board smooths a strip of water between two narrow trails of bubbles. As the ripples return, loose bubbles fill some of the gaps. The marks move up the face with the water and fade over a few seconds. All of this runs in the renderer.
 
 ## Limits of the lighting model
 

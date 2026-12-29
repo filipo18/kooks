@@ -31,13 +31,7 @@ void main() {
 }
 `;
 
-/**
- * Foam in four layers. Old foam is a net: bubbles gather in lines between cells of clear water. Red is that net,
- * high in the lines and low in the holes. Green is a finer net, blue is froth for relief, alpha is slow patches.
- */
-export const FOAM_TILE = /* glsl */ `
-in vec2 vUv;
-out vec4 outColour;
+const GRID = /* glsl */ `
 float grid(vec2 p, float n, float s) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
@@ -49,6 +43,34 @@ float rough(vec2 uv, float n, float s, int octaves) {
   for (int i = 0; i < octaves; i++) { sum += size * grid(uv * n, n, s + float(i)); n *= 2.0; size *= 0.5; }
   return sum;
 }
+`;
+
+/** Long ripples, fine ribs and broken lines of air. The tile stretches along the flow. */
+export const RIB_TILE = /* glsl */ `
+in vec2 vUv;
+out vec4 outColour;
+${GRID}
+void main() {
+  vec2 p = vUv;
+  float sweep = rough(p, 4.0, 51.0, 4);
+  p.x += 0.045 * sweep + 0.007 * rough(p, 17.0, 27.0, 4);
+  float folds = rough(p, 13.0, 9.0, 4);
+  float ribs = rough(p, 68.0, 32.0, 3);
+  float bubbles = grid(p * 245.0, 245.0, 6.0);
+  float thread = 1.0 - smoothstep(0.0, 0.045, abs(folds - 0.47));
+  float air = thread * smoothstep(0.46, 0.69, sweep + 0.28 * (ribs - 0.45)) * bubbles;
+  outColour = vec4(folds, ribs, air, bubbles);
+}
+`;
+
+/**
+ * Foam in four layers. Old foam is a net: bubbles gather in lines between cells of clear water. Red is that net,
+ * high in the lines and low in the holes. Green is a finer net, blue is froth for relief, alpha is slow patches.
+ */
+export const FOAM_TILE = /* glsl */ `
+in vec2 vUv;
+out vec4 outColour;
+${GRID}
 /** Distance to the nearest and second nearest of scattered points. */
 vec2 cells(vec2 uv, float n, float s) {
   vec2 p = uv * n, i = floor(p), f = fract(p);
