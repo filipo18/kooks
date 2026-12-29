@@ -135,14 +135,18 @@ export class Skeleton {
     climb('neck2', chest.clone().slerp(head, 0.65));
     climb('head', head);
 
-    SIDES.forEach((s, i) => {
-      const out = i === 0 ? -1 : 1;
+    const legs = SIDES.map((s, i) => {
       const hip = J[`hip${s}`].clone().sub(middle).applyQuaternion(hips).add(pose.hips);
       const foot = pose.feet[i].clone();
       const leg = foot.clone().sub(hip);
       const tallest = (this.thigh + this.shin) * STRAIGHTEST;
       if (leg.length() > tallest) foot.copy(hip).addScaledVector(leg.normalize(), tallest);
       const knee = joint(hip, foot, this.thigh, this.shin, pose.knees[i]);
+      return { hip, foot, knee };
+    });
+    SIDES.forEach((s, i) => {
+      const out = i === 0 ? -1 : 1;
+      const { hip, foot, knee } = legs[i];
       // The shoulder blade follows the arm: up when it is raised, and forward when it reaches.
       const base = J[`clavicle${s}`].clone().sub(J.chest).applyQuaternion(chest).add(places.chest);
       const toShoulder = J[`shoulder${s}`].clone().sub(J[`clavicle${s}`]);
@@ -181,9 +185,17 @@ export class Skeleton {
           hand.addScaledVector(facing, Math.max(0, 0.04 - ahead));
           const beside = hand.clone().sub(knee).dot(outside);
           const close = clamp(1 - (hand.distanceTo(knee) - 0.16) / 0.32, 0, 1);
-          hand.addScaledVector(outside, Math.max(0, 0.255 - beside) * close);
+          hand.addScaledVector(outside, Math.max(0, 0.285 - beside) * close);
+          // A swinging wrist can cross either thigh as the rail changes.
+          for (const leg of legs) {
+            const thigh = leg.knee.clone().sub(leg.hip);
+            const delta = hand.clone().sub(leg.hip);
+            delta.addScaledVector(thigh, -clamp(delta.dot(thigh) / thigh.lengthSq(), 0, 1));
+            const gap = delta.length();
+            if (gap < 0.28) hand.addScaledVector(delta, (0.28 - gap) / Math.max(gap, 0.1));
+          }
           const height = hand.clone().sub(foot).dot(deckUp);
-          hand.addScaledVector(deckUp, Math.max(0, 0.148 - height));
+          hand.addScaledVector(deckUp, Math.max(0, 0.2 - height));
         }
       }
       const arm = hand.clone().sub(shoulder);

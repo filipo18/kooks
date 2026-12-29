@@ -27,24 +27,24 @@ The shoulder change precedes standing taller by about two frames. The whole adju
 
 ## Bottom turn
 
-Adam Fricke, [UCF Surf Team at Typhoon Lagoon](https://commons.wikimedia.org/wiki/File:UCF_Surf_Team_at_Typhoon_Lagoon.webm), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The rider comes towards the camera, passes across it and climbs.
+Adam Fricke, [UCF Surf Team at Typhoon Lagoon](https://commons.wikimedia.org/wiki/File:UCF_Surf_Team_at_Typhoon_Lagoon.webm), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The rider comes towards the camera, passes across it and climbs. The white nose rises beside the uncuffed leg with the stripe on the shorts. The blue ankle cuff is farther back. Following the nose through 30.16 to 30.33 suggests the near leg and low hand are the front pair. The angle of the board hides much of the space between the feet.
 
 | Seconds | Knees and hips | Chest and head | Hands |
 | --- | --- | --- | --- |
-| 29.20 | Slight bend, hips central | Chest towards camera, head up | Rear by thigh, front hidden |
-| 29.30 | Knees soft, hips over board | Face ahead, shoulders start to bank | Rear beside thigh, front near waist |
-| 29.40 | Hips drift inside turn | Chest leans right, head stays up | Rear low, front elbow opens |
-| 29.50 | Both knees bend | Chest begins to fold | Front out at waist, rear by shorts |
-| 29.60 | Hips sinking towards rear heel | Head higher than shoulders | Front beyond rail, rear trails at hip |
-| 29.70 | Deepening bend, knees closer | Chest down, eyes up the face | Front extended low, rear by thigh |
-| 29.80 | Rear knee folds inside | Face turns right, shoulders follow | Front near rail, rear near knee |
-| 29.90 | Hips low over tail | Torso nearly horizontal, chin projects forward | Rear just above water, front behind chest |
-| 30.00 | Rear knee near deck | Chest low, head points up face | Rear by knee at water, front hidden |
-| 30.10 | Hips start up | Head still leads rise | Rear hangs under shoulder, front hidden |
-| 30.20 | Legs lengthen | Shoulder line rotates away, face up | Rear passes knee, front behind body |
-| 30.30 | Front knee starts to lift | Chest comes upright | Rear near waist, front starting up |
+| 29.20 | Slight bend, hips central | Chest towards camera, head up | Front by thigh, rear hidden |
+| 29.30 | Knees soft, hips over board | Face ahead, shoulders start to bank | Front beside thigh, rear near waist |
+| 29.40 | Hips drift inside turn | Chest leans right, head stays up | Front low, rear elbow opens |
+| 29.50 | Both knees bend | Chest begins to fold | Rear out at waist, front by shorts |
+| 29.60 | Hips sinking between feet | Head higher than shoulders | Rear beyond rail, front trails at hip |
+| 29.70 | Deepening bend, knees closer | Chest down, eyes up the face | Rear extended low, front by thigh |
+| 29.80 | Front knee folds inside | Face turns right, shoulders follow | Rear near rail, front near knee |
+| 29.90 | Hips low over tail | Torso nearly horizontal, chin projects forward | Front just above water, rear behind chest |
+| 30.00 | Front knee near deck | Chest low, head points up face | Front by knee at water, rear hidden |
+| 30.10 | Hips start up | Head still leads rise | Front hangs under shoulder, rear hidden |
+| 30.20 | Legs lengthen | Shoulder line rotates away, face up | Front passes knee, rear behind body |
+| 30.30 | Front knee starts to lift | Chest comes upright | Front near waist, rear starting up |
 
-The opening elbow leads the main drop by one or two samples. Compression lasts about half a second and the lowest point lasts only two frames. In the [bottom turn still](https://aotearoasurf.co.nz/how-to-bottom-turn-surfing/) the low hand also comes from leaning the whole body.
+The opening elbow leads the main drop by one or two samples. The hips drop from about 29.40 to 29.80. They begin to rise while the chest and front hand keep dropping until about 30.00. The rider opens up over the next 0.3 to 0.4 seconds. The film shows a turn, so the exact depth and heel lift on a level board are estimates. In the [bottom turn still](https://aotearoasurf.co.nz/how-to-bottom-turn-surfing/) the low hand also comes from leaning the whole body.
 
 ## Top turn
 
@@ -52,16 +52,16 @@ The same [Typhoon Lagoon clip](https://commons.wikimedia.org/wiki/File:UCF_Surf_
 
 | Seconds | Knees and hips | Chest and head | Hands |
 | --- | --- | --- | --- |
-| 29.90 | Deep rear flexion, hips back | Chest over thighs, chin forward | Rear low, front partly hidden |
-| 30.00 | Rear shin near deck | Low, looking up | Rear near surface, front hidden |
-| 30.10 | Hips begin to lift | Head leads | Rear under shoulder, front hidden |
-| 30.20 | Both legs opening | Chest turns away, face up wave | Rear loose, front hidden |
-| 30.30 | Weight into rear foot | Chest tall, looking right | Rear at waist, front rising |
-| 30.40 | Long front leg, hips back | Chest starts turning out | Front above shoulder, rear bent near ribs |
-| 30.50 | Front knee lifts, rear folds | Head turns back, chest opens | Front bent by head, rear out by hip |
-| 30.60 | Hips tucked under chest | Head down the face, chest towards camera | Front high, rear reaches down |
-| 30.70 | Board comes round, legs in spray | Head already turned downhill | Front high, rear low and wide |
-| 30.80 | Lower body hidden | Shoulders turning downhill | Front high, rear partly out of shot |
+| 29.90 | Deep front flexion, hips back | Chest over thighs, chin forward | Front low, rear partly hidden |
+| 30.00 | Near shin almost flat in projection | Low, looking up | Front near surface, rear hidden |
+| 30.10 | Hips begin to lift | Head leads | Front under shoulder, rear hidden |
+| 30.20 | Both legs opening | Chest turns away, face up wave | Front loose, rear hidden |
+| 30.30 | Weight into rear foot | Chest tall, looking right | Front at waist, rear rising |
+| 30.40 | Long front leg, hips back | Chest starts turning out | Rear above shoulder, front bent near ribs |
+| 30.50 | Front knee lifts, rear folds | Head turns back, chest opens | Rear bent by head, front out by hip |
+| 30.60 | Hips tucked under chest | Head down the face, chest towards camera | Rear high, front reaches down |
+| 30.70 | Board comes round, legs in spray | Head already turned downhill | Rear high, front low and wide |
+| 30.80 | Lower body hidden | Shoulders turning downhill | Rear high, front partly out of shot |
 | 30.90 | Hidden | Head drops into spray | Hidden |
 | 31.00 | Hidden | Head and chest descending | Hidden |
 
@@ -130,7 +130,7 @@ The arm crosses the chest about two samples before the board flattens. Extension
 
 The reach leads the dip by two or three frames. The rear elbow opens as the hips start up. The full down and up motion takes about 0.7 seconds here. The game follows the change in front foot pressure and the actual extension of the legs. Letting go of W bends the knees and brings the hands in. On the next press the front knee moves toward the nose, the front heel stays low and the leading hand reaches. The back elbow opens as the hips rise.
 
-Checked at 60 pictures a second against the sequence above. At the Nursery, coast for 2 s, hold W for 0.5 s, wait 0.6 s and press again. In the first 0.1 s of the second push Maya's front wrist moves 12 cm toward the nose, her hips rise 4 cm and her rear elbow drops 6 cm. By 0.2 s her hips have risen 15 cm. By 0.25 s the elbow is 18 cm above where it started. These are joint positions relative to the deck.
+To check a repeated pump at the Nursery, coast for 2 s, hold W for 0.5 s, wait 0.6 s and press again. Watch for the reach before the dip, followed by the extension and the opening rear elbow.
 
 ### How much speed comes back
 
@@ -212,7 +212,7 @@ The rear arm moves back one frame before the rise. The chin stays up through two
 | 93.93 | Hips lower over middle | Face forward | Both hands low, front lowest |
 | 94.03 | Knees absorbing | Chest up, head left | Front by thigh, rear elbow opens |
 
-The front knee leads by about two frames. The compact shape lasts three to four frames. The legs begin reaching before the arms come all the way down. In the game the lowest point of the board drives the tuck, descent opens the legs and the load after contact drives the second compression. On wave 0, Maya's hips are 51 cm above the centre of the board along the deck normal at 2.8 s, 76 cm at 3.2 s and 53 cm at 3.4 s. The hips stay about 7 cm ahead of the stance centre from the tuck through the extension.
+The front knee leads by about two frames. The compact shape lasts three to four frames. The legs begin reaching before the arms come all the way down. In the game the lowest point of the board drives the tuck, descent opens the legs and the load after contact drives the second compression.
 
 ## Fall
 
@@ -237,7 +237,7 @@ The hips drift for three samples before the trunk folds. The reaching hand hits 
 
 ## Take-off
 
-In the half-second pop-up the hands press down while the hips lift and the feet come under the body. The highest push puts the hips 56 cm above the board. With the old lower push the front ankle passed so close to the hip that the knee folded through 156 degrees. On wave 0, paddling immediately and getting up as soon as the wave takes her, Maya now reaches about 142 degrees. These are measurements of the game skeleton. The footage here gives no reliable angle for this moment.
+In the half-second pop-up the hands press down while the hips lift and the feet come under the body. The highest push puts the hips 56 cm above the board. With the old lower push the front ankle passed so close to the hip that the knee folded through 156 degrees. The take-off check follows the front knee through the push and keeps its bend below 147 degrees. The footage here gives no reliable angle for this moment.
 
 ## Checking the game against the footage
 
@@ -245,19 +245,21 @@ For moves with a clear reference I compared twelve frames of the game with the c
 
 For the longer bottom turn, use the Jetty's first wave. Hold A from 0.5 to 1.1 s, D from 1.4 to 2.6 and A again from 2.8 to 3.8. For the other rail use the Shelf's first wave and swap A and D. At 2.3 s on the Jetty the simulated mass is 37 cm ahead of the stance centre. Following that point with the whole body used to straighten the back leg. At speed the chest now carries the reach and the hips stay between the feet. At low speed the figure settles back over the simulated mass.
 
-In the pool clip the back knee dips briefly around 29.90 s and the rider is already rising by 30.30 s. Holding the deepest pose for the whole turn looked like kneeling. The legs now take the load as the rail bites, then push back as the hips turn. Reversing the rail starts another dip. The pelvis stays tucked under the spine while the chest rounds forward.
+The rider moves between whole-body poses. Each pose sets the hips, knees, rear heel, belt, ribs and wrists. The legs take the load as the rail bites, then push back while the shoulders finish the fold. Reversing the rail starts another dip. The chest angles are relative to the horizon so the rider can lean while the board rolls underneath.
 
-| Maya on the Jetty | 1.80 s | 2.00 s | 2.20 s | 2.50 s |
+For a separate crouch check, hold Space from 1 to 2 s on the Jetty's first wave. At 60 pictures a second Maya's waist drops from 74 cm to 47 cm above the board in about 0.45 s. Over the next 0.2 s the waist starts to rise while the line from hips to neck tips from 45° to 55° off vertical and the front wrist drops another 5 cm relative to the waist. The rider settles into a softer crouch if Space stays down.
+
+| Maya on the Jetty in the longer bottom turn | 1.80 s | 2.00 s | 2.20 s | 2.50 s |
 | --- | ---: | ---: | ---: | ---: |
-| Pelvis above board centre along deck normal | 53 cm | 56 cm | 64 cm | 69 cm |
-| Front knee bend from straight | 125° | 120° | 106° | 97° |
-| Rear knee bend from straight | 110° | 106° | 93° | 85° |
-| Rear shin above deck plane | 44° | 41° | 43° | 45° |
-| Rear fingertips above board centre vertically | 16 cm | 13 cm | 23 cm | 34 cm |
+| Pelvis above board centre along deck normal | 55 cm | 58 cm | 67 cm | 67 cm |
+| Front knee bend from straight | 119° | 117° | 103° | 102° |
+| Rear knee bend from straight | 115° | 109° | 91° | 93° |
+| Rear shin above deck plane | 24° | 25° | 34° | 35° |
+| Front middle fingertip above board centre vertically | 24 cm | 4 cm | 40 cm | 53 cm |
 
-The rear shin angle comes from the ankle and knee joints. A banked deck can hide much of that height in a side view. Across the four riders on the Jetty and the Shelf, the lowest hips came within 0.1 s of peak load. The back shin stayed above 35° from 1.65 to 2.5 s. On the Jetty in trim from 5.3 to 6.4 s, Maya's hips moved between 66 and 74 cm above the board as the knees and ankles adjusted.
+The rear shin angle comes from the game ankle and knee joints. A banked deck can hide much of that height in a side view. Across the four riders on the Jetty and the Shelf, the lowest hips came within 0.1 s of peak load. The lowest rear shin angles ranged from 12° to 28°. The pool shot cannot establish that angle.
 
-The fingertip height measures reach. The water beside the rail can be higher or lower. On the toes the rear hand drops and the front arm reaches ahead. On the heels the front hand drops while the rear shoulder comes round. I checked the arm crossing against the [backside snap lesson](https://surfhappens.com/how-to-surf/videos/how-to-do-a-backside-snap-with-lakey-peterson/) and stepped through more of Los Caracas. At 115.29 the rider starts folding. By 115.69 one hand is beside the rail and the other trails high. At 116.09 the legs are lengthening and the upper body is still low.
+The fingertip height measures reach. The water beside the rail can be higher or lower. On the toes the front hand drops as the chest folds. On the heels the hips move out first and the trunk stays taller. I checked the arm crossing against the [backside snap lesson](https://surfhappens.com/how-to-surf/videos/how-to-do-a-backside-snap-with-lakey-peterson/) and stepped through more of Los Caracas. At 115.29 the rider starts folding. By 115.69 one hand is beside the rail and the other trails high. At 116.09 the legs are lengthening and the upper body is still low.
 
 For the comparison sheets all four bodies ride the same path so differences in timing are visible. I mirrored the paths for a second look at both rails. The cover check gradually increases the barrel reading over the first Widow wave to isolate the response under the lip. The tests separately run each combination of rider and board with its own tuning.
 
@@ -267,7 +269,7 @@ For the top turn, steer uphill on wave seed 0 at 1.5 s, reverse at 2.15 s and le
 | --- | --- | --- |
 | Trim | The front knee always led a lunge. Both arms held the same shape. | Both heels stay low over the curved deck, and the knees share the bend. The hands correct independently. Long flat sections still have less variety than the drone clip. |
 | Bottom turn | The back stayed tall while the board banked. | Fold through the hips, let the inside hand fall and turn the chin up before rising. The hand can still pass higher than in the pool shot. |
-| Top turn | Both hands lifted with the deck. | Lift the leading arm on extension and sweep it down past the chest as the shoulders reverse. The other elbow follows the rail. The board turns faster in some game runs. |
+| Top turn | Both hands lifted with the deck. | Lift the rear arm on extension and sweep it down as the shoulders reverse. The front hand follows the rail. The board turns faster in some game runs. |
 | Air | The wrist stayed up beside the head until contact. | Reach out on the climb, hold the rear arm higher and lower both wrists on descent. The rear leg stays more tightly attached to the board than in the spray. |
 | Pump | From the side one arm disappeared behind the other. | Open the trailing elbow and separate the hands as the front foot loads. The reach follows the press and the elbow follows the legs. |
 | Snap and cutback | The arms spread like wings during a sliding hop. Pulling the rear arm in on every slide then put the fingers through the thigh. | Follow the slide under back foot pressure. Turn the elbow with the wrist as it crosses the chest, leaving space for the knee. Extreme banks still give a sharper silhouette change than the distant shot. |

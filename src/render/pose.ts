@@ -40,6 +40,10 @@ export interface Pose {
   edge: number;
   /** Weight transfer from the tail (-1) to the nose (1). */
   trim: number;
+  /** How far the rider asks the legs to fold, before the water pushes back. */
+  bend: number;
+  /** Push off the lip before the board clears the water. */
+  launch: number;
   turnRate: number;
   /** How hard the legs push, as a share of the rider's weight. */
   load: number;
@@ -59,7 +63,7 @@ export const emptyPose = (): Pose => ({
   mode: 'riding', boardPos: [0, 0, 0], boardRot: [0, 0, 0, 1], boardVel: [0, 0, 0], riderPos: [0, 0, 0],
   bodyRot: [0, 0, 0, 1], bodyTilt: [0, 0, 0], towX: 0, pressure: [0, 0], roped: true, armsIn: 0, kite: false, waves: false, sea: emptyWaves(), wave: null, time: 0,
   kitePos: [0, 0, 0], kiteNose: [1, 0, 0], bar: 0, steering: 0, slack: 0, speed: 0, slide: 0, lean: 0, bank: 0,
-  edge: 0, trim: 0, turnRate: 0, load: 1, tension: 0, splash: 0, grip: 0, clearance: 0, flail: 0, restarts: 0, effort: 0, stroke: 0, rise: 1,
+  edge: 0, trim: 0, bend: 0, launch: 0, turnRate: 0, load: 1, tension: 0, splash: 0, grip: 0, clearance: 0, flail: 0, restarts: 0, effort: 0, stroke: 0, rise: 1,
 });
 
 export function readPose(world: World, out: Pose): void {
@@ -101,6 +105,10 @@ export function readPose(world: World, out: Pose): void {
   out.bank = t.bank;
   out.edge = world.edge;
   out.trim = world.trim;
+  // The surf solver also shortens its 0.87 m standing target between pumps.
+  // A pump has its own timing in the picture.
+  out.bend = world.surfer && !world.surfer.onPumpLine ? (0.87 - world.legTarget) / world.tuning.surfBend : 0;
+  out.launch = world.surfer?.launchEffort ?? 0;
   out.turnRate = t.turnRate;
   out.load = t.legForce / (world.tuning.riderMass * 9.81);
   out.tension = t.tension;
@@ -150,7 +158,7 @@ export function blendPose(a: Pose, b: Pose, t: number, out: Pose): void {
   mixAll(from.kiteNose, b.kiteNose, t, out.kiteNose);
   turn(from.boardRot, b.boardRot, t, out.boardRot);
   turn(from.bodyRot, b.bodyRot, t, out.bodyRot);
-  for (const key of ['time', 'towX', 'armsIn', 'speed', 'slide', 'lean', 'bank', 'edge', 'trim', 'turnRate', 'load', 'tension', 'splash', 'grip', 'clearance', 'flail', 'bar', 'steering', 'slack', 'effort', 'stroke', 'rise'] as const) {
+  for (const key of ['time', 'towX', 'armsIn', 'speed', 'slide', 'lean', 'bank', 'edge', 'trim', 'bend', 'launch', 'turnRate', 'load', 'tension', 'splash', 'grip', 'clearance', 'flail', 'bar', 'steering', 'slack', 'effort', 'stroke', 'rise'] as const) {
     out[key] = mix(from[key], b[key], t);
   }
 }
