@@ -41,8 +41,9 @@ function relax({ v, suit, near, normal, rider }: Pattern) {
   return shell.map((p, i) => {
     if (suit[i] < -0.06) return v[i];
     const thickness = rider === 'maya' ? 0.0016 : 0.0027;
-    const edge = bell(suit[i], 0.013);
-    const outer = add(lerp(v[i], p, smooth(-0.006, 0.043, suit[i])), normal[i], thickness + 0.0018 * edge);
+    const binding = rider === 'teo' ? 0.0018 : v[i][1] > 1.48 ? 0.0058 : 0.004;
+    const edge = bell(suit[i], 0.016);
+    const outer = add(lerp(v[i], p, smooth(-0.006, 0.043, suit[i])), normal[i], thickness + binding * edge);
     // Dense rings in the source mesh leave points even after many passes. Stretch the front
     // panel over one broad arc, blending it into the sides and into the shoulder yoke.
     const [x, y, z] = outer;
@@ -79,9 +80,12 @@ function shorts(p: P, joints: Record<string, P>): P {
   const fall = 0.84 - y;
   const hem = smooth(0.78, 0.64, y);
   const pleat = (0.008 * Math.cos(a * 6 + 4 * fall + sign) + 0.005 * Math.cos(a * 9 - fall * 7)) * hang * (1 - 0.78 * hem);
-  const depth = 0.104 - 0.018 * hem + pleat + 0.004 * bell(fall - 0.1 - 0.03 * Math.sin(a), 0.024);
+  // The outside hangs clear of the leg. Leave the inseam where it is
+  // so the hems still have room when the rear knee turns in.
+  const flare = 0.019 * hem * smooth(-0.08, 0.72, Math.sin(a));
+  const depth = 0.104 - 0.018 * hem + flare + pleat + 0.004 * bell(fall - 0.1 - 0.03 * Math.sin(a), 0.024);
   const lower: P = [centre[0] + depth * Math.cos(a), y - 0.009 * hang - 0.036 * hem,
-    sign * (centre[2] + (0.098 - 0.018 * hem + pleat + 0.004 * Math.sin(fall * 29 + a * 2)) * Math.sin(a))];
+    sign * (centre[2] + (0.098 - 0.018 * hem + flare + pleat + 0.004 * Math.sin(fall * 29 + a * 2)) * Math.sin(a))];
   const run = Math.abs(z) - 0.092 - 0.23 * waist;
   const ridge = 0.01 * bell(run, 0.023) + 0.008 * bell(run + 0.055 - 0.17 * waist, 0.015)
     - 0.005 * bell(run - 0.025, 0.016) + 0.004 * bell(waist - 0.15 + Math.abs(z) * 0.28, 0.017) * smooth(0.036, 0.106, Math.abs(z));
@@ -253,8 +257,8 @@ function drawstring({ joints, v, weights }: Pattern, points: Point[], index: num
   const x = v[anchor][0] - 0.004;
   for (const s of [-1, 1]) {
     const guide: P[] = [[x - 0.01, y, s * 0.016], [x + 0.005, y, s * 0.015], [x + 0.012, y - 0.004, 0],
-      [x + 0.013, y - 0.002, s * 0.034], [x + 0.014, y - 0.01, s * 0.039], [x + 0.015, y - 0.017, s * 0.027],
-      [x + 0.016, y - 0.006, 0], [x + 0.019, y - 0.026, s * 0.009], [x + 0.023, y - 0.065 + s * 0.013, s * 0.016]];
+      [x + 0.016, y - 0.002 + 0.006 * s, s * 0.034], [x + 0.022, y - 0.01 + 0.007 * s, s * 0.039], [x + 0.022, y - 0.017 + 0.005 * s, s * 0.027],
+      [x + 0.016, y - 0.006, 0], [x + 0.019, y - 0.026, s * 0.009], [x + 0.026, y - 0.084 + s * 0.018, s * 0.023]];
     const path = guide.flatMap((p, i) => {
       if (!i) return [p];
       return [lerp(guide[i - 1], p, 0.25), lerp(guide[i - 1], p, 0.75)];
@@ -266,7 +270,7 @@ function drawstring({ joints, v, weights }: Pattern, points: Point[], index: num
       const up = unit(cross(axis, [1, 0, 0])), side = cross(axis, up);
       const ring = Array.from({ length: 6 }, (_, j) => {
         const a = j * Math.PI / 3;
-        const p = add(add(place, up, Math.cos(a) * 0.0025), side, Math.sin(a) * 0.0025);
+        const p = add(add(place, up, Math.cos(a) * 0.003), side, Math.sin(a) * 0.003);
         return extra(p, weights[anchor], 0.01, [0.989 + j * 0.002, 0.976 + k * 0.001], 4);
       });
       if (k) for (let j = 0; j < ring.length; j++) {
