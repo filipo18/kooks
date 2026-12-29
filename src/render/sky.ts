@@ -21,8 +21,7 @@ const photos = {
   point: [new URL('./sky/point/sky.webp', import.meta.url).href, new URL('./sky/point/light.png?no-inline', import.meta.url).href],
   shelf: [new URL('./sky/shelf/sky.webp', import.meta.url).href, new URL('./sky/shelf/light.png?no-inline', import.meta.url).href],
   widow: [new URL('./sky/widow/sky.webp', import.meta.url).href, new URL('./sky/widow/light.png?no-inline', import.meta.url).href],
-  // Stand-ins until these two have their own.
-  lofoten: [new URL('./sky/shelf/sky.webp', import.meta.url).href, new URL('./sky/shelf/light.png?no-inline', import.meta.url).href],
+  lofoten: [new URL('./sky/lofoten/sky.webp', import.meta.url).href, new URL('./sky/lofoten/light.png?no-inline', import.meta.url).href],
   aurora: [new URL('./sky/widow/sky.webp', import.meta.url).href, new URL('./sky/widow/light.png?no-inline', import.meta.url).href],
 };
 
@@ -54,12 +53,21 @@ export class Sky {
     hazeScale: { value: 1 },
     sunDisc: { value: 1 },
   };
-  readonly dome: Mesh;
+  readonly dome: Mesh<SphereGeometry, ShaderMaterial>;
+  private readonly relief = {
+    mountains: { value: null as Texture | null },
+    detail: { value: null as Texture | null },
+    brightness: { value: null as Texture | null },
+  };
   /** Done when the photograph is up, or when it turns out there is none to be had. */
   ready: Promise<void> = Promise.resolve();
   private request?: { place: BreakId | null; controller: AbortController };
   private place: BreakId | null = null;
   private facing: Facing = 1;
+
+  get backdrop(): ShaderMaterial | null {
+    return this.relief.mountains.value ? this.dome.material : null;
+  }
 
   get exposure(): number {
     return daylight(this.place).exposure;
@@ -75,7 +83,7 @@ export class Sky {
   private readonly reflectionScene = this.makeReflectionScene();
   private readonly around = new Map<Facing, WebGLRenderTarget>();
   private readonly panorama = fullscreen(COMMON + SKY_BAKE, {
-    detail: { value: null }, brightness: { value: null }, photo: { value: 0 },
+    ...this.relief, photo: { value: 0 },
     shoreSun: { value: new Vector3(...SUN) }, shoreLight: this.uniforms.sunlight,
     beach: { value: true }, jetty: { value: false },
   });
@@ -87,7 +95,7 @@ export class Sky {
     uniforms.skyMap.value = this.map.texture;
     this.draw(null, null);
     this.dome = new Mesh(new SphereGeometry(1, 32, 24), new ShaderMaterial({
-      glslVersion: GLSL3, vertexShader: SKY_VERTEX, fragmentShader: COMMON + SKY_LOOKUP + SKY_FRAGMENT, uniforms: { ...uniforms, ...motion.uniforms }, side: BackSide, depthWrite: false,
+      glslVersion: GLSL3, vertexShader: SKY_VERTEX, fragmentShader: COMMON + SKY_LOOKUP + SKY_FRAGMENT, uniforms: { ...uniforms, ...this.relief, ...motion.uniforms }, side: BackSide, depthWrite: false,
     }));
     this.dome.frustumCulled = false;
     // After the water, so the card only draws the part that shows.
@@ -104,7 +112,7 @@ export class Sky {
     u.beach.value = this.place === null || this.place === 'jetty';
     u.jetty.value = this.place === 'jetty';
     paint(renderer, panorama, this.map);
-    u.detail.value = u.brightness.value = null;
+    if (!u.mountains.value) u.detail.value = u.brightness.value = null;
     renderer.setRenderTarget(null);
     for (const map of this.around.values()) map.dispose();
     this.around.clear();
@@ -138,11 +146,38 @@ export class Sky {
     this.ready = this.replace(place, controller.signal);
   }
 
+  // Only the high resolution coast needs the source textures after baking the reflections.
+  private coast(mountains: Texture | null, shader: string): void {
+    if (!mountains && !this.relief.mountains.value) return;
+    for (const texture of Object.values(this.relief)) {
+      texture.value?.dispose();
+      texture.value = null;
+    }
+    this.relief.mountains.value = mountains;
+    this.panorama.fragmentShader = COMMON + shader + SKY_BAKE;
+    this.dome.material.fragmentShader = COMMON + shader + SKY_LOOKUP + SKY_FRAGMENT;
+    this.panorama.needsUpdate = this.dome.material.needsUpdate = true;
+  }
+
   private async replace(place: BreakId | null, signal: AbortSignal): Promise<void> {
     // Keep the old panorama until both halves are decoded. Even an aborted fetch can finish decoding.
-    const pair = await Promise.allSettled(photos[place ?? 'jetty'].map((url, i) => load(url, i === 0, signal)));
+    const bay = place === 'lofoten' ? await import('./sky/lofoten.ts').catch(() => null) : null;
+    if (signal.aborted) return;
+    const urls = photos[place ?? 'jetty'];
+    const pictures = await Promise.allSettled((bay ? [...urls, bay.land] : urls).map((url, i) => load(url, i === 0, signal)));
     try {
       if (signal.aborted) return;
+      const [detail, brightness, mountains] = pictures;
+      const complete = detail.status === 'fulfilled' && brightness.status === 'fulfilled';
+      if (complete && bay && mountains.status === 'fulfilled') {
+        this.coast(mountains.value, bay.DAY);
+      } else {
+        this.coast(null, '');
+        if (place === 'lofoten') {
+          this.request = undefined;
+          console.warn('The mountains did not load');
+        }
+      }
       this.place = place;
       this.face(this.facing);
       const light = daylight(place);
@@ -150,8 +185,7 @@ export class Sky {
       this.uniforms.hazeScale.value = light.haze;
       this.uniforms.sunDisc.value = light.disc;
       this.fill.value = light.fill;
-      const [detail, brightness] = pair;
-      if (detail.status === 'fulfilled' && brightness.status === 'fulfilled') {
+      if (complete) {
         this.draw(detail.value, brightness.value);
       } else {
         this.request = undefined;
@@ -159,8 +193,8 @@ export class Sky {
         this.draw(null, null);
       }
     } finally {
-      for (const picture of pair) if (picture.status === 'fulfilled') {
-        picture.value.dispose();
+      for (const picture of pictures) if (picture.status === 'fulfilled') {
+        if (signal.aborted || !this.relief.mountains.value) picture.value.dispose();
         (picture.value.image as ImageBitmap).close();
       }
     }

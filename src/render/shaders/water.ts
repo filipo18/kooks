@@ -198,6 +198,7 @@ uniform float heaps;
 uniform float baked;
 uniform vec3 foamTint;
 uniform bool reef;
+uniform float horizonLift;
 /** Where the lip throws, lands and has shut the tube, in half wave heights from the break. */
 uniform vec3 turns;
 ${COMMON}
@@ -349,7 +350,7 @@ void main() {
   // There are always ripples too small to draw, so no cloud is mirrored sharply.
   float level = 0.5 * log2(1.0 + rough * 900.0) + 2.8;
   // A ray sent down by a ripple meets another ripple, and mostly goes up from there.
-  float up = sqrt(away.y * away.y + 0.004);
+  float up = sqrt(away.y * away.y + horizonLift);
   vec3 image = sky(normalize(vec3(away.x, up, away.z)), level + 1.5 * smoothstep(0.35, 0.0, abs(away.y)));
   // Rays that run along the wave cross it slowly, so they count as steeper than they are.
   float angle = atan(up + 0.18 * abs(away.z), away.x);

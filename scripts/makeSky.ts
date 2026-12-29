@@ -121,7 +121,7 @@ if (place && place !== 'jetty') {
     const contrast = place === 'widow' ? Math.min(1.7, (bright(sky[i], sky[i + 1], sky[i + 2]) / LIGHT) ** 1.35) : 1;
     for (let k = 0; k < 3; k++) sky[i + k] *= warmth[k] * contrast;
   }
-  shore(sky, WIDE, TALL, place);
+  if (place !== 'lofoten') shore(sky, WIDE, TALL, place);
 }
 
 // The brightest colour near each spot, a little wider than one square of the small picture.
