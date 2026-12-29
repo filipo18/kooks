@@ -5,6 +5,9 @@ import { OPTICS } from './optics.ts';
 import { RIPPLES } from './ripples.ts';
 import { SKY_LOOKUP } from './sky.ts';
 
+/** Speed along the falling sheet, m/s. */
+const FALL = 4.6;
+
 /** Reads the wave's own tables, so the picture is the shape the physics rides. */
 const TABLES = /* glsl */ `
 precision highp sampler2D;
@@ -33,7 +36,8 @@ vec4 waveRead(sampler2D from, float column, float row) {
 export const BETWEEN = (way: 'in' | 'out') => /* glsl */ `
 centroid ${way} vec3 vWorld;
 centroid ${way} vec3 vNormal;
-centroid ${way} vec3 vAcross;
+/** How far the lip has rolled over, before it joins the whitewater. */
+centroid ${way} float vCurtain;
 /** crossed water, the edges of the open sky, thickness */
 centroid ${way} vec4 vLight;
 /** where the water was before the wave came: along z, then along x. Then foam, and how close to a thrown lip */
@@ -159,9 +163,16 @@ vec3 waterAt() {
   }
 
   vNormal = n;
-  vAcross = across;
   vWorld = world;
-  float s = (z - waveAt.y) * waveAt.z;
+  float s = (z - waveAt.y) * side;
+  vCurtain = smoothstep(0.0, 0.006, here.w) * smoothstep(-10.5, -7.0, s / unit);
+  // Follow the falling ribs in the previous picture too. Their movement around the curl has no sideways drift.
+  if (vCurtain > 0.0) {
+    vec2 fall = vec2(pace.x, 0.0) - shapeS.xy * pace.y;
+    float slope = across.x - across.y;
+    float along = clamp((${FALL} + pace.x - fall.x + fall.y) * slope / max(0.16, slope * slope), -8.0, 8.0);
+    flow = mix(flow, vec3(fall + across.xy * along, 0.0), vCurtain);
+  }
   // Until the light is worked out: the front of the wave stands in some water's shade, and thin water is at the top.
   float front = smoothstep(-0.5, 0.5, spot.x / unit);
   vec4 guess = vec4(1.6 * front * (1.0 - smoothstep(0.4, 1.6, high)) * step(0.05, high), 0.0, PI - 0.9 * front * smoothstep(0.0, 0.5, high), 0.35 + 1.1 * (2.0 - clamp(high, 0.0, 2.0)));
@@ -194,11 +205,14 @@ uniform float chopSize;
 uniform float unit;
 /** 1 for the finest ripples and bubbles */
 uniform float fine;
+uniform float crestAt;
 uniform float heaps;
 uniform float baked;
 uniform vec3 foamTint;
 uniform bool reef;
 uniform float horizonLift;
+uniform sampler2D roofMap;
+uniform vec4 roofSpan;
 /** Where the lip throws, lands and has shut the tube, in half wave heights from the break. */
 uniform vec3 turns;
 ${COMMON}
@@ -254,22 +268,40 @@ void main() {
   vec3 toEye = eye - vWorld;
   float far = length(toEye);
   toEye /= far;
+  float ahead = vPlace.x, s = vPlace.y, high = vPlace.w;
+  vec3 plain = normalize(vNormal);
+  float steep = smoothstep(0.008, 0.24, 1.0 - plain.y) * smoothstep(-2.0, 0.0, ahead);
+  // On the face the lines follow the drift. Over the lip they run forward and fall, keeping their place along the crest.
+  vec4 lines = vec4(0.47, 0.44, 0.0, 0.5);
+  if (fine > 0.5) {
+    vec4 patchy = texture(foamTile, vWater.xy * vec2(0.13, 0.086));
+    vec2 face = vWater.xy * vec2(0.57, 0.055);
+    face.x += 0.086 * patchy.a;
+    vec4 pulledLines = texture(ribTile, face);
+    pulledLines.b *= smoothstep(0.34, 0.67, patchy.a + 0.32 * (patchy.b - 0.5)) * (0.44 + 0.21 * sunDisc);
+    pulledLines.rg = mix(lines.rg, pulledLines.rg, 0.42 + 0.41 * patchy.a);
+    vec2 fall = vec2(vRoll.x, unit * (ahead - high) - ${FALL} * time) * vec2(0.63, 0.087);
+    lines = mix(pulledLines, texture(ribTile, fall), vCurtain);
+  }
+  float folds = lines.r - 0.47, ribs = lines.g - 0.44;
+  float tear = sat(lines.r + 0.84 * ribs + 0.42 * (lines.a - 0.5));
   // A covered rider shows through the water between them and the camera.
-  if (veil > 0.0) {
+  float feather = 0.0;
+  if (veil > 0.0 && high > 0.52) {
     vec3 rider = veilAt - eye;
     float gap = length(rider);
     float along = dot(vWorld - eye, rider) / gap;
     float off = length(vWorld - eye - rider * (along / gap));
     float clear = veil * (1.0 - smoothstep(1.0, 2.1, off)) * (1.0 - smoothstep(gap - 1.1, gap - 0.6, along - veilReach));
     // It opens like a tear in the water, along the streaks of the falling lip.
-    float torn = 0.65 * texture(foamTile, vRoll * vec2(0.42, 0.11)).b + 0.35 * texture(foamTile, vRoll * vec2(1.1, 0.4) + 0.3).b;
-    if (smoothstep(0.15, 0.85, torn) * 0.8 + 0.1 < clear) discard;
+    float torn = 0.44 * texture(foamTile, vRoll * vec2(0.42, 0.11)).b + 0.56 * tear;
+    clear *= smoothstep(0.52, 0.86, high);
+    float edge = 0.32 + 0.36 * smoothstep(0.12, 0.86, torn) - clear;
+    if (edge < 0.0) discard;
+    feather = (1.0 - smoothstep(0.0, 0.33, edge)) * mix(1.0, 0.26, vCurtain);
   }
-  vec3 plain = normalize(vNormal);
   vec3 alongZ = vec3(0.0, 0.0, 1.0);
   vec3 upFlow = normalize(cross(plain, alongZ));
-  float ahead = vPlace.x, s = vPlace.y;
-  float steep = smoothstep(0.05, 0.55, 1.0 - plain.y) * step(-6.0, ahead);
   float crossed = max(0.0, vLight.x) * unit;
   float open = sat(0.5 * (cos(vLight.y) - cos(vLight.z)));
   float shade = shadowHere();
@@ -278,7 +310,9 @@ void main() {
   vec4 marks = texture(surfTrack, (vWater.yx - trackFrom) / trackSize);
   float slick = 0.94 * marks.r * marks.r;
   pull(vWater.xy, vPlace.z * (1.0 + 1.6 * steep));
-  vec4 r = ripples(vWater.xy, steep, far) * vec4(vec2(1.0 - 0.8 * slick), 1.0 - 0.9 * slick, 1.0 - 0.8 * slick);
+  float drawn = max(steep, vCurtain);
+  vec4 r = ripples(vWater.xy, drawn, far) * vec4(vec2(1.0 - 0.8 * slick), 1.0 - 0.9 * slick, 1.0 - 0.8 * slick);
+  r.xy += vec2(0.3 * folds + 0.60 * ribs, 0.21 * ribs) * drawn;
   r.xy *= chopSize;
   r.z *= chopSize * chopSize;
   // Far off every pixel holds many ripples, also where the card thinks otherwise.
@@ -302,15 +336,38 @@ void main() {
   float shut = smoothstep(0.95, 0.6, open) * smoothstep(turns.z + 2.5, turns.z + 0.8, s);
   // Old foam lies where whitewater has been through, and round the break. A clean wave only has a few threads on its face.
   float been = smoothstep(6.0, -1.5, s + 0.5 * max(0.0, ahead));
-  float old = mix(0.13 * steep, 0.42, been) * (1.0 - 0.6 * (1.0 - been) * smoothstep(-0.2, -3.0, ahead));
+  float old = mix(0.075 * steep, 0.34, been) * (1.0 - 0.6 * (1.0 - been) * smoothstep(-0.2, -3.0, ahead));
   // Loose bubbles spread into the smooth strip as the surface roughens again.
   float trail = max(marks.g, slick * (0.38 - 0.35 * slick));
-  Foam foam = foamAt(vWater.xy, max(vWater.z, shut), old, steep, far, slick, trail);
+  float glass = vCurtain * fine;
+  Foam foam = foamAt(vWater.xy, max(vWater.z, shut) * (1.0 - glass), old, steep, far, slick, trail);
+  float filaments = smoothstep(0.34, 0.78, tear) * smoothstep(0.13, 0.9, vWater.w);
+  // Thin patches left by a broken wave open up between rafts of bubbles.
+  float lace = smoothstep(0.26, 0.78, lines.a + 0.6 * ribs);
+  if (fine > 0.5 && foam.cover > 0.01 && far < 19.0) {
+    vec4 bubbles = textureGrad(foamTile, vWater.xy * 1.65, waterX * 1.65, waterY * 1.65);
+    lace = mix(lace, smoothstep(0.45, 0.82, bubbles.g), 0.75 * smoothstep(19.0, 9.0, far));
+  }
+  foam.cover *= mix(0.08 + 0.9 * lace, 1.0, max(smoothstep(0.0, 0.15, trail), vWater.z));
+  // Water pushed out in front of the breaker thins to a net of small bubbles.
+  if (fine > 0.5 && s < -1.0 && high < 0.8 && ahead > 1.0 && ahead < 7.0) {
+    vec4 froth = textureGrad(foamTile, vWater.xy * 0.73, waterX * 0.73, waterY * 0.73);
+    vec2 behind = vec2(ahead - 0.41 - froth.a * 1.43, s - 0.6);
+    vec4 roof = textureLod(roofMap, (behind - roofSpan.xz) / (roofSpan.yw - roofSpan.xz), 0.0);
+    float push = smoothstep(0.02, 0.65, max(roof.w, roof.y)) * smoothstep(0.8, 0.2, high) * smoothstep(1.0, 2.4, ahead);
+    float raft = push * smoothstep(0.64, 0.94, froth.r + 0.36 * (foam.net - 0.45) + 0.23 * (froth.g - 0.5));
+    foam.cover = max(foam.cover, raft);
+    foam.milk = max(foam.milk, 0.24 * push);
+    foam.thick = max(foam.thick, 0.55 * raft);
+  }
+  foam.cover = mix(foam.cover, filaments + 0.24 * smoothstep(0.54, 0.95, tear), glass);
+  foam.cover = max(sat(foam.cover), lines.b * drawn * (1.0 - slick));
+  foam.milk = mix(foam.milk, 0.32 * filaments, glass);
   // Where the lip has fallen into the whitewater it turns white, and further down the whitewater takes over.
   float landed = baked * smoothstep(turns.y + 0.4, turns.y - 2.4, s) * smoothstep(0.02, 0.35, vWater.w);
   float sunk = (1.0 - heaps) * landed * smoothstep(1.15, 0.5, vPlace.w + 0.5 * (sat(foam.net) - 0.5));
   // The edge of the lip is torn into fingers and holes, thinner towards the tip.
-  if (foam.net + 0.12 - 0.95 * smoothstep(0.35, 1.0, vWater.w) * (1.0 - landed) < 0.0 || sunk > 0.5) discard;
+  if (mix(foam.net, tear, glass) + 0.08 - 0.70 * smoothstep(0.52, 1.0, vWater.w) * (1.0 - landed) < 0.0 || sunk > 0.5) discard;
   float white = landed * smoothstep(1.45, 0.75, vPlace.w + 0.7 * (sat(foam.net) - 0.5));
   foam.cover = max(foam.cover, white);
   foam.thick = max(foam.thick, white);
@@ -322,17 +379,26 @@ void main() {
   float deep = min(vLight.w, 3.0) * unit / max(0.22, -dot(into, plain));
   vec3 body = deepColour * (1.0 - exp(-2.0 * deep * (absorb + 0.4)));
   // Level water shows its depth, dark and blue. Only a wave lifts light up into view.
-  float high = vPlace.w;
   float lifted = smoothstep(0.25, 1.5, high) * smoothstep(-2.6, -0.4, ahead);
   float trough = smoothstep(7.0, 1.5, ahead) * smoothstep(-1.0, 0.6, ahead) * smoothstep(1.1, 0.1, high);
   body *= mix(vec3(0.42, 0.58, 0.78), vec3(1.0), lifted) * (1.0 - 0.42 * trough);
   body += glowLight(into, crossed, deep, foam.milk) * mix(1.0, shade, 0.7) * mix(vec3(0.50, 0.64, 0.87), vec3(1.0), lifted);
+  body *= 1.0 - vec3(0.36, 0.28, 0.14) * smoothstep(1.85, 0.35, high) * smoothstep(12.0, 6.0, abs(ahead));
   // The reef stays put while the water slides over it. Follow the bent ray down to pale sand and ledges.
   if (reef) {
-    vec2 bottom = vWater.yx + into.xz * (2.8 + vWorld.y) / max(0.35, -into.y);
-    float rock = texture(foamTile, bottom / 36.0).b + 0.45 * texture(foamTile, bottom / 8.0).b;
-    float sand = smoothstep(0.43, 0.83, rock);
-    body += lightIn * vec3(0.005, 0.057, 0.045) * (0.25 + 0.75 * sand) * (1.0 - lifted) * smoothstep(0.1, 0.95, plain.y);
+    vec2 bottom = vec2(crestAt + ahead * unit, vWorld.z) + into.xz * (2.8 + vWorld.y) / max(0.35, -into.y);
+    vec4 shoal = texture(foamTile, bottom / 35.0);
+    vec4 ledge = texture(foamTile, bottom / 9.0);
+    float sand = smoothstep(0.42, 0.68, shoal.a + 0.42 * (ledge.b - 0.6));
+    float pool = smoothstep(0.23, 0.62, shoal.a);
+    float bed = (1.0 - lifted) * smoothstep(0.1, 0.95, plain.y);
+    float caustic = 0.63 + 0.9 * ledge.g;
+    if (fine > 0.5) {
+      vec2 light = bottom / 6.7 + 0.04 * r.xy + time * vec2(0.037, 0.02);
+      caustic += 0.72 * smoothstep(0.77, 0.98, texture(foamTile, light).r);
+    }
+    body *= 1.0 - bed * (0.28 - 0.2 * pool);
+    body += lightIn * vec3(0.009, 0.063, 0.052) * bed * (0.20 + 0.8 * pool) * (0.42 + 0.58 * sand) * caustic;
   }
   // The top third of a face that stands up between you and the sun. The higher, the less water is in the light's way.
   float top = smoothstep(0.9, 2.0, high) * smoothstep(-0.7, 0.3, ahead) * smoothstep(0.08, 0.45, 1.0 - plain.y);
@@ -343,19 +409,23 @@ void main() {
   body += (vec3(0.002, 0.006, 0.012) + vec3(0.003, 0.020, 0.027) * lifted) * (0.6 + 0.4 * open) * room;
   #endif
   // Every ripple catches more or less of the sun as it leans, and gathers it under its top.
-  body *= clamp(1.0 + 0.45 * r.w + 1.3 * (dot(n, sun) - dot(plain, sun)), 0.65, 1.5) * (1.0 - 0.12 * slick);
+  body *= clamp(1.0 + 0.18 * r.w + 0.95 * (dot(n, sun) - dot(plain, sun)) + drawn * (0.24 * folds + 0.54 * ribs), 0.65, 1.5) * (1.0 - 0.12 * slick);
   // The lip is thin enough to see through: sky behind it from inside, the dark tube behind it from outside.
   vec3 tube = deepColour * 0.7 + vec3(0.004, 0.012, 0.012);
   float skyBehind = smoothstep(0.35, -0.2, plain.y) * smoothstep(-0.25, 0.05, -toEye.y + 0.1);
-  vec3 behind = mix(tube, sky(normalize(-toEye + 0.15 * (into + toEye)), 3.0), skyBehind);
-  body += behind * exp(-deep * (absorb * 1.5 + 1.6)) * 0.9;
+  if (deep < 2.8) {
+    vec3 behind = tube;
+    if (skyBehind > 0.0) behind = mix(tube, sky(normalize(-toEye + 0.15 * (into + toEye)), 3.0), skyBehind);
+    body += behind * exp(-deep * (absorb * 1.5 + 1.6)) * 0.9;
+  }
 
   // Mirror image: sky where the way is open, and the wave itself where it isn't.
   float shine = fresnel(cosine, rough);
+  shine += 0.038 * drawn * (1.0 - shine);
   vec3 away = reflect(-toEye, n);
   away = normalize(away + plain * max(0.0, 0.02 - dot(away, plain)));
   // There are always ripples too small to draw, so no cloud is mirrored sharply.
-  float level = 0.5 * log2(1.0 + rough * 900.0) + 2.8;
+  float level = 0.5 * log2(1.0 + rough * 900.0) + 2.8 - 1.3 * drawn;
   // A ray sent down by a ripple meets another ripple, and mostly goes up from there.
   float up = sqrt(away.y * away.y + horizonLift);
   vec3 image = sky(normalize(vec3(away.x, up, away.z)), level + 1.5 * smoothstep(0.35, 0.0, abs(away.y)));
@@ -419,6 +489,7 @@ void main() {
   // In the thick of it light comes from every side, as it does in the whitewater around it.
   froth = mix(froth, (sunlight * vec3(0.075, 0.084, 0.095) + skylight(vec3(0.0, 1.0, 0.0)) * 0.2) * (0.7 + 0.5 * tone), white);
   colour = mix(colour, froth * foamTint, foam.cover * (0.72 + 0.28 * foam.thick));
+  colour = mix(colour, (sunlight * 0.15 + skyHere * 0.29) * foamTint, feather);
   outColour = vec4(clamp(haze(colour, -toEye, far), 0.0, 60.0), 1.0);
   outMoved = vec4(moved(), 0.0, 1.0);
 }

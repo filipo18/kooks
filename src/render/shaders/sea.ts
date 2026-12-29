@@ -18,7 +18,7 @@ void main() {
   vec3 world = position + vec3(seaCentre.x, sea.height, seaCentre.y);
   vWorld = world;
   vNormal = normalize(vec3(-sea.slope.x, 1.0, -sea.slope.y));
-  vAcross = vec3(1.0, 0.0, 0.0);
+  vCurtain = 0.0;
   vLight = vec4(0.0, 0.0, PI, 3.0);
   // The pattern belongs to the water, so look it up where the water here has come from.
   vec2 rest = seaFrom + position.xz - sea.moved;

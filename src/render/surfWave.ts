@@ -107,21 +107,15 @@ export class SurfWaveSurface implements Cloud {
       shoulder: { value: new Vector2() }, veil: { value: 0 }, veilAt: { value: new Vector3() }, heaps: { value: 0 },
       depthMap: { value: null as Texture | null }, unproject: { value: new Matrix4() }, pixelAngle: { value: 0.001 },
     };
-    this.mesh = new Mesh(new BufferGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: this.uniforms, side: 2 }));
+    this.mesh = new Mesh(new BufferGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: this.uniforms }));
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.whitewater = fullscreen(WHITEWATER, this.uniforms);
   }
 
   /** Draws whitewater as a cloud with a body, or as part of the sheet. */
-  heap(body: boolean, bay = false): void {
+  heap(body: boolean): void {
     this.uniforms.heaps.value = body ? 0 : 1;
-    const { whitewater } = this;
-    if (bay !== !!whitewater.defines.LOFOTEN) {
-      if (bay) whitewater.defines.LOFOTEN = 1;
-      else delete whitewater.defines.LOFOTEN;
-      whitewater.needsUpdate = true;
-    }
   }
 
   /** Whether there is whitewater to draw on top of the sheet. */
@@ -207,8 +201,8 @@ export class SurfWaveSurface implements Cloud {
     const broken = wave.breakZ(time);
     uniforms.waveAt.value.set(crest - originX, broken, wave.side, Math.abs(z - broken) < OUT_OF_SIGHT ? broken : Math.round(z / COARSE) * COARSE);
     uniforms.crestAt.value = crest;
-    // Broken water falls back through the wave, and boils up a little. The whitewater's shader moves its lumps like this.
-    this.rolls.set(0.65 * wave.speed, 0.35 * uniforms.unit.value, 0);
+    // Match the front rolling down and forward in inFoam.
+    this.rolls.set(wave.speed + 0.92 * 0.94 * uniforms.unit.value, -0.94 * uniforms.unit.value, 0);
     uniforms.pace.value.set(wave.speed, wave.peelSpeed(time));
   }
 

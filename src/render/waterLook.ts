@@ -26,7 +26,7 @@ export class WaterLook {
     this.sky = sky;
     this.sun = sun;
     this.uniforms = {
-      ...sky.uniforms, ...motion.uniforms, ...mirror.uniforms, rippleTile: { value: tiles.ripple }, foamTile: { value: tiles.foam }, heapTile: { value: tiles.heap },
+      ...sky.uniforms, ...motion.uniforms, ...mirror.uniforms, rippleTile: { value: tiles.ripple }, ribTile: { value: tiles.ribs }, foamTile: { value: tiles.foam }, heapTile: { value: tiles.heap },
       time: { value: 0 }, eye: { value: new Vector3() }, boardAt: { value: new Vector3() }, fine: { value: 1 },
       absorb: { value: new Color(0.80, 0.12, 0.135) }, scatter: { value: new Color(0.8, 1, 0.85) }, glowSize: { value: 1.25 },
       veilReach: { value: 0 }, chopSize: { value: 1 }, foamTint: { value: new Color() }, reef: { value: false }, horizonLift: { value: 0.004 }, spindrift: { value: 1 },
