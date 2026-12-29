@@ -41,7 +41,7 @@ function relax({ v, suit, near, normal, rider }: Pattern) {
   return shell.map((p, i) => {
     if (suit[i] < -0.06) return v[i];
     const thickness = rider === 'maya' ? 0.0016 : 0.0027;
-    const binding = rider === 'teo' ? 0.0018 : v[i][1] > 1.48 ? 0.0058 : 0.004;
+    const binding = rider === 'teo' ? 0.0018 : v[i][1] > 1.48 ? 0.0014 : 0.004;
     const edge = bell(suit[i], 0.016);
     const outer = add(lerp(v[i], p, smooth(-0.006, 0.043, suit[i])), normal[i], thickness + binding * edge);
     // Dense rings in the source mesh leave points even after many passes. Stretch the front
@@ -201,8 +201,15 @@ export function dress(pattern: Pattern, points: Point[], source: number[]) {
     const inner = lerp(skin[i], skin[j], t);
     const outer = lerp(shell[i], shell[j], t);
     const leg = rider === 'teo' && inner[1] < 0.7;
+    const collar = inner[1] > 1.48;
     const path = [cloth(outer)];
     const drape = hang(path[0], of);
+    if (collar) {
+      // Round the top of the seal back toward the neck. Each ring
+      // follows the same skin weights, including under the chin.
+      path.push(add(lerp(outer, inner, 0.35), [0.0005, 0.0012, 0]));
+      path.push(add(lerp(outer, inner, 0.8), [0.0004, 0.0009, 0]));
+    }
     if (leg) {
       // Turn the fabric up inside the open hem. The leg runs on into its shadow.
       const inside = lerp(path[0], [inner[0], path[0][1], inner[2]], 0.045);
@@ -212,7 +219,10 @@ export function dress(pattern: Pattern, points: Point[], source: number[]) {
     const pair = [extra(inner, of, -0.0005, uv, 0), extra(outer, of, 0.0005, uv, 2)];
     // The lining and laces use two small swatches in the unused corner of the eye map.
     const u0 = 0.976 + 0.005 * (cuts.size % 2);
-    for (const [k, place] of path.entries()) pair.push(extra(place, k < 3 && leg ? drape : of, 0.001, [u0, 0.976 + k * 0.004], 3));
+    for (const [k, place] of path.entries()) {
+      const y = collar ? 0.991 + k * 0.002 : 0.976 + k * 0.004;
+      pair.push(extra(place, k < 3 && leg ? drape : of, 0.001, [u0, y], 3));
+    }
     cuts.set(key, pair);
     return pair;
   }

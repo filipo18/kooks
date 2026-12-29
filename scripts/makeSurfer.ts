@@ -280,7 +280,8 @@ async function make(rider: RiderId) {
     if (has(/^(neck\d|head|chest|clavicle.)$/)) {
       // The collar slopes down to the throat.
       const way = unit([0.42, 1, 0]);
-      inside = Math.min(inside, COLLAR - dot(sub(p, joints.neck1), way));
+      const throat = rider === 'sal' ? 0.013 * smooth(0, 0.062, p[0] - joints.neck1[0]) : 0;
+      inside = Math.min(inside, COLLAR - throat - dot(sub(p, joints.neck1), way));
       // Keep the head in the four strongest influences all around the collar.
       const collar = smooth(0.055, 0.021, Math.abs(inside)) * smooth(0.12, 0.07, Math.abs(p[2]));
       for (const name of ['clavicleL', 'clavicleR']) {
