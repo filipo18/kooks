@@ -60,13 +60,22 @@ export const CLOTH = /* glsl */ `
     return exp(-x * x) - 0.65 * exp(-2.7 * (x - 1.1) * (x - 1.1));
   }
   float folds(vec3 p, float inside) {
-    if (inside <= 0.0) return 0.0;
+    if (inside <= 0.0) return muscle(body(p));
     vec3 q = body(p);
     float d, h = 0.0;
     if (rider == 1) {
       float run = waist(q);
+      // The belt gathers the front while the outer leg crushes into
+      // oblique folds under the hip. The two sides drape differently.
+      float outer = smoothstep(0.103, 0.191, q.z);
+      float hanging = smoothstep(0.068, 0.22, run) * fade(0.398, 0.484, run);
+      float pull = run - 0.234 - 0.51 * q.x + 0.024 * sin(21.0 * q.x + sign(p.z));
+      h += outer * hanging * (0.008 * tuck(pull, 0.022) + 0.006 * tuck(pull - 0.048 + 0.24 * q.x, 0.016)
+        - 0.004 * tuck(pull - 0.109 - 0.48 * q.x, 0.023));
+      float side = q.x - 0.056 + 0.057 * run + 0.019 * sin(19.0 * q.y + sign(p.z));
+      h += outer * hanging * (0.007 * tuck(side, 0.019) - 0.005 * tuck(side + 0.081 + 0.11 * run, 0.023));
       d = q.z - 0.096 - 0.24 * run;
-      h = (0.012 * tuck(d, 0.017) + 0.009 * tuck(d + 0.051 - 0.17 * run, 0.013)
+      h += (0.012 * tuck(d, 0.017) + 0.009 * tuck(d + 0.051 - 0.17 * run, 0.013)
          + 0.006 * tuck(d - 0.037, 0.011)) * smoothstep(0.036, 0.1, run) * fade(0.31, 0.53, run);
       h += 0.004 * tuck(run - 0.15 + q.z * 0.28, 0.014) * smoothstep(0.036, 0.106, q.z) * smoothstep(0.05, 0.11, q.x);
     } else if (sleeve(q) > 0.0) {
@@ -88,10 +97,14 @@ export const CLOTH = /* glsl */ `
       d = k.y - 0.25 * k.z;
       h += fade(-0.027, 0.024, k.x) * (0.006 * tuck(d, 0.013) + 0.004 * tuck(d - 0.04 + 0.43 * k.z, 0.011)
         + 0.0047 * tuck(d + 0.046 - 0.14 * k.z, 0.013));
+      // Folds converge at the loaded hip and spread toward the back.
+      float hipSide = smoothstep(0.077, 0.157, q.z);
+      d = q.y - hip.y - 0.059 + 0.48 * q.x + 0.28 * q.z + 0.012 * sin(25.0 * p.z);
+      h += hipSide * (0.0061 * tuck(d, 0.02) + 0.0042 * tuck(d + 0.053 - 0.24 * q.x, 0.016));
       d = q.y - hip.y + 0.48 * q.z;
       h += smoothstep(0.025, 0.112, q.x) * smoothstep(0.015, 0.087, q.z) * (0.006 * tuck(d - 0.015, 0.016) + 0.0036 * tuck(d + 0.047 - q.z * 0.25, 0.011));
       d = q.y - hip.y - 0.167 - 0.21 * q.x + 0.014 * sin(28.0 * p.z);
-      float side = smoothstep(0.024, 0.126, q.z);
+      float side = smoothstep(0.024, 0.126, q.z) * (0.76 + 0.24 * sin(22.0 * q.x + 12.0 * p.z));
       h += (0.0035 * tuck(d + 0.072 + 0.3 * q.x, 0.013) + 0.004 * tuck(d - 0.08 - 0.32 * q.z, 0.014)) * side;
       h += 0.006 * tuck(q.y - hip.y - 0.014 + 0.45 * q.x + 0.13 * p.z, 0.016) * side;
       d += 0.013 * sin(15.0 * q.x);
@@ -101,23 +114,29 @@ export const CLOTH = /* glsl */ `
     return h * smoothstep(0.007, 0.032, inside);
   }
 
-  vec4 fabric(vec3 p, float inside, float runs) {
+  vec4 fabric(vec3 p, float inside, float runs, float foldHeight) {
     vec3 q = body(p);
     vec2 s = seam(q);
-    vec3 dye = rider == 0 ? vec3(0.252, 0.012, 0.034) : rider == 1 ? vec3(0.021, 0.047, 0.073)
-      : rider == 2 ? vec3(0.006, 0.19, 0.17) : vec3(0.019, 0.025, 0.035);
+    vec3 dye = rider == 0 ? vec3(0.252, 0.012, 0.034) : rider == 1 ? vec3(0.043, 0.084, 0.128)
+      : rider == 2 ? vec3(0.006, 0.19, 0.17) : vec3(0.024, 0.031, 0.043);
     vec3 colour = dye;
     float panel = 0.0;
     if (rider == 1) {
       float hem = p.y - knee.y - 0.059;
+      float gusset = smoothstep(0.13, 0.15, q.z) * fade(0.027, 0.032, abs(q.x - 0.017 + 0.1 * (q.y - 0.83)));
+      colour *= 1.0 - 0.46 * gusset;
       colour *= 1.0 - 0.55 * fade(0.047, 0.049, waist(q));
-      colour = mix(colour, vec3(0.51, 0.19, 0.085), line(hem - 0.045 + 0.18 * q.x, 0.009));
+      colour = mix(colour, vec3(0.51, 0.19, 0.085), line(hem - 0.045 + 0.18 * q.x, 0.013));
       colour = mix(colour, vec3(0.63, 0.54, 0.42), line(hem - 0.063 + 0.18 * q.x, 0.003));
     } else {
       float arm = smoothstep(-0.002, 0.002, sleeve(q));
       float side = step(0.085, q.z) * step(0.0, belt(q)) * step(abs(sidePanel(q) + 0.0525), 0.0525);
+      float back = fade(-0.066, -0.024, q.x) * (1.0 - arm);
+      float shoulderCut = smoothstep(-0.002, 0.002, yoke(q) - 0.012) * back;
+      float spine = back * fade(0.006, 0.014, q.z) * smoothstep(1.09, 1.13, q.y);
+      colour *= 1.0 - 0.41 * shoulderCut - 0.39 * spine;
       panel = mix(side, 0.56, arm);
-      colour *= mix(1.0 - 0.49 * side, rider == 2 ? 0.57 : 0.74, arm);
+      colour *= mix(1.0 - 0.65 * side, rider == 2 ? 0.42 : 0.61, arm);
       if (q.x > 0.02 && arm < 0.5 && yoke(q) > 0.0) {
         colour *= 0.72;
         panel = 0.85;
@@ -133,11 +152,17 @@ export const CLOTH = /* glsl */ `
     colour *= 0.94 + 0.12 * rough3(p * 60.0) + 0.072 * weave(p);
     colour = mix(colour, dye * 1.98 + 0.025, 0.91 * thread(s));
     colour *= 1.0 - 0.74 * line(s.x, 0.0023);
-    float binding = rider != 1 && q.y > 1.49 ? 0.022 : 0.012;
-    colour = mix(colour, dye * 0.49, fade(binding - 0.001, binding, inside));
+    float binding = rider != 1 && q.y > 1.49 ? 0.028 : 0.017;
+    colour = mix(colour, dye * 0.34, fade(binding - 0.001, binding, inside));
     colour *= 1.0 - 0.25 * line(inside - binding + 0.004, 0.0012);
-    float wet = smoothstep(0.38, 0.62, runs);
-    colour *= 1.0 - 0.08 * wet + 0.17 * line(s.x - 0.004, 0.0025);
-    return vec4(colour, (rider == 1 ? 0.65 : 0.56) + 0.09 * panel - 0.19 * wet);
+    // A broad tide mark survives the ride mip levels. Narrower runs
+    // and the soaked stitching break up the reflection on top.
+    float tide = fade(0.72, 1.29, q.y + 0.104 * sin(14.0 * p.z + 21.0 * p.x));
+    float pool = noise(p * vec3(9.0, 5.0, 8.0)) * 0.51 + 0.49 * runs;
+    float wet = smoothstep(0.39, 0.665, pool + 0.093 * tide);
+    float crease = clamp(foldHeight * 55.0, -0.37, 0.28);
+    colour *= (1.16 - 0.29 * wet - 0.23 * tide) * (1.0 + crease);
+    colour *= 1.0 + 0.17 * line(s.x - 0.004, 0.0025);
+    return vec4(colour, rider == 1 ? 0.83 - 0.092 * wet : 0.678 + 0.074 * panel - 0.28 * wet);
   }
 `;

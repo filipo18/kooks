@@ -34,7 +34,11 @@ export function contours(p: P, normal: P, j: Record<string, P>, of: Weights) {
     if (x > 0.05) {
       move += span * (0.006 * bell(y - clavicle, 0.016) - 0.003 * bell(y - clavicle - 0.025, 0.02));
     } else if (x < -0.035) {
-      move += 0.009 * bell(z - 0.102 - (y - 1.36) * 0.17, 0.048) * bell(y - 1.37, 0.095);
+      // Raised shoulder blades, the groove beside the spine and the taper under the arm.
+      const blade = z - 0.099 - (y - 1.36) * 0.31;
+      move += (0.014 * bell(blade, 0.05) - 0.003 * bell(blade + 0.051, 0.019)) * bell(y - 1.37, 0.095);
+      move += (0.004 * bell(z - 0.031, 0.025) - 0.004 * bell(z, 0.018)) * bell(y - 1.33, 0.14);
+      move += 0.006 * bell(z - 0.129 - 0.26 * (y - 1.28), 0.037) * bell(y - 1.285, 0.083);
     }
     move += 0.007 * bell(z - 0.089, 0.054) * bell(y - (joint('shoulder')[1] + 0.086 - 0.23 * z), 0.046);
     move += 0.003 * around(joint('shoulder'), 0.09);
@@ -43,7 +47,16 @@ export function contours(p: P, normal: P, j: Record<string, P>, of: Weights) {
     const wrist = joint('hand'), elbow = joint('elbow');
     const fore = sub(wrist, elbow);
     const t = dot(sub(p, elbow), fore) / dot(fore, fore);
-    move += 0.006 * bell(t - 0.31, 0.24) - 0.0015 * bell(t - 0.87, 0.09);
+    // The muscle on the thumb side runs diagonally into the narrow wrist.
+    const across = unit(cross(fore, sub(joint('shoulder'), elbow)));
+    const outer = dot(normal, across) * (s === 'R' ? 1 : -1);
+    move += (0.0075 + 0.0035 * outer) * bell(t - 0.27 - 0.079 * outer, 0.209);
+    move -= 0.0026 * bell(t - 0.805, 0.135);
+    move += 0.0025 * outer ** 2 * bell(t - 0.937, 0.048);
+    const upper = sub(elbow, joint('shoulder'));
+    const u = dot(sub(p, joint('shoulder')), upper) / dot(upper, upper);
+    move += smooth(0.26, 0.31, z) * (0.0048 * bell(u - 0.56 + normal[0] * 0.074, 0.22)
+      - 0.002 * bell(u - 0.86, 0.105)) * smooth(0.28, 0.1, t);
     if (t > 0.88) {
       const along = sub(joint('finger31'), wrist);
       const back = unit(cross(along, sub(joint('finger51'), joint('finger21'))));
@@ -55,7 +68,7 @@ export function contours(p: P, normal: P, j: Record<string, P>, of: Weights) {
         const run = dot(sub(p, wrist), bone) / dot(bone, bone);
         const toward = sub(p, lerp(wrist, base, run));
         const tendon = Math.abs(dot(toward, unit(cross(back, bone))));
-        move += dorsal * (0.0046 * around(base, 0.017) + 0.0028 * bell(tendon, 0.006) * bell(run - 0.63, 0.35));
+        move += dorsal * (0.0052 * around(base, 0.016) + 0.0032 * bell(tendon, 0.0055) * bell(run - 0.63, 0.35));
         if (![1, 2, 3].some(k => of.has('finger' + f + k + s))) continue;
         move += 0.0019 * around(mid, 0.014) + 0.001 * around(end, 0.011);
         const axis = unit(sub(tip, end));
@@ -78,12 +91,21 @@ export function contours(p: P, normal: P, j: Record<string, P>, of: Weights) {
     const t = dot(sub(p, ankle), leg) / dot(leg, leg);
     const side = (z - Math.abs(lerp(ankle, knee, t)[2]));
     const rear = smooth(0.04, -0.045, x - knee[0]);
-    move += (0.004 + 0.006 * rear) * bell(t - 0.68 - side * 0.95, 0.21);
+    // The inside head of the calf hangs lower. Below it the Achilles
+    // tendon stands out between two shallow hollows.
+    move += (0.003 + 0.009 * rear) * bell(t - 0.66 - side * 1.45, 0.186);
+    move += rear * (0.004 * bell(side, 0.012) - 0.003 * bell(Math.abs(side) - 0.023, 0.014)) * bell(t - 0.27, 0.18);
+    move -= 0.002 * bell(t - 0.17, 0.099);
+    move += 0.0034 * bell(side + 0.022, 0.022) * bell(t - 1.125, 0.083) * (1 - rear);
+    move -= 0.0022 * bell(t - 0.934, 0.04) * bell(side, 0.026) * (1 - rear);
     move += 0.006 * bell(y - knee[1], 0.033) * bell(side, 0.035) * (1 - rear);
     move += 0.004 * bell(y - knee[1] + 0.018, 0.027) * smooth(0.02, 0.05, Math.abs(side));
     move += 0.004 * bell(y - ankle[1] + 0.21 * side, 0.019) * bell(x - ankle[0], 0.023);
     if (y < 0.1) {
       move *= smooth(0.035, 0.062, y);
+      const inner = smooth(-0.02, -0.042, side);
+      move -= 0.004 * inner * bell(x - ankle[0] - 0.063, 0.043) * smooth(0.005, 0.031, y);
+      move += 0.0026 * bell(x - ankle[0] - 0.138, 0.023) * smooth(0.011, 0.033, y);
       for (let k = 1; k <= 5; k++) {
         const toe = joint('tip' + k);
         const d = sub(p, toe);

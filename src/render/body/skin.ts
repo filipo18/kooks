@@ -3,6 +3,7 @@ import { BOUNCE } from '../shaders/bounce.ts';
 import { drawOnto } from '../drawOnto.ts';
 import { SUIT_FRAGMENT, SUIT_VERTEX } from '../shaders/suit.ts';
 import { skinDetails } from './dermis.ts';
+import type { Contact } from './contact.ts';
 import { WITH_SHORTS } from './bones.ts';
 import type { BodyFile } from './bodyFile.ts';
 
@@ -54,7 +55,7 @@ export function disposeSkin({ look, face }: Skin) {
 
 /** Rubber and skin share a material. The folds deepen where the joints bend. */
 export function suitMaterial(
-  body: BodyFile, pictures: Skin, bends: Bends, gaze: { value: Vector2 }, dry: { value: number }, wash: { value: Vector3 },
+  body: BodyFile, pictures: Skin, bends: Bends, gaze: { value: Vector2 }, dry: { value: number }, wash: { value: Vector3 }, contact: Contact,
 ): MeshStandardMaterial {
   const { look, slopes, face, relief } = pictures;
   const { scatter, detail } = skinDetails();
@@ -204,6 +205,7 @@ export function suitMaterial(
           slopes.xy += flow * vec2(0.083, -0.107);
         #endif
         normal = normalize(tbn * normalize(vec3(slopes.xy + slopes.zw * vBent, 1.0)));`);
+    contact.light(shader);
   };
   return material;
 }

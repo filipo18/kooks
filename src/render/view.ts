@@ -3,6 +3,7 @@ import { buildBoard, surfBoard } from '../sim/boardShape.ts';
 import type { Tuning } from '../sim/tuning.ts';
 import { TOW_HEIGHT } from '../sim/world.ts';
 import { boardMesh } from './boardMesh.ts';
+import { Wardrobe } from './body/model.ts';
 import { ChaseCamera } from './camera.ts';
 import type { Dress, Showing } from './dress.ts';
 import { Film } from './film.ts';
@@ -92,15 +93,15 @@ export class View {
     reach.right = reach.top = 3;
     reach.near = 16;
     reach.far = 30;
-    sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.008;
+    sun.shadow.bias = -0.00017;
+    sun.shadow.normalBias = 0.003;
     things.add(sun, sun.target);
 
     const shape = buildBoard(surfing ? surfBoard(tuning) : tuning);
     this.surfer = new SurferFigure(this.renderer, shape, tuning.boardLength);
     this.ropeLength = tuning.ropeLength;
     this.tuning = tuning;
-    this.board = boardMesh(shape, tuning.boardLength, this.renderer, this.dressed.board);
+    this.board = boardMesh(shape, tuning.boardLength, this.renderer, this.dressed.board, Wardrobe.for(this.renderer).contact.soles);
     things.add(this.board, this.rider.group, this.surfer.group, this.tow.group, this.kite.group);
     nature.add(this.surfWave.mesh, this.water.mesh, this.sky.dome);
     flying.add(this.spray.wash, this.spray.fan.mesh, this.spray.drops, this.streaks.lines);
@@ -136,7 +137,7 @@ export class View {
       materials.add(part.material);
     });
     for (const material of materials) material.dispose();
-    this.board = boardMesh(shape, tuning.boardLength, this.renderer, this.dressed.board);
+    this.board = boardMesh(shape, tuning.boardLength, this.renderer, this.dressed.board, Wardrobe.for(this.renderer).contact.soles);
     this.film.things.add(this.board);
     this.sizeBoard(tuning);
   }
