@@ -199,7 +199,8 @@ export const SUIT_FRAGMENT = /* glsl */ `
         colour = mix(colour, browColour * (0.31 + 1.9 * grain), stubble);
       }
       float hairline = eye.y - 0.045 + 0.064 * smoothstep(-0.116, -0.064, d.x) + 0.056 * smoothstep(-0.043, 0.017, d.x);
-      float temple = line(d.x + 0.042 + d.y * 0.15, 0.013) * smoothstep(0.058, 0.072, q.z) * smoothstep(-0.012, 0.016, d.y);
+      float temple = line(d.x + 0.042 + d.y * 0.15, 0.011) * smoothstep(0.053, 0.066, q.z)
+        * smoothstep(-0.015, 0.019, d.y) * fade(0.018, 0.043, d.y);
       float sweep = p.z + (0.42 * sign(p.z) * smoothstep(0.01, 0.07, q.z)
         + (rider == 3 ? -0.63 : 0.39)) * d.y + 0.0027 * sin(152.0 * d.y + 12.0 * p.z);
       float strands = noise(vec3(sweep * 940.0, d.y * 70.0, 4.1));
@@ -209,18 +210,21 @@ export const SUIT_FRAGMENT = /* glsl */ `
         float edge = -0.68 + 0.52 * smoothstep(-0.78, -0.12, x) + 0.32 * smoothstep(0.28, 0.54, x)
           + 0.18 * smoothstep(0.59, 0.94, x);
         if (rider == 3) edge += (0.11 + 0.09 * smoothstep(0.26, 0.67, abs(ray.z))) * smoothstep(0.3, 0.8, x);
+        float angle = atan(p.z, d.x + 0.074);
+        edge += 0.033 * sin(15.0 * angle) + 0.018 * sin(29.0 * angle) - 0.041 * cos(7.0 * angle) * smoothstep(0.59, 0.94, x);
         hairline = eye.y + 0.023 + sin(edge) * length(vec3(d.x + 0.074, d.y - 0.023, p.z));
       }
-      float scalp = smoothstep(-0.007, 0.021, q.y - hairline + 0.008 * (strands - 0.5) + 0.014 * (patches - 0.5));
+      float scalp = smoothstep(-0.011, 0.024, q.y - hairline + 0.013 * (strands - 0.5) + 0.018 * (patches - 0.5));
       scalp *= 1.0 - smoothstep(0.077, 0.085, q.z) * fade(eye.y + 0.005, eye.y + 0.024, q.y);
-      vec3 roots = rider == 3 ? vec3(0.066, 0.055, 0.05) : browColour;
-      colour = mix(colour, roots, 0.94 * max(temple * (0.6 + 0.4 * noise(p * 700.0)), scalp));
+      vec3 roots = rider == 3 ? vec3(0.046, 0.032, 0.024) : browColour;
+      roots *= 0.61 + 0.75 * strands;
+      colour = mix(colour, roots, 0.94 * max(temple * (0.3 + 0.5 * noise(p * vec3(960.0, 110.0, 320.0))), scalp));
       float tZone = fade(0.01, 0.04, q.z) * front * fade(0.044, 0.075, abs(d.y));
       shine = 0.555 + 0.47 * grainShade - 0.056 * tZone + 0.28 * stubble - 0.04 * runs;
       if (d.y > -0.14) complexion(p, d, front, ear, socket, lips, dy, colour, shine, reliefHeight);
       shine = mix(shine, 1.0, max(crease, foldAtCorner));
       float underHair = max(scalp, smoothstep(-0.025, 0.001, q.y - hairline + 0.009 * (patches - 0.5)) * smoothstep(-0.059, -0.013, d.x));
-      colour *= 1.0 - 0.42 * underHair;
+      colour *= 1.0 - 0.35 * underHair;
       shine = mix(shine, 0.98, underHair);
     }
     // Tiny drops collect around stitches and below the collar. Some join and run.
