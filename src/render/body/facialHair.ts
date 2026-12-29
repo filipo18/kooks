@@ -29,7 +29,7 @@ export function facialHair({ full, joints, rider }: BodyFile): Tuft[] {
     b.fromBufferAttribute(position, ib).sub(a);
     c.fromBufferAttribute(position, ic).sub(a);
     const area = new Vector3().crossVectors(b, c).length() * 0.5;
-    const count = Math.floor(area * (short ? 210000 : 340000) + random());
+    const count = Math.floor(area * (short ? 235000 : 410000) + random());
     for (let j = 0; j < count; j++) {
       const t = Math.sqrt(random()), u = random() * t;
       const p = a.clone().addScaledVector(b, u).addScaledVector(c, t - u);
@@ -48,10 +48,14 @@ export function facialHair({ full, joints, rider }: BodyFile): Tuft[] {
         .addScaledVector(new Vector3().fromBufferAttribute(normal, ib), u)
         .addScaledVector(new Vector3().fromBufferAttribute(normal, ic), t - u).normalize();
       if (n.x < -0.25 || n.y > 0.45 || n.z * side < -0.15) continue;
-      const length = (short ? 0.0014 : lipHair ? 0.0054 : 0.0068) * (0.53 + random() * 0.72) * (0.38 + density * 0.62);
-      const direction = new Vector3(random() * 0.55 - 0.42, -1, side * (lipHair ? 0.93 : 0.23 * Math.sin(111 * z)) + 0.58 * (random() - 0.5));
-      direction.addScaledVector(n, (short ? 0.8 : 0.36) + random() * 0.52 - direction.dot(n)).normalize();
-      const width = (short ? 0.00017 : 0.00038) * (0.7 + 0.6 * random());
+      // Damp beard hair groups into small tufts. The longest ones break the jaw silhouette.
+      const jaw = 1 - smooth(y, -0.03, -0.008);
+      const tuft = Math.sin(415 * z + 260 * y + 1.8 * Math.sin(311 * p.x));
+      const length = (short ? 0.0016 : lipHair ? 0.0054 : 0.0068 + 0.004 * jaw)
+        * (0.56 + random() ** 2 * 0.88 + 0.14 * tuft) * (0.38 + density * 0.62);
+      const direction = new Vector3(random() * 0.55 - 0.42, -1, side * (lipHair ? 0.93 : 0.23 * Math.sin(111 * z) + 0.32 * tuft) + 0.58 * (random() - 0.5));
+      direction.addScaledVector(n, (short ? 0.8 : 0.4 + 0.23 * jaw) + random() * 0.52 - direction.dot(n)).normalize();
+      const width = (short ? 0.00016 : 0.00031) * (0.7 + 0.6 * random());
       tufts.push({ shifts: shiftsAt(full, ia, ib, ic, u, t - u), root: p, end: p.clone().addScaledVector(direction, length), out: n, width });
     }
   }

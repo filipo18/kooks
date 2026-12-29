@@ -3,6 +3,7 @@ import { BOUNCE } from '../shaders/bounce.ts';
 import { drawOnto } from '../drawOnto.ts';
 import { SUIT_FRAGMENT, SUIT_VERTEX } from '../shaders/suit.ts';
 import { skinDetails } from './dermis.ts';
+import type { Contact } from './contact.ts';
 import { WITH_SHORTS } from './bones.ts';
 import type { BodyFile } from './bodyFile.ts';
 
@@ -54,7 +55,7 @@ export function disposeSkin({ look, face }: Skin) {
 
 /** Rubber and skin share a material. The folds deepen where the joints bend. */
 export function suitMaterial(
-  body: BodyFile, pictures: Skin, bends: Bends, gaze: { value: Vector2 }, dry: { value: number }, wash: { value: Vector3 },
+  body: BodyFile, pictures: Skin, bends: Bends, gaze: { value: Vector2 }, dry: { value: number }, wash: { value: Vector3 }, contact: Contact,
 ): MeshStandardMaterial {
   const { look, slopes, face, relief } = pictures;
   const { scatter, detail } = skinDetails();
@@ -87,31 +88,35 @@ export function suitMaterial(
         uniform float bends[${WITH_SHORTS.length}];
         attribute vec2 kind;
         varying vec3 vRest;
-        varying float vBent, vSkin, vSuit, vThin, vCheek;`)
+        // Between samples, a value can run past its triangle and turn a pixel black. Centroid keeps it inside.
+        centroid varying float vBent, vSkin, vSuit, vThin, vCheek;`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
         vRest = position;
         vMapUv += max(0.0, kind.y) * gaze;
         // The small eye spheres give way to the separate irises and corneas up close.
         if (kind.y > 0.5 && dry > 0.0) transformed = vec3(0.0);
         vec3 face = vec3(position.xy, abs(position.z)) - socket;
-        float ear = smoothstep(0.043, 0.057, face.z) * (1.0 - smoothstep(0.021, 0.046, abs(face.y + 0.015)));
+        float ear = smoothstep(0.035, 0.048, face.z) * (1.0 - smoothstep(0.021, 0.046, abs(face.y + 0.015)));
         float nose = smoothstep(0.028, 0.046, face.x) * (1.0 - smoothstep(0.011, 0.022, abs(position.z)));
-        vThin = 0.52 * ear + 0.54 * nose * (1.0 - smoothstep(0.015, 0.03, abs(face.y + 0.036)));
+        vThin = 0.6 * ear + 0.65 * nose * (1.0 - smoothstep(0.015, 0.03, abs(face.y + 0.036)));
         vCheek = smoothstep(-0.122, -0.07, face.y) * (1.0 - smoothstep(-0.02, 0.02, face.y))
           * smoothstep(0.023, 0.054, abs(position.z)) * smoothstep(-0.06, 0.0, face.x);
         vSuit = smoothstep(-1.0, 1.0, kind.x);
         vSkin = (1.0 - smoothstep(-8.0, 0.0, kind.x)) * (1.0 - max(0.0, kind.y));
         vBent = skinWeight.x * bends[int(skinIndex.x)] + skinWeight.y * bends[int(skinIndex.y)] + skinWeight.z * bends[int(skinIndex.z)] + skinWeight.w * bends[int(skinIndex.w)];`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vBent, vSkin, vSuit, vThin, vCheek; uniform float dry, woven; uniform vec3 portrait, wash; uniform sampler2D scatter, detail, faceMap, faceSlopes;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest; centroid varying float vBent, vSkin, vSuit, vThin, vCheek; uniform float dry, woven; uniform vec3 portrait, wash; uniform sampler2D scatter, detail, faceMap, faceSlopes;')
       .replace('#include <map_fragment>', `
         vec4 look = texture2D(map, vMapUv);
         vec4 slopes = texture2D(normalMap, vNormalMapUv);
+        // Oil lies over the pores in patches, so read how shiny the skin is without its grain.
+        float evenShine = look.a;
         if (dry > 0.0) {
           vec2 uv = (vMapUv - portrait.xy) * portrait.z;
           vec2 edge = abs(uv - 0.5);
           float weight = vSkin * (1.0 - smoothstep(0.43, 0.49, max(edge.x, edge.y)));
           look = mix(look, texture2D(faceMap, uv), weight);
+          evenShine = mix(texture2D(map, vMapUv, 3.0).a, texture2D(faceMap, uv, 4.0).a, weight);
           slopes = mix(slopes, texture2D(faceSlopes, uv), weight);
         }
         diffuseColor.rgb *= pow(look.rgb, vec3(2.2));
@@ -127,7 +132,12 @@ export function suitMaterial(
         vec3 bounce = material.diffuseColor * skyFill * vec3(0.135, 0.13, 0.12) * (1.0 - 0.6 * up);
         #if NUM_DIR_LIGHTS == 1
           vec3 fill = material.diffuseColor * directionalLights[0].color * (0.026 + 0.005 * up);
-          bounce = mix(bounce, fill + (0.16 + 0.18 * up) * reflectedLight.indirectDiffuse, vSkin);
+          // Light that crosses the boundary of a shadow travels farther in
+          // red. Keep some warm light in the skin even under the chin.
+          float shade = 1.0 - smoothstep(-0.15, 0.54, broad);
+          vec3 warm = mix(vec3(1.0), vec3(1.1, 0.965, 0.91), shade);
+          bounce = mix(bounce, warm * fill + (0.12 + 0.18 * up) * reflectedLight.indirectDiffuse, vSkin);
+          reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.05, 0.98, 0.94), vSkin * shade);
         #endif
         #ifdef WET_FILM
           float sea = saturate(0.35 - 0.5 * n.y - 0.35 * n.x + 0.35 * wash.z);
@@ -147,7 +157,7 @@ export function suitMaterial(
           #endif
         #endif
         reflectedLight.indirectDiffuse += bounce;
-        reflectedLight.indirectSpecular *= 1.0 - vSkin * (0.49 - 0.21 * wet);`)
+        reflectedLight.indirectSpecular *= 1.0 - vSkin * (0.81 - 0.41 * wet);`)
       .replace('#include <roughnessmap_fragment>', `
         float wet = 1.0 - smoothstep(0.0, 0.23, dry);
         vec4 pores = texture2D(detail, vNormalMapUv * 35.0, -2.0 * dry) - 0.5;
@@ -158,7 +168,7 @@ export function suitMaterial(
           float streak = sin(phase);
           float flow = wash.x * (0.54 + 0.46 * streak) * (1.0 - smoothstep(0.5, 1.7, fwidth(phase)));
           float coat = saturate((0.57 - look.a) * 2.8 + 0.31 + flow);
-          float roughnessFactor = clamp(look.a + 0.25 * pores.a * vSkin - 0.066 * wet - 0.082 * coat * mix(1.0, wet, vSuit) + dry * vSuit, 0.27, 1.0);
+          float roughnessFactor = clamp(look.a + 0.36 * pores.a * vSkin - 0.066 * wet - 0.082 * coat * wet + dry * vSuit, 0.27, 1.0);
           diffuseColor.rgb *= 1.0 - vSuit * (0.04 + 0.06 * flow) - vSkin * (0.04 * wet + 0.07 * flow);
         #else
           float roughnessFactor = clamp(look.a + dry * vSuit + vSkin * (0.31 * pores.a - 0.09 * wet), 0.34 * vSkin, 1.0);
@@ -175,28 +185,40 @@ export function suitMaterial(
           spread += vec3(0.26, 0.48, 0.68) * (max(NL, 0.0) - max(broad, 0.0));
           vec3 diffuse = directLight.color * BRDF_Lambert(material.diffuseColor) * max(spread, 0.0);
           // The shadow map blocks the far surface of the ear, so use the incident sunlight here.
-          float through = vThin * smoothstep(0.0, 0.7, -broad) * (0.28 + 0.72 * saturate(dot(-L, geometryViewDir)));
-          diffuse += directionalLights[0].color * vec3(0.068, 0.018, 0.008) * through * sqrt(material.diffuseColor);
-          reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, diffuse, vSkin);
+          float through = vThin * smoothstep(-0.26, 0.61, -broad) * (0.53 + 0.47 * saturate(dot(-L, geometryViewDir)));
+          diffuse += directionalLights[0].color * vec3(0.072, 0.018, 0.007) * (1.0 - 0.55 * wet) * through * sqrt(material.diffuseColor);
+          #if NUM_SPOT_LIGHTS > 0
+            // Replace just the sun so the rim and reflected northern lights survive.
+            vec3 mirrored = F_Schlick(material.specularColor, material.specularF90, saturate(dot(geometryViewDir, normalize(L + geometryViewDir))));
+            reflectedLight.directDiffuse += vSkin * (diffuse - directLight.color * BRDF_Lambert(material.diffuseColor) * saturate(NL) * (1.0 - mirrored));
+          #else
+            reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, diffuse, vSkin);
+          #endif
           // Short down catches grazing light on the cheek.
           float fuzz = vCheek * pow2(1.0 - saturate(dot(nonPerturbedNormal, geometryViewDir)));
           reflectedLight.directDiffuse += directionalLights[0].color * sqrt(material.diffuseColor) * fuzz * dry * 0.24 * smoothstep(-0.45, 0.34, broad);
           // Share the reflected light between the skin and its smoother surface film.
-          float film = mix(0.07, 0.49, wet) * vSkin * (1.0 - smoothstep(0.38, 0.64, roughnessFactor));
-          reflectedLight.directSpecular *= 1.0 - vSkin * (0.4 - 0.18 * wet);
-          float alpha = mix(0.095, 0.052, wet);
+          float oil = 1.0 - smoothstep(0.35, 0.57, mix(evenShine, roughnessFactor, wet));
+          float film = mix(0.34, 0.49, wet) * vSkin * oil;
+          reflectedLight.directSpecular *= 1.0 - vSkin * mix(0.93, 0.52 - 0.33 * oil, wet);
+          float alpha = mix(0.17, 0.052, wet);
           #ifdef WET_FILM
-            film += (0.09 + 0.38 * coat) * vSuit * mix(0.08, 1.0, wet) * (1.0 - 0.6 * woven) + 0.12 * coat * vSkin;
-            alpha = mix(0.079, 0.16, vSuit) + min(radiusInv * 0.0014, 0.13);
+            film += (0.09 + 0.38 * coat) * vSuit * mix(0.08, 1.0, wet) * (1.0 - 0.6 * woven) + 0.12 * coat * vSkin * wet;
+            alpha = mix(mix(0.17, 0.079, wet), 0.16, vSuit) + min(radiusInv * 0.0014, 0.13);
           #endif
-          float NH = saturate(dot(geometryNormal, normalize(L + geometryViewDir)));
+          // On dry skin every pore would flash by itself and look like glitter, so the film lies smoother than the pores.
+          vec3 filmNormal = normalize(mix(nonPerturbedNormal, geometryNormal, mix(0.38, 1.0, max(wet, vSuit))));
+          float NH = saturate(dot(filmNormal, normalize(L + geometryViewDir)));
           float gloss = D_GGX(alpha, NH) * V_GGX_SmithCorrelated(alpha, saturate(NL), dotNVms);
           reflectedLight.directSpecular = mix(reflectedLight.directSpecular, directLight.color * (0.028 * gloss * saturate(NL)), film);
         #endif`)
       .replace('#include <normal_fragment_maps>', `
         slopes = slopes * 2.0 - 1.0;
-        slopes.xy += 0.29 * pores.xy * vSkin;
-        diffuseColor.rgb *= 1.0 + 0.27 * pores.z * vSkin;
+        float oiliness = 1.0 - smoothstep(0.4, 0.65, look.a);
+        // The neck has far fewer texels per centimetre than the face.
+        float grain = vSkin * (0.34 + 0.66 * smoothstep(1.59, 1.64, vRest.y));
+        slopes.xy += (0.32 + 0.04 * oiliness) * pores.xy * grain;
+        diffuseColor.rgb *= 1.0 + 0.4 * pores.z * grain;
         #ifdef WET_FILM
           slopes.zw *= 1.97;
           float crease = length(slopes.zw) * vBent;
@@ -204,6 +226,7 @@ export function suitMaterial(
           slopes.xy += flow * vec2(0.083, -0.107);
         #endif
         normal = normalize(tbn * normalize(vec3(slopes.xy + slopes.zw * vBent, 1.0)));`);
+    contact.light(shader);
   };
   return material;
 }

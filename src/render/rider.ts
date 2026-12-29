@@ -155,6 +155,10 @@ export class RiderFigure {
       model.gaze.value.set(eyes.x * 0.33 - 6 * pose.edge, eyes.y * 0.33).multiplyScalar(0.07 / 180);
       model.move(eyes.blink, false, this.face.react(pose, this.covered, this.fresh, dt));
     } else model.move(0);
+    if (pose.mode === 'riding') {
+      const { top, board } = ground;
+      model.contact.deck.value.set(top.x, top.y, top.z, -top.dot(board) - DECK);
+    }
     model.soak(pose, this.covered, this.fresh, dt);
     model.shorts?.follow(pose, ground.board, this.fresh, dt);
     model.hair.follow(model.head, ground.middle, pose.riderPos, this.fresh, dt);

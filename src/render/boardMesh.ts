@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Group, Mesh, MeshPhy
 import type { BoardShape } from '../sim/boardShape.ts';
 import { BOARD_IDS, type BoardId } from '../sim/surf/gear.ts';
 import { STANCE_CENTRE } from '../sim/world.ts';
+import { shadeDeck, type Contact } from './body/contact.ts';
 import { drawOnto } from './drawOnto.ts';
 import { BOARD_FRAGMENT, BOARD_VERTEX } from './shaders/board.ts';
 
@@ -210,7 +211,7 @@ function padShape(shape: BoardShape, length: number): BufferGeometry {
 }
 
 /** Foam and glass: reads the board's pictures, with a clear coat only where there is no wax. */
-function glass(renderer: WebGLRenderer, hull: BufferGeometry, board: BoardId, length: number): MeshPhysicalMaterial {
+function glass(renderer: WebGLRenderer, hull: BufferGeometry, board: BoardId, length: number, soles?: Contact['soles']): MeshPhysicalMaterial {
   const [look, slopes] = drawOnto(renderer, hull, BOARD_VERTEX, BOARD_FRAGMENT, {
     feet: { value: new Vector2(STANCE_CENTRE + 0.31, STANCE_CENTRE - 0.37) },
     design: { value: BOARD_IDS.indexOf(board) }, lengthM: { value: length },
@@ -223,6 +224,7 @@ function glass(renderer: WebGLRenderer, hull: BufferGeometry, board: BoardId, le
       .replace('#include <normal_fragment_maps>', 'normal = normalize(tbn * normalize(vec3(texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0, 1.0)));')
       .replace('#include <clearcoat_normal_fragment_begin>', 'vec3 clearcoatNormal = normal;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1.0 - smoothstep(0.3, 0.45, look.a);');
+    shadeDeck(shader, soles);
   };
   // Both maps belong to one framebuffer. Free it when switching boards.
   material.addEventListener('dispose', () => look.renderTarget?.dispose());
@@ -230,7 +232,7 @@ function glass(renderer: WebGLRenderer, hull: BufferGeometry, board: BoardId, le
 }
 
 /** Grooved foam. The grooves are worked out where they are seen, because they are only straight lines. */
-function foam(): MeshStandardMaterial {
+function foam(soles?: Contact['soles']): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ color: '#23282b', roughness: 0.78 });
   material.defines = { USE_UV: '' };
   material.onBeforeCompile = (shader) => {
@@ -245,12 +247,13 @@ function foam(): MeshStandardMaterial {
       vec3 alongX = normalize((du * b.y - dv * a.y) * sign(turn) + 1e-9), alongZ = normalize((dv * a.x - du * b.x) * sign(turn) + 1e-9);
       normal = normalize(normal + alongX * (dip.x + dip.y) + alongZ * (dip.x - dip.y));
       diffuseColor.rgb *= 1.0 - 0.5 * max(smoothstep(0.36, 0.5, abs(near.x)), smoothstep(0.36, 0.5, abs(near.y))) * blur;`);
+    shadeDeck(shader, soles);
   };
   return material;
 }
 
 /** A surfboard drawn from the same shape the physics uses. */
-export function boardMesh(shape: BoardShape, length: number, renderer: WebGLRenderer, board: BoardId = 'shortboard'): Group {
+export function boardMesh(shape: BoardShape, length: number, renderer: WebGLRenderer, board: BoardId = 'shortboard', soles?: Contact['soles']): Group {
   const group = new Group();
   const add = (geometry: BufferGeometry, material: MeshStandardMaterial) => {
     const mesh = new Mesh(geometry, material);
@@ -260,8 +263,8 @@ export function boardMesh(shape: BoardShape, length: number, renderer: WebGLRend
   };
   designs.set(shape, board);
   const hull = hullOf(shape, length);
-  add(hull, glass(renderer, hull, board, length));
-  if (hasPad(shape)) add(padShape(shape, length), foam());
+  add(hull, glass(renderer, hull, board, length, soles));
+  if (hasPad(shape)) add(padShape(shape, length), foam(soles));
   if (board === 'fish') {
     // The leash starts inside the swallow cut. Tie it to the deck with a loop over the edge.
     const x = -0.406 * length;

@@ -3,6 +3,7 @@ import { buildBoard, surfBoard } from '../sim/boardShape.ts';
 import type { Tuning } from '../sim/tuning.ts';
 import { TOW_HEIGHT } from '../sim/world.ts';
 import { boardMesh } from './boardMesh.ts';
+import { Wardrobe } from './body/model.ts';
 import { ChaseCamera } from './camera.ts';
 import type { Dress, Showing } from './dress.ts';
 import { Film } from './film.ts';
@@ -28,7 +29,7 @@ import { WaterLook } from './waterLook.ts';
 import { emptySample } from '../sim/water.ts';
 import { waveHeight } from '../sim/waves.ts';
 
-/** Never draw more than a 1080p screen's worth of pixels, however sharp the display is. */
+/** Cap the ride and the wide beach view at 1080p worth of pixels. */
 const MOST_PIXELS = 1920 * 1080;
 
 /** Draws the ride. It reads poses and never touches the physics. */
@@ -37,6 +38,8 @@ export class View {
   readonly chase = new ChaseCamera();
   private readonly surfWave: SurfWaveSurface;
   private readonly quality = new SurfQuality();
+  /** The menu draws a face up close, so it has to find for itself what the computer keeps up with. */
+  private readonly menuQuality = new SurfQuality();
   private readonly surfCamera = new SurfCamera();
   private readonly spray: SurfSpray;
   readonly film: Film;
@@ -66,6 +69,8 @@ export class View {
   private plain = false;
   private dressed: Dress = { rider: 'maya', board: 'shortboard', place: null };
   private readonly showroom: Showroom;
+  private rideRatio = 1;
+  private menuRatio = 1;
 
   constructor(canvas: HTMLCanvasElement, tuning: Tuning, surfing: boolean) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -92,15 +97,15 @@ export class View {
     reach.right = reach.top = 3;
     reach.near = 16;
     reach.far = 30;
-    sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.008;
+    sun.shadow.bias = -0.00017;
+    sun.shadow.normalBias = 0.003;
     things.add(sun, sun.target);
 
     const shape = buildBoard(surfing ? surfBoard(tuning) : tuning);
     this.surfer = new SurferFigure(this.renderer, shape, tuning.boardLength);
     this.ropeLength = tuning.ropeLength;
     this.tuning = tuning;
-    this.board = boardMesh(shape, tuning.boardLength, this.renderer, this.dressed.board);
+    this.board = boardMesh(shape, tuning.boardLength, this.renderer, this.dressed.board, Wardrobe.for(this.renderer).contact.soles);
     things.add(this.board, this.rider.group, this.surfer.group, this.tow.group, this.kite.group);
     nature.add(this.surfWave.mesh, this.water.mesh, this.sky.dome);
     flying.add(this.spray.wash, this.spray.fan.mesh, this.spray.drops, this.streaks.lines);
@@ -120,7 +125,12 @@ export class View {
   /** Draws a surfer and a board on the beach instead of the ride. */
   show(showing: Showing, dt: number): void {
     this.sky.shine(dt, this.chase.calm);
-    this.showroom.render(showing, dt);
+    this.menuQuality.look(dt);
+    const { pixels, fine: smooth } = this.menuQuality.step;
+    const fine = smooth && this.quality.step.fine;
+    const ratio = (fine ? this.menuRatio : this.rideRatio) * pixels;
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    this.showroom.render(showing, dt, fine, this.rideRatio * pixels);
   }
 
   /** A new board shape or rope length needs new drawings. */
@@ -136,7 +146,7 @@ export class View {
       materials.add(part.material);
     });
     for (const material of materials) material.dispose();
-    this.board = boardMesh(shape, tuning.boardLength, this.renderer, this.dressed.board);
+    this.board = boardMesh(shape, tuning.boardLength, this.renderer, this.dressed.board, Wardrobe.for(this.renderer).contact.soles);
     this.film.things.add(this.board);
     this.sizeBoard(tuning);
   }
@@ -148,12 +158,16 @@ export class View {
   /** Draws surf mode as lightly as it can. Otherwise it only leaves things out when the computer can't keep up. */
   lighter(on: boolean): void {
     this.quality.choose(on);
+    this.menuQuality.choose(on);
   }
 
   resize(): void {
     const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, Math.sqrt(MOST_PIXELS / (width * height))));
+    const limit = Math.sqrt(MOST_PIXELS / (width * height));
+    this.rideRatio = Math.min(window.devicePixelRatio, limit);
+    this.menuRatio = Math.min(window.devicePixelRatio, 2 * limit);
+    this.renderer.setPixelRatio(this.rideRatio);
     this.renderer.setSize(width, height, false);
     this.chase.camera.aspect = width / height;
     this.chase.camera.updateProjectionMatrix();
@@ -165,6 +179,7 @@ export class View {
   }
 
   render(pose: Pose, dt: number): void {
+    if (this.renderer.getPixelRatio() !== this.rideRatio) this.renderer.setPixelRatio(this.rideRatio);
     // The picture's zero moves along with the ride, because graphics cards lose precision far from it.
     const originX = Math.round(pose.boardPos[0] / 200) * 200;
     const restarted = pose.restarts !== this.restarts;

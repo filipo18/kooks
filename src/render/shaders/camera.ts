@@ -55,6 +55,10 @@ void main() {
 `;
 /** The camera: exposure, light spilling over from bright spots, and the curve of a photograph. */
 export const FINISH = /* glsl */ `
+#ifdef PORTRAIT
+uniform sampler2D portrait;
+uniform vec4 bounds;
+#endif
 uniform sampler2D picture;
 uniform sampler2D spill;
 uniform float exposure;
@@ -93,12 +97,15 @@ vec3 expose(vec3 centre) {
   float z = viewZ(uv);
   // A fast hand should still have fingers. Allow a longer streak out over the water.
   travel *= min(1.0, mix(3.0, 7.0, smoothstep(5.0, 12.0, z)) / pixels);
+  vec2 onward = 1.5 * travel / max(1e-6, length(travel * size));
   vec3 sum = centre;
   float weight = 1.0;
   for (int i = -2; i <= 2; i++) {
     if (i == 0) continue;
     vec2 offset = travel * (float(i) * 0.22);
-    float away = abs(viewZ(uv + offset) - z);
+    // The smoothed edge of a surface spreads a pixel past its depth. Look that much
+    // farther, or a bright edge leaves a dotted copy of itself on the water.
+    float away = max(abs(viewZ(uv + offset) - z), abs(viewZ(uv + offset + sign(float(i)) * onward) - z));
     float w = 1.0 - smoothstep(0.015 * z, 0.055 * z, away);
     sum += w * texture(picture, vUv + offset).rgb;
     weight += w;
@@ -112,6 +119,12 @@ void main() {
   vec3 c = textureOffset(picture, vUv, ivec2(0, 1)).rgb, d = textureOffset(picture, vUv, ivec2(0, -1)).rgb;
   vec3 low = min(colour, min(min(a, b), min(c, d))), high = max(colour, max(max(a, b), max(c, d)));
   colour = clamp(colour + (colour - 0.25 * (a + b + c + d)) * sharp, low, high);
+  #ifdef PORTRAIT
+    vec2 at = (vUv - bounds.xy) * bounds.zw;
+    vec2 edge = min(at, 1.0 - at);
+    float weight = smoothstep(0.0, 0.08, min(edge.x, edge.y));
+    if (weight > 0.0) colour = mix(colour, textureLod(portrait, at, 0.0).rgb, weight);
+  #endif
   if (shutter > 0.0) colour = expose(colour);
   if (spills > 0.5) colour = mix(colour, texture(spill, vUv).rgb * 0.2, 0.075);
   vec2 off = vUv - 0.5;

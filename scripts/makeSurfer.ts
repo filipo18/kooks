@@ -26,10 +26,10 @@ function portrait(rider: RiderId) {
   const origin = rider === 'noa' ? 'african' : 'caucasian';
   const expression = 'expression/units/' + origin + '/';
   const [muscle, slim, older, ideal, smile, squint] = {
-    maya: [0.6, 0.4, 0, 0.7, 0.19, 0.13],
-    teo: [0.84, 0.08, 0, 0.58, 0.17, 0.09],
-    noa: [0.68, 0.3, 0, 0.45, 0.21, 0.11],
-    sal: [0.52, 0.37, 0.72, 0.35, 0.18, 0.08],
+    maya: [0.6, 0.4, 0, 0.7, 0.34, 0.09],
+    teo: [0.84, 0.08, 0, 0.58, 0.3, 0.06],
+    noa: [0.68, 0.3, 0, 0.45, 0.35, 0.07],
+    sal: [0.52, 0.37, 0.72, 0.35, 0.29, 0.035],
   }[rider];
   const targets: [string, number][] = [];
   for (const [age, share] of [['young', 1 - older], ['old', older]] as const) {
@@ -59,16 +59,43 @@ function portrait(rider: RiderId) {
       ['mouth/mouth-laugh-lines-in', 0.25], ['mouth/mouth-scale-horiz-incr', 0.19]],
   };
   const side = rider === 'teo' || rider === 'noa' ? 'r' : 'l';
-  targets.push(...shape[rider], ['asym/asym-nose-1-' + side, 0.17], ['asym/asym-jaw-2-' + side, 0.11],
-    ['asym/asym-cheek-1-' + side, 0.14], ['mouth/mouth-angles-up', 0.15],
-    [expression + 'mouth-corner-puller', smile], [expression + 'eyebrows-left-extern-up', 0.08],
+  targets.push(...shape[rider], ['asym/asym-nose-1-' + side, 0.27], ['asym/asym-jaw-2-' + side, 0.18],
+    ['asym/asym-cheek-1-' + side, 0.28], ['asym/asym-mouth-1-' + side, 0.33], ['mouth/mouth-angles-up', 0.26],
+    [expression + 'mouth-corner-puller', smile], [expression + 'eyebrows-left-extern-up', 0.16],
     [expression + 'eye-left-slit', squint], [expression + 'eye-right-slit', squint + 0.04]);
   for (const s of ['l', 'r']) {
-    targets.push(['cheek/' + s + '-cheek-bones-incr', rider === 'maya' ? 0.36 : rider === 'noa' ? 0.46 : 0.27],
-      ['cheek/' + s + '-cheek-volume-incr', rider === 'noa' ? 0.23 : 0.04], ['eyes/' + s + '-eye-bag-incr', 0.28 * older],
+    targets.push(['cheek/' + s + '-cheek-bones-incr', rider === 'maya' ? 0.44 : rider === 'noa' ? 0.49 : 0.35],
+      ['cheek/' + s + '-cheek-volume-incr', (woman ? 0.27 : 0.13) + (side === s ? 0.055 : 0)], ['eyes/' + s + '-eye-bag-incr', 0.09 + 0.35 * older],
       ['eyes/' + s + '-eye-corner2-up', woman ? 0.17 : 0]);
   }
   return { targets, expression };
+}
+
+// Estimate the share of the sky hidden by the nearby face, including the
+// opposite side of a fold. Each triangle stands for a disc of the same area.
+function faceShade(points: Point[], index: number[], v: P[], normal: P[], throat: number) {
+  const discs: { centre: P; out: P; radius2: number }[] = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const a = points[index[t]], b = points[index[t + 1]], c = points[index[t + 2]];
+    if (a.part !== 0 || v[a.p][1] < throat) continue;
+    const first = v[a.p], second = v[b.p], third = v[c.p];
+    const area = cross(sub(second, first), sub(third, first));
+    discs.push({ centre: lerp(lerp(first, second, 0.5), third, 1 / 3), out: unit(area), radius2: Math.hypot(...area) / (2 * Math.PI) });
+  }
+  return (i: number) => {
+    const p = v[i];
+    if (p[1] < throat) return 1;
+    let obscured = 0;
+    for (const { centre, out, radius2 } of discs) {
+      const d = sub(centre, p);
+      const r2 = dot(d, d);
+      if (r2 > 0.08 ** 2 || r2 < 1e-10) continue;
+      const facing = dot(d, normal[i]), back = -dot(d, out);
+      if (facing <= 0 || back <= 0) continue;
+      obscured += facing * back / r2 * radius2 / (radius2 + r2) * (1 - r2 / 0.08 ** 2);
+    }
+    return 1 - smooth(throat, throat + 0.034, p[1]) * Math.min(0.82, obscured * 1.15);
+  };
 }
 
 /** Wrist clearance, rise at the side of the thigh and collar height, m. */
@@ -145,6 +172,16 @@ async function make(rider: RiderId) {
   joints.corner = v[442];
   joints.lid = v[1];
   joints.lower = v[44];
+  // Bring the resting lips together along the rising corners. Leave the
+  // outside of each lip full and let the expression shapes part them again.
+  for (const i of inBody) {
+    const [x, y, z] = v[i];
+    const across = Math.abs(z) / joints.corner[2];
+    const seam = joints.lip[1] + (joints.corner[1] - joints.lip[1]) * across ** 2;
+    const dy = y - seam;
+    const press = smooth(1, 0.52, across) * smooth(0.009, 0.0015, Math.abs(dy)) * smooth(-0.02, -0.01, x - joints.lip[0]);
+    v[i][1] -= press * Math.max(-0.0014, Math.min(0.0014, dy)) * 0.91;
+  }
   if (rider === 'maya') {
     // Narrow the jaw below the cheekbones, keeping the ears and mouth in place.
     for (const i of inBody) {
@@ -243,7 +280,8 @@ async function make(rider: RiderId) {
     if (has(/^(neck\d|head|chest|clavicle.)$/)) {
       // The collar slopes down to the throat.
       const way = unit([0.42, 1, 0]);
-      inside = Math.min(inside, COLLAR - dot(sub(p, joints.neck1), way));
+      const throat = rider === 'sal' ? 0.013 * smooth(0, 0.062, p[0] - joints.neck1[0]) : 0;
+      inside = Math.min(inside, COLLAR - throat - dot(sub(p, joints.neck1), way));
       // Keep the head in the four strongest influences all around the collar.
       const collar = smooth(0.055, 0.021, Math.abs(inside)) * smooth(0.12, 0.07, Math.abs(p[2]));
       for (const name of ['clavicleL', 'clavicleR']) {
@@ -631,6 +669,7 @@ async function make(rider: RiderId) {
   const kind = new Int8Array(count * 2);
   const shapes = expressions.map((): number[] => []);
   const shadow = new Uint8Array(count);
+  const visible = faceShade(points, index, v, normal, joints.neck1[1] - 0.04);
   // Upper and lower rims from the tear duct outwards, right eye then left.
   const rim = [102, 60, 57, 54, 1, 0, 6, 9, 12, 15, 18, 72, 53, 50, 47, 44, 41, 36, 33, 30, 27, 24];
   const lashes = [0, 6784].flatMap((side) => rim.map((id) => points.findIndex(({ p }) => p === id + side)));
@@ -642,7 +681,8 @@ async function make(rider: RiderId) {
     // Small hollows that a screen space shadow misses, especially in the face and between fingers.
     let hollow = 0;
     if (which === 0 && near[p]) for (const j of near[p]) hollow += dot(normal[p], unit(sub(v[j], v[p]))) / near[p].size;
-    shadow[i] = 255 * Math.max(0.25, Math.min(1, 1 - 1.75 * hollow));
+    const sky = which === 0 && near[p] ? visible(p) : 1;
+    shadow[i] = 255 * sky * Math.max(0.25, Math.min(1, 1 - 1.75 * hollow));
     v[p].forEach((x, k) => (place[i * 3 + k] = Math.round(x * 16000)));
     u.forEach((x, k) => (picture[i * 2 + k] = Math.round(x * 65535)));
     const top = (which === 1 ? [['head', 1] as [string, number]] : [...weights[p]]).sort((a, b) => b[1] - a[1]).slice(0, 4);

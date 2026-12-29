@@ -121,7 +121,7 @@ export class WaterSurface {
     this.uniforms = {
       ...look.uniforms, ...wakes.uniforms, seaWaves, seaWavesBefore, seaCentre, seaFrom: { value: new Vector2() },
       // There is no wave, so nothing stands in its shade, and the break is far away.
-      unit: { value: 1 }, baked: { value: 0 }, heaps: { value: 1 }, turns: { value: new Vector3(...TURNS) }, veil: { value: 0 }, veilAt: { value: new Vector3() },
+      roofMap: { value: null }, unit: { value: 1 }, baked: { value: 0 }, heaps: { value: 1 }, turns: { value: new Vector3(...TURNS) }, veil: { value: 0 }, veilAt: { value: new Vector3() },
     };
     this.mesh = new Mesh(discGeometry(), new ShaderMaterial({ glslVersion: GLSL3, vertexShader: SEA_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: this.uniforms }));
     this.mesh.frustumCulled = false;
