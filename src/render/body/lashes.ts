@@ -132,7 +132,7 @@ export function eyelashes(body: BodyFile) {
   // Share the lashes' coverage and expression shapes so short whiskers soften into the jaw.
   for (const { root, end, out, width, shifts } of facialHair(body)) {
     const across = end.clone().sub(root).cross(out).setLength(width);
-    const tint = rider === 'sal' ? (random() < 0.46 ? 0x9c8872 : 0x43332a) : 0x362319;
+    const tint = rider === 'sal' ? (random() < 0.46 ? 0x7f6e5d : 0x43332a) : 0x362319;
     const colour = new Color(tint).multiplyScalar(0.59 + random());
     strand(colour, across, (t, shape) => shape ? shifts[shape - 1] : root.clone().lerp(end, t));
   }

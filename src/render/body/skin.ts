@@ -75,6 +75,8 @@ export function suitMaterial(
     shader.uniforms.gaze = gaze;
     shader.uniforms.dry = dry;
     shader.uniforms.wash = wash;
+    // Board shorts are thin cloth. The suits are rubber and keep more of a wet shine.
+    shader.uniforms.woven = { value: body.rider === 'teo' ? 1 : 0 };
     // Only the full mesh has face shapes. The simple ride keeps the original lighting.
     if (shader.morphTargets) shader.fragmentShader = '#define WET_FILM\n' + shader.fragmentShader;
     shader.vertexShader = shader.vertexShader
@@ -101,7 +103,7 @@ export function suitMaterial(
         vSkin = (1.0 - smoothstep(-8.0, 0.0, kind.x)) * (1.0 - max(0.0, kind.y));
         vBent = skinWeight.x * bends[int(skinIndex.x)] + skinWeight.y * bends[int(skinIndex.y)] + skinWeight.z * bends[int(skinIndex.z)] + skinWeight.w * bends[int(skinIndex.w)];`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vBent, vSkin, vSuit, vThin, vCheek; uniform float dry; uniform vec3 portrait, wash; uniform sampler2D scatter, detail, faceMap, faceSlopes;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vBent, vSkin, vSuit, vThin, vCheek; uniform float dry, woven; uniform vec3 portrait, wash; uniform sampler2D scatter, detail, faceMap, faceSlopes;')
       .replace('#include <map_fragment>', `
         vec4 look = texture2D(map, vMapUv);
         vec4 slopes = texture2D(normalMap, vNormalMapUv);
@@ -114,7 +116,9 @@ export function suitMaterial(
         }
         diffuseColor.rgb *= pow(look.rgb, vec3(2.2));
         float wetPatch = vSuit * (1.0 - smoothstep(0.36, 0.65, look.a));
-        diffuseColor.rgb *= 1.0 - 0.12 * wetPatch * (1.0 - dry / 0.235);`)
+        diffuseColor.rgb *= 1.0 - 0.12 * wetPatch * (1.0 - dry / 0.235);
+        // The soft light on the beach lifts the dye, so hold it down there.
+        diffuseColor.rgb *= 1.0 - 0.3 * vSuit * dry / 0.235;`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         ${BOUNCE}
         // Leave the sky's colour in the shadows, especially under the lip of a wave.
@@ -139,7 +143,7 @@ export function suitMaterial(
           reflectedLight.indirectSpecular += reflected * (0.02 + 0.76 * edge) * (1.0 - 0.81 * cloth) * (0.31 + 0.69 * coat) * wet;
           #if NUM_DIR_LIGHTS == 1
             float rim = edge * smoothstep(-0.15, 0.64, NL);
-            reflectedLight.directSpecular += directLight.color * rim * (0.014 + 0.078 * coat) * (0.31 + 0.69 * wet);
+            reflectedLight.directSpecular += directLight.color * rim * (0.014 + 0.078 * coat) * (0.31 + 0.69 * wet) * (1.0 - vSuit * (0.7 * woven + 0.6 * (1.0 - wet) * (1.0 - woven)));
           #endif
         #endif
         reflectedLight.indirectDiffuse += bounce;
@@ -154,7 +158,7 @@ export function suitMaterial(
           float streak = sin(phase);
           float flow = wash.x * (0.54 + 0.46 * streak) * (1.0 - smoothstep(0.5, 1.7, fwidth(phase)));
           float coat = saturate((0.57 - look.a) * 2.8 + 0.31 + flow);
-          float roughnessFactor = clamp(look.a + 0.25 * pores.a * vSkin - 0.066 * wet - 0.082 * coat, 0.27, 1.0);
+          float roughnessFactor = clamp(look.a + 0.25 * pores.a * vSkin - 0.066 * wet - 0.082 * coat * mix(1.0, wet, vSuit) + dry * vSuit, 0.27, 1.0);
           diffuseColor.rgb *= 1.0 - vSuit * (0.04 + 0.06 * flow) - vSkin * (0.04 * wet + 0.07 * flow);
         #else
           float roughnessFactor = clamp(look.a + dry * vSuit + vSkin * (0.31 * pores.a - 0.09 * wet), 0.34 * vSkin, 1.0);
@@ -182,7 +186,7 @@ export function suitMaterial(
           reflectedLight.directSpecular *= 1.0 - vSkin * (0.4 - 0.18 * wet);
           float alpha = mix(0.095, 0.052, wet);
           #ifdef WET_FILM
-            film += (0.09 + 0.38 * coat) * vSuit + 0.12 * coat * vSkin;
+            film += (0.09 + 0.38 * coat) * vSuit * mix(0.08, 1.0, wet) * (1.0 - 0.6 * woven) + 0.12 * coat * vSkin;
             alpha = mix(0.079, 0.16, vSuit) + min(radiusInv * 0.0014, 0.13);
           #endif
           float NH = saturate(dot(geometryNormal, normalize(L + geometryViewDir)));

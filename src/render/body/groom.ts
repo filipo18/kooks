@@ -43,7 +43,7 @@ export function groom(body: BodyFile) {
       for (let k = 0; k < knots; k++) {
         const t = k / (knots - 1);
         const y = 0.073 - t * ((side > 0 ? 0.073 : 0.037) + 0.011 * spread);
-        const z = (side > 0 ? 0.04 : 0.045) + 0.03 * t - 0.009 * Math.sin(6.28 * t + 0.4 * spread) + 0.002 * spread;
+        const z = (side > 0 ? 0.04 : 0.045) + 0.03 * t - 0.003 * Math.sin(4.1 * t + spread) + 0.002 * spread;
         const x = 0.04 - 3.8 * (y - 0.018) ** 2 - 7.5 * z * z - 0.006 * t;
         path[start + k].set(joints.eyeR.x + x, joints.eyeR.y + y, side * z);
       }

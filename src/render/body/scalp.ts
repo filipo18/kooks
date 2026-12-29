@@ -55,7 +55,7 @@ export function sweep(body: BodyFile) {
     const front = smooth(x, 0.2, 0.91);
     const clump = Math.sin(a * 31 + Math.sin(17 * a) + 1.8 * Math.cos(9 * a));
     const edge = -0.68 + 0.52 * smooth(x, -0.78, -0.12) + 0.32 * smooth(x, 0.28, 0.54)
-      + 0.18 * smooth(x, 0.59, 0.94) + (tied ? 0 : 0.11 + 0.09 * smooth(Math.abs(z), 0.26, 0.67))
+      + 0.18 * smooth(x, 0.59, 0.94) + (tied ? 0 : (0.11 + 0.09 * smooth(Math.abs(z), 0.26, 0.67)) * smooth(x, 0.3, 0.8))
       + 0.031 * Math.sin(15 * a) + 0.021 * Math.sin(29 * a) + 0.05 * Math.sin(2.71 * l);
     const root = new Vector3(x * Math.cos(edge), Math.sin(edge), z * Math.cos(edge));
     const arc = Math.acos(root.dot(end));
@@ -73,6 +73,6 @@ export function sweep(body: BodyFile) {
       const rise = (lift + (l >= BREAK_END ? 0.001 : 0)) * smooth(t, 0, 0.19);
       path[l * knots + k] = surface(ray, rise);
     }
-    return 0.68 + 0.31 * clump + 0.18 * Math.sin(11 * a);
+    return 0.82 + 0.1 * clump + 0.06 * Math.sin(11 * a);
   };
 }

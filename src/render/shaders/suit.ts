@@ -208,12 +208,12 @@ export const SUIT_FRAGMENT = /* glsl */ `
         float x = ray.x / max(0.01, length(ray.xz));
         float edge = -0.68 + 0.52 * smoothstep(-0.78, -0.12, x) + 0.32 * smoothstep(0.28, 0.54, x)
           + 0.18 * smoothstep(0.59, 0.94, x);
-        if (rider == 3) edge += 0.11 + 0.09 * smoothstep(0.26, 0.67, abs(ray.z));
+        if (rider == 3) edge += (0.11 + 0.09 * smoothstep(0.26, 0.67, abs(ray.z))) * smoothstep(0.3, 0.8, x);
         hairline = eye.y + 0.023 + sin(edge) * length(vec3(d.x + 0.074, d.y - 0.023, p.z));
       }
       float scalp = smoothstep(-0.007, 0.021, q.y - hairline + 0.008 * (strands - 0.5) + 0.014 * (patches - 0.5));
       scalp *= 1.0 - smoothstep(0.077, 0.085, q.z) * fade(eye.y + 0.005, eye.y + 0.024, q.y);
-      vec3 roots = rider == 3 ? vec3(0.1, 0.085, 0.08) : browColour;
+      vec3 roots = rider == 3 ? vec3(0.066, 0.055, 0.05) : browColour;
       colour = mix(colour, roots, 0.94 * max(temple * (0.6 + 0.4 * noise(p * 700.0)), scalp));
       float tZone = fade(0.01, 0.04, q.z) * front * fade(0.044, 0.075, abs(d.y));
       shine = 0.555 + 0.47 * grainShade - 0.056 * tZone + 0.28 * stubble - 0.04 * runs;

@@ -66,8 +66,8 @@ function locks(body: BodyFile) {
       position.setXYZ(vertex, edge.x, edge.y, edge.z);
       let alpha = coverage;
       if (rider === 'sal' && edge.x > joints.eyeR.x - 0.045) {
-        const recess = 0.65 * Math.max(0, Math.abs(edge.z) - 0.031) - 0.62 * Math.min(edge.x - joints.eyeR.x, 0);
-        alpha *= Math.min(1, Math.max(0, (edge.y - joints.eyeR.y + recess - 0.065) / 0.013)) ** 2;
+        const recess = 0.65 * Math.max(0, Math.abs(edge.z) - 0.031) - 0.95 * Math.min(edge.x - joints.eyeR.x, 0);
+        alpha *= Math.min(1, Math.max(0, (edge.y - joints.eyeR.y + recess - 0.063) / 0.018)) ** 2;
       }
       edge.copy(out).addScaledVector(across, 0.21 * sign).normalize();
       normal.setXYZ(vertex, edge.x, edge.y, edge.z);
@@ -101,7 +101,7 @@ function locks(body: BodyFile) {
     if (wisp && !temple && !escaped && !coil) continue;
     const single = l >= BREAK_END && !wisp;
     const tile = temple ? 2 : escaped ? 3 : picture(l, extra, coil, tail, single);
-    const wide = WIDTH[tile] * (temple ? 0.31 : escaped ? 0.68 : flat && !tail ? 0.7 : 1) * (0.59 + random() * 0.76);
+    const wide = WIDTH[tile] * (temple ? 0.12 : escaped ? 0.68 : flat && !tail ? 0.7 : 1) * (0.59 + random() * 0.76);
     const brightness = (0.78 + random() * 0.39) * (tail ? 0.92 : tones[l]);
     const layer = extra ? 0.94 : tail ? 0.82 : l < BASE_END ? 0.45 : l < BODY_END ? 0.8 : 1;
     const exposure = (!wisp ? layer : escaped ? 0.61 : 0.42) * (coil ? 0.6 : 1);
@@ -193,7 +193,7 @@ function locks(body: BodyFile) {
   return { portrait, ride, plain: plain * 6 };
 }
 
-const colour = { maya: '#dbb97f', teo: '#583f30', noa: '#302827', sal: '#aaa6a0' };
+const colour = { maya: '#dfb688', teo: '#583f30', noa: '#302827', sal: '#aaa6a0' };
 
 function hairMaterial(body: BodyFile, wet: { value: number }) {
   const map = new DataTexture(body.hair.strands ?? null, TILE * TILES, HEIGHT);
