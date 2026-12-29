@@ -101,7 +101,6 @@ export class Model {
     const { full, beforeTeeth } = this.body;
     full.setDrawRange(0, shapes[2] + shapes[4] > 0.16 ? full.index!.count : beforeTeeth);
     this.lashes.morphTargetInfluences = shapes;
-    if (beach) this.hair.beard(shapes);
     const { lid, lower } = this.body.joints;
     this.opening.value = (lid.y - lower.y) * (0.45 - closed * 0.8) * 1000 + shapes[5] * 2.6;
   }

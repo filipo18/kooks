@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshStandardMaterial, Vector3 } from 'three';
-import { shiftsAt } from './facialHair.ts';
+import { facialHair, shiftsAt } from './facialHair.ts';
 import { ESCAPES, FLY_END, LOCKS, TIE } from './ponytail.ts';
 import type { BodyFile } from './bodyFile.ts';
 
@@ -57,7 +57,7 @@ export function eyelashes(body: BodyFile) {
   const long = body.rider === 'maya' || body.rider === 'noa';
   let seed = 193;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const strand = (colour: Color, width: Vector3, path: (t: number, shape: number) => Vector3) => {
+  const strand = (colour: Color, width: Vector3, path: (t: number, shape: number) => Vector3, coverage = 1) => {
     const a = points.length / 3;
     for (const t of [0, 0.53, 1]) {
       const p = path(t, 0), shifts = shapes.map((_, i) => path(t, i + 1));
@@ -65,7 +65,7 @@ export function eyelashes(body: BodyFile) {
         const w = side * (1 - 0.62 * t);
         points.push(p.x + width.x * w, p.y + width.y * w, p.z + width.z * w);
         shifts.forEach((d, i) => shapes[i].push(d.x, d.y, d.z));
-        colours.push(colour.r, colour.g, colour.b);
+        colours.push(colour.r, colour.g, colour.b, coverage);
       }
     }
     index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2, a + 2, a + 3, a + 4);
@@ -109,7 +109,7 @@ export function eyelashes(body: BodyFile) {
   }
   // Fine hairs start just below the last row of locks and curl back into them.
   const { hair, joints, rider } = body;
-  const roots = new Color(({ maya: 0x805531, teo: 0x52342a, noa: 0x382221, sal: 0x736359 })[rider]);
+  const roots = new Color(({ maya: 0x805531, teo: 0x39251d, noa: 0x382221, sal: 0x736359 })[rider]);
   const still = new Vector3();
   const end = rider === 'maya' ? LOCKS - ESCAPES : LOCKS;
   for (let l = FLY_END; l < end; l++) {
@@ -118,19 +118,27 @@ export function eyelashes(body: BodyFile) {
     const out = root.clone().sub(joints.scalp).normalize();
     const back = rider === 'maya' ? new Vector3(...TIE).sub(root) : new Vector3(-0.65, 1, 0.25);
     const up = back.projectOnPlane(out).normalize();
+    if (rider === 'maya' || rider === 'sal') up.applyAxisAngle(out, rider === 'maya' ? -0.37 : 0.44);
     const side = new Vector3().crossVectors(up, out);
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < 26; i++) {
       const length = 0.01 + 0.014 * random();
       const arc = (random() - 0.5) * (rider === 'noa' ? 0.013 : 0.0045);
       const start = root.clone().addScaledVector(side, (random() - 0.5) * 0.012).addScaledVector(up, 0.003 - 0.012 * random() ** 1.7);
-      const width = side.clone().multiplyScalar(0.000075 + 0.000105 * random());
+      const width = side.clone().multiplyScalar(0.000083 + 0.000092 * random());
       strand(roots, width, (t, shape) => shape ? still : start.clone().addScaledVector(up, length * t)
-        .addScaledVector(side, arc * Math.sin(t * 3.1)).addScaledVector(out, 0.0014 * Math.sin(t * 2.7) - 0.00032));
+        .addScaledVector(side, arc * Math.sin(t * 3.1)).addScaledVector(out, 0.0014 * Math.sin(t * 2.7) - 0.00032), rider === 'teo' ? 0.22 : 0.72);
     }
+  }
+  // Share the lashes' coverage and expression shapes so short whiskers soften into the jaw.
+  for (const { root, end, out, width, shifts } of facialHair(body)) {
+    const across = end.clone().sub(root).cross(out).setLength(width);
+    const tint = rider === 'sal' ? (random() < 0.46 ? 0x9c8872 : 0x43332a) : 0x362319;
+    const colour = new Color(tint).multiplyScalar(0.59 + random());
+    strand(colour, across, (t, shape) => shape ? shifts[shape - 1] : root.clone().lerp(end, t));
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
-  geometry.setAttribute('color', new BufferAttribute(new Float32Array(colours), 3));
+  geometry.setAttribute('color', new BufferAttribute(new Float32Array(colours), 4));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   geometry.morphAttributes.position = shapes.map(shape => new BufferAttribute(new Float32Array(shape), 3));
@@ -138,6 +146,7 @@ export function eyelashes(body: BodyFile) {
   const mesh = new Mesh(geometry, new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide, transparent: true, opacity: 0.46, depthWrite: false, forceSinglePass: true }));
   mesh.material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      outgoingLight = min(outgoingLight, diffuseColor.rgb * 1.6);
       #if NUM_POINT_LIGHTS > 0
         outgoingLight = mix(outgoingLight, diffuseColor.rgb * vec3(0.13, 0.17, 0.24), 0.94);
       #endif

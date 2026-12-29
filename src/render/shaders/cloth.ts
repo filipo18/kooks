@@ -73,21 +73,29 @@ export const CLOTH = /* glsl */ `
       vec3 axis = normalize(hand - shoulder);
       vec3 r = q - elbow;
       d = dot(r, axis) + 0.35 * r.x - 0.24 * r.z;
-      float inner = smoothstep(-0.02, 0.026, r.x - 0.65 * r.z);
-      h = inner * (0.005 * tuck(d, 0.011) + 0.0038 * tuck(d - 0.032 + 0.35 * r.z, 0.008)
-        + 0.003 * tuck(d + 0.038 - 0.27 * r.x, 0.009));
+      float inner = 0.28 + 0.72 * smoothstep(-0.034, 0.026, r.x - 0.48 * r.z);
+      h = inner * (0.007 * tuck(d, 0.015) + 0.0048 * tuck(d - 0.036 + 0.35 * r.z, 0.011)
+        + 0.0045 * tuck(d + 0.041 - 0.27 * r.x, 0.012));
       vec3 pit = q - shoulder;
-      h += (0.0045 * tuck(pit.y + 0.087 + 0.58 * pit.z, 0.011) + 0.003 * tuck(pit.y + 0.117 + 0.8 * pit.z, 0.01))
+      h += (0.006 * tuck(pit.y + 0.073 + 0.47 * pit.z, 0.013) + 0.0045 * tuck(pit.y + 0.106 + 0.8 * pit.z, 0.011))
         * fade(0.04, 0.105, abs(pit.z));
     } else {
+      vec3 pit = q - shoulder;
+      d = pit.y + 0.09 - 0.37 * pit.z - 0.32 * abs(pit.x);
+      h += (0.005 * tuck(d, 0.015) + 0.003 * tuck(d + 0.032 + 0.17 * pit.z, 0.011))
+        * smoothstep(0.071, 0.16, q.z) * fade(0.11, 0.19, abs(pit.y));
       vec3 k = q - knee;
       d = k.y - 0.25 * k.z;
-      h = fade(-0.027, 0.024, k.x) * (0.006 * tuck(d, 0.013) + 0.004 * tuck(d - 0.04 + 0.43 * k.z, 0.011)
+      h += fade(-0.027, 0.024, k.x) * (0.006 * tuck(d, 0.013) + 0.004 * tuck(d - 0.04 + 0.43 * k.z, 0.011)
         + 0.0047 * tuck(d + 0.046 - 0.14 * k.z, 0.013));
       d = q.y - hip.y + 0.48 * q.z;
       h += smoothstep(0.025, 0.112, q.x) * smoothstep(0.015, 0.087, q.z) * (0.006 * tuck(d - 0.015, 0.016) + 0.0036 * tuck(d + 0.047 - q.z * 0.25, 0.011));
-      d = q.y - 1.106 - q.x * 0.22;
-      h += smoothstep(0.04, 0.134, q.z) * (0.004 * tuck(d + 0.036, 0.01) + 0.0048 * tuck(d - 0.005 + q.x * 0.23, 0.012)
+      d = q.y - hip.y - 0.167 - 0.21 * q.x + 0.014 * sin(28.0 * p.z);
+      float side = smoothstep(0.024, 0.126, q.z);
+      h += (0.0035 * tuck(d + 0.072 + 0.3 * q.x, 0.013) + 0.004 * tuck(d - 0.08 - 0.32 * q.z, 0.014)) * side;
+      h += 0.006 * tuck(q.y - hip.y - 0.014 + 0.45 * q.x + 0.13 * p.z, 0.016) * side;
+      d += 0.013 * sin(15.0 * q.x);
+      h += (0.19 + 0.81 * side) * (0.005 * tuck(d + 0.036, 0.013) + 0.0056 * tuck(d - 0.005 + q.x * 0.23, 0.015)
         + 0.0028 * tuck(d - 0.051, 0.011));
     }
     return h * smoothstep(0.007, 0.032, inside);
@@ -96,8 +104,8 @@ export const CLOTH = /* glsl */ `
   vec4 fabric(vec3 p, float inside, float runs) {
     vec3 q = body(p);
     vec2 s = seam(q);
-    vec3 dye = rider == 0 ? vec3(0.215, 0.014, 0.037) : rider == 1 ? vec3(0.021, 0.047, 0.073)
-      : rider == 2 ? vec3(0.008, 0.165, 0.16) : vec3(0.019, 0.025, 0.035);
+    vec3 dye = rider == 0 ? vec3(0.252, 0.012, 0.034) : rider == 1 ? vec3(0.021, 0.047, 0.073)
+      : rider == 2 ? vec3(0.006, 0.19, 0.17) : vec3(0.019, 0.025, 0.035);
     vec3 colour = dye;
     float panel = 0.0;
     if (rider == 1) {
@@ -109,7 +117,7 @@ export const CLOTH = /* glsl */ `
       float arm = smoothstep(-0.002, 0.002, sleeve(q));
       float side = step(0.085, q.z) * step(0.0, belt(q)) * step(abs(sidePanel(q) + 0.0525), 0.0525);
       panel = mix(side, 0.56, arm);
-      colour *= mix(1.0 - 0.62 * side, rider == 2 ? 0.39 : 0.63, arm);
+      colour *= mix(1.0 - 0.49 * side, rider == 2 ? 0.57 : 0.74, arm);
       if (q.x > 0.02 && arm < 0.5 && yoke(q) > 0.0) {
         colour *= 0.72;
         panel = 0.85;
@@ -129,7 +137,7 @@ export const CLOTH = /* glsl */ `
     colour = mix(colour, dye * 0.49, fade(binding - 0.001, binding, inside));
     colour *= 1.0 - 0.25 * line(inside - binding + 0.004, 0.0012);
     float wet = smoothstep(0.38, 0.62, runs);
-    colour *= 1.0 - 0.16 * wet + 0.17 * line(s.x - 0.004, 0.0025);
+    colour *= 1.0 - 0.08 * wet + 0.17 * line(s.x - 0.004, 0.0025);
     return vec4(colour, (rider == 1 ? 0.65 : 0.56) + 0.09 * panel - 0.19 * wet);
   }
 `;

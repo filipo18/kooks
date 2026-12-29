@@ -1,13 +1,17 @@
 import { MathUtils, Vector3 } from 'three';
 import type { BodyFile } from './bodyFile.ts';
 import { BASE_END, BREAK_END, FLY_END, TAIL_LOCKS } from './ponytail.ts';
+import { sweep } from './scalp.ts';
 
 const smooth = MathUtils.smoothstep;
 export const TEMPLE_END = FLY_END + 7;
 export const BUNCHES = 9;
 
 /** Comb neighbouring guides into wet locks before cutting the cards. */
-export function groom({ hair: { knots, places }, joints, rider }: BodyFile) {
+export function groom(body: BodyFile) {
+  const { hair: { knots, places }, joints, rider } = body;
+  const comb = rider === 'maya' || rider === 'sal' ? sweep(body) : undefined;
+  const tones = new Float32Array(places.length / (3 * knots)).fill(1);
   const path = Array.from({ length: places.length / 3 }, (_, i) => new Vector3().fromArray(places, i * 3));
   const centre = joints.scalp;
   const tied = rider === 'maya';
@@ -38,14 +42,18 @@ export function groom({ hair: { knots, places }, joints, rider }: BodyFile) {
       const spread = Math.sin(row * 2.4);
       for (let k = 0; k < knots; k++) {
         const t = k / (knots - 1);
-        const y = 0.079 - t * ((side > 0 ? 0.068 : 0.033) + 0.008 * spread);
-        const z = 0.039 + 0.025 * t - 0.007 * Math.sin(6.28 * t + 0.4 * spread) + 0.002 * spread;
-        const x = 0.039 - 3.8 * (y - 0.018) ** 2 - 7.5 * z * z - 0.008 * t;
+        const y = 0.073 - t * ((side > 0 ? 0.073 : 0.037) + 0.011 * spread);
+        const z = (side > 0 ? 0.04 : 0.045) + 0.03 * t - 0.009 * Math.sin(6.28 * t + 0.4 * spread) + 0.002 * spread;
+        const x = 0.04 - 3.8 * (y - 0.018) ** 2 - 7.5 * z * z - 0.006 * t;
         path[start + k].set(joints.eyeR.x + x, joints.eyeR.y + y, side * z);
       }
       continue;
     }
     if (l >= FLY_END) continue;
+    if (comb) {
+      tones[l] = comb(l, path);
+      continue;
+    }
     const phase = root.z * 183 + root.x * 47;
     const crest = smooth(root.y - centre.y, -0.02, 0.05);
     const loose = l >= BREAK_END;
@@ -60,12 +68,11 @@ export function groom({ hair: { knots, places }, joints, rider }: BodyFile) {
       } else {
         const front = smooth(p.x, -0.048, 0.054);
         const wave = Math.sin(phase + 4.2 * t);
-        const sweep = tied ? -0.27 : rider === 'sal' ? 0.18 : 0.085;
-        p.applyAxisAngle(axis, front * crest * Math.sin(t * 4.7) * (sweep + 0.058 * wave));
+        p.applyAxisAngle(axis, front * crest * Math.sin(t * 4.7) * (0.085 + 0.058 * wave));
         p.setLength(p.length() - bend * (0.47 + 0.53 * crest) * (lift + 0.003 * wave));
       }
       p.add(centre);
     }
   }
-  return path;
+  return { path, tones };
 }

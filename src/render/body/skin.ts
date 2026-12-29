@@ -114,7 +114,7 @@ export function suitMaterial(
         }
         diffuseColor.rgb *= pow(look.rgb, vec3(2.2));
         float wetPatch = vSuit * (1.0 - smoothstep(0.36, 0.65, look.a));
-        diffuseColor.rgb *= 1.0 - 0.32 * wetPatch * (1.0 - dry / 0.235);`)
+        diffuseColor.rgb *= 1.0 - 0.12 * wetPatch * (1.0 - dry / 0.235);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         ${BOUNCE}
         // Leave the sky's colour in the shadows, especially under the lip of a wave.
@@ -128,11 +128,15 @@ export function suitMaterial(
         #ifdef WET_FILM
           float sea = saturate(0.35 - 0.5 * n.y - 0.35 * n.x + 0.35 * wash.z);
           vec3 water = skyFill * vec3(0.062, 0.22, 0.23) * sea * wet;
-          bounce += water * material.diffuseColor;
+          bounce += (water + 0.14 * skyFill * vSuit * wet) * material.diffuseColor;
+          float ridge = saturate(1.65 * crease + 0.7 * smoothstep(1.29, 1.44, vRest.y)
+            + 0.51 * (1.0 - smoothstep(0.012, 0.08, abs(vRest.z))) + 0.48 * flow);
+          float cloth = vSuit * wet * (1.0 - ridge);
+          reflectedLight.indirectSpecular *= 1.0 - 0.68 * cloth;
           vec3 coatNormal = normalize(mix(nonPerturbedNormal, geometryNormal, 0.6));
           float edge = pow2(1.0 - saturate(dot(geometryViewDir, coatNormal)));
           vec3 reflected = mix(skyFill * vec3(0.068, 0.098, 0.14), water, sea);
-          reflectedLight.indirectSpecular += reflected * (0.03 + 0.8 * edge) * (0.31 + 0.69 * coat) * wet;
+          reflectedLight.indirectSpecular += reflected * (0.02 + 0.76 * edge) * (1.0 - 0.81 * cloth) * (0.31 + 0.69 * coat) * wet;
           #if NUM_DIR_LIGHTS == 1
             float rim = edge * smoothstep(-0.15, 0.64, NL);
             reflectedLight.directSpecular += directLight.color * rim * (0.014 + 0.078 * coat) * (0.31 + 0.69 * wet);
@@ -151,7 +155,7 @@ export function suitMaterial(
           float flow = wash.x * (0.54 + 0.46 * streak) * (1.0 - smoothstep(0.5, 1.7, fwidth(phase)));
           float coat = saturate((0.57 - look.a) * 2.8 + 0.31 + flow);
           float roughnessFactor = clamp(look.a + 0.25 * pores.a * vSkin - 0.066 * wet - 0.082 * coat, 0.27, 1.0);
-          diffuseColor.rgb *= 1.0 - vSuit * (0.12 + 0.12 * flow) - vSkin * (0.04 * wet + 0.07 * flow);
+          diffuseColor.rgb *= 1.0 - vSuit * (0.04 + 0.06 * flow) - vSkin * (0.04 * wet + 0.07 * flow);
         #else
           float roughnessFactor = clamp(look.a + dry * vSuit + vSkin * (0.31 * pores.a - 0.09 * wet), 0.34 * vSkin, 1.0);
         #endif`)
@@ -190,7 +194,9 @@ export function suitMaterial(
         slopes.xy += 0.29 * pores.xy * vSkin;
         diffuseColor.rgb *= 1.0 + 0.27 * pores.z * vSkin;
         #ifdef WET_FILM
-          slopes.zw *= 1.42;
+          slopes.zw *= 1.97;
+          float crease = length(slopes.zw) * vBent;
+          diffuseColor.rgb *= 1.0 - min(0.49, 0.76 * crease) * vSuit;
           slopes.xy += flow * vec2(0.083, -0.107);
         #endif
         normal = normalize(tbn * normalize(vec3(slopes.xy + slopes.zw * vBent, 1.0)));`);
