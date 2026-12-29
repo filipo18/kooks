@@ -151,6 +151,9 @@ const FILL = /* glsl */ `
       float sunEdge = edge * smoothstep(-0.02, 0.44, NL);
       reflectedLight.directSpecular += directLight.color * sunEdge * wet
         * (vSkin * (0.025 + 0.25 * low) * (1.0 - bare * 0.58 * (1.0 - filmPatch)) + rubber * (0.018 + 0.047 * soaked));
+      // From the riding camera, the sun's reflection on a whole limb reads as varnish, and on
+      // the back of a thigh as a pale patch. Leave only enough of it to look wet.
+      reflectedLight.directSpecular *= 1.0 - wet * (0.62 * vSkin + 0.78 * vSuit);
     #endif
     reflectedLight.indirectDiffuse *= visibleSky;
   #endif
