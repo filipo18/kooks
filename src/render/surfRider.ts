@@ -35,6 +35,7 @@ export class SurferFigure extends RiderFigure {
   /** These follow the same turn at different rates, starting with the eyes. */
   private low = 0.3;
   private compression = 0;
+  private carve = 0;
   private climb = 0;
   private skid = 0;
   private readonly bearing = new Vector3();
@@ -124,7 +125,13 @@ export class SurferFigure extends RiderFigure {
     const turn = Math.abs(hipTurn);
     const arc = Math.max(turn, Math.abs(lead), 0.65 * Math.abs(pose.edge));
     const cornering = smoothstep(0.35, 1.3, Math.abs(pose.turnRate) * pose.speed / 9.81);
-    this.compression = ease(this.compression, arc * (0.75 + 0.25 * cornering) * (1 - high) * (1 - opening), 10 * pace);
+    // Take the load as the rail bites, then push back through the legs
+    // as the hips catch up. Changing rail starts a new compression.
+    this.carve = ease(this.carve, hipTurn, 3.8 * Math.sqrt(pace));
+    const press = smoothstep(0.29, 0.95, this.carve * hipTurn);
+    const force = smoothstep(0.75, 1.75, pose.load);
+    const entry = arc * (0.22 + 0.26 * cornering + 0.52 * force) * (1 - press * 0.82);
+    this.compression = ease(this.compression, entry * (1 - high) * (1 - opening), 14 * pace);
     const bottom = this.compression;
     const release = high * turn * (1 - opening);
     // When the tail breaks loose, wrap the chest over the forward thigh.
@@ -145,14 +152,21 @@ export class SurferFigure extends RiderFigure {
     const rising = drive * Math.max(0, extension) * (1 - opening);
     const toes = Math.max(0, over);
     const heels = Math.max(0, -over);
+    const leadingHeel = Math.max(0, -lead);
+
+    const planing = Math.max(smoothstep(1, 5, pose.speed), opening);
+    const coast = planing * (1 - arc) * (1 - Math.abs(this.trim)) * (1 - opening) * (1 - cover);
+    const adjust = coast * (0.72 * Math.sin(7.7 * t + 0.5 * shift) + 0.28 * Math.sin(11.3 * t));
 
     // In trim both soles rest on the deck. Only the deep fold rolls onto the ball.
     const spread = Math.max(0, skeleton.joints.shoulderR.z - 0.176);
-    this.plant(out, 0, ground, STANCE_CENTRE + FRONT_FOOT + spread * 0.55, side.clone().multiplyScalar(0.8).addScaledVector(nose, 0.6), 0.01 + 0.04 * bottom, skeleton);
-    const lift = 0.048 + (0.13 * bottom + 0.22 * drive + 0.09 * tuck + 0.08 * cover) * (1 - 0.6 * heels);
+    const frontLift = 0.014 + 0.008 * adjust + 0.04 * bottom;
+    this.plant(out, 0, ground, STANCE_CENTRE + FRONT_FOOT + spread * 0.55, side.clone().multiplyScalar(0.8).addScaledVector(nose, 0.6), frontLift, skeleton);
+    const lift = 0.05 - 0.008 * adjust + (0.08 * bottom + 0.22 * drive + 0.06 * tuck + 0.08 * cover) * (1 - 0.6 * heels);
     this.plant(out, 1, ground, STANCE_CENTRE + BACK_FOOT - spread * 0.35, side.clone().addScaledVector(nose, 0.16), lift, skeleton);
-    out.knees[0].copy(side).multiplyScalar(0.8).addScaledVector(nose, 0.67 + 0.29 * drive + 0.18 * pressing - 0.15 * hipTurn).addScaledVector(top, 0.14);
-    out.knees[1].copy(side).addScaledVector(nose, 0.1 + 0.48 * bottom + 0.28 * drive + 0.22 * tuck + 0.04 * balance).addScaledVector(top, 0.05);
+    out.knees[0].copy(side).multiplyScalar(0.8).addScaledVector(nose, 0.67 + 0.1 * adjust + 0.29 * drive + 0.18 * pressing - 0.15 * hipTurn).addScaledVector(top, 0.14);
+    out.knees[1].copy(side).addScaledVector(nose, 0.12 + 0.28 * bottom + 0.16 * heels + 0.28 * drive + 0.67 * tuck + 0.1 * adjust)
+      .addScaledVector(top, 0.44 + 0.61 * bottom + 0.34 * tuck);
 
     // Use the horizon for the upper body, even when the board rolls onto the opposite rail.
     const forward = nose.clone().setY(0).normalize();
@@ -160,26 +174,29 @@ export class SurferFigure extends RiderFigure {
     const way = (angle: number) => across.clone().multiplyScalar(Math.cos(angle)).addScaledVector(forward, Math.sin(angle));
     const open = 0.68 - (0.63 + 0.34 * high) * lead - 0.16 * drive + 0.035 * shift - 0.23 * opening;
     const facing = this.bearing.lerp(way(open), first ? 1 : 1 - Math.exp(-32 * dt)).normalize();
-    const belt = way(0.32 - 0.26 * hipTurn + 0.12 * drive);
+    const belt = way(0.26 - 0.19 * hipTurn + 0.12 * drive);
     const fold = low * 0.43 + 0.85 * bottom + 1.14 * impact + 0.85 * tuck + 0.76 * cover + 0.61 * wrap - 0.16 * release;
-    const forwardBend = 0.36 + 0.62 * bottom + 0.34 * cover + 0.42 * tuck + 0.4 * tail - 0.28 * stall
+    const insideTurn = turn * (1 - high) * (1 - opening);
+    const forwardBend = 0.64 + 0.19 * coast + 0.78 * bottom + 0.26 * insideTurn + 0.34 * cover + 1.1 * tuck + 0.4 * tail - 0.28 * stall
       + 0.56 * drive + 0.25 * wrap + 0.27 * push + 0.63 * impact - 0.18 * extension;
     const spine = out.chestUp.copy(UP).addScaledVector(body, 0.36)
-      .addScaledVector(across, lean * (0.42 * over + 0.28 * bottom * hipTurn) + 0.024 * balance)
+      .addScaledVector(across, lean * (0.58 * over + 0.57 * bottom * hipTurn) + 0.024 * balance)
       .addScaledVector(facing, lean * (0.14 + fold))
       .addScaledVector(forward, forwardBend).normalize();
     const tilt = new Vector3(...pose.bodyTilt);
     if (tilt.lengthSq() > 1e-8) spine.applyAxisAngle(tilt.clone().normalize(), tilt.length());
     out.chestFacing.copy(facing).applyQuaternion(new Quaternion().setFromUnitVectors(UP, spine));
-    out.hipsUp.copy(body).addScaledVector(UP, 0.85).addScaledVector(belt, 0.35 + 0.75 * low)
-      .addScaledVector(forward, 0.41 + 0.44 * bottom + 0.42 * tuck + 0.45 * wrap - 0.17 * stall + 0.38 * tail + 0.29 * drive).normalize();
+    // Tuck the pelvis under the spine so the chest can round over the thigh.
+    out.hipsUp.copy(top).addScaledVector(UP, 1.4).addScaledVector(across, 0.82 * bottom * hipTurn).addScaledVector(belt, -0.12 + 0.23 * low)
+      .addScaledVector(forward, 0.16 - 0.24 * coast + 0.34 * bottom + 0.68 * tuck + 0.34 * wrap + 0.18 * tail + 0.25 * drive).normalize();
     const roll = smoothstep(0.52, 1.32, out.hipsUp.angleTo(top));
     out.hipsUp.lerp(top, 0.38 * roll).normalize();
     out.hipsFacing.copy(belt).applyQuaternion(new Quaternion().setFromUnitVectors(UP, out.hipsUp));
 
     // The chin clears the shoulder and stays up inside the curl. Spot the landing in flight.
     const look = Math.PI / 2 - (0.92 + 0.42 * stall) * this.gaze - 0.12 * slide;
-    const pitch = -0.09 + 0.29 * bottom - 0.23 * release - 0.37 * opening - 0.09 * drive + 0.19 * cover + 0.018 * balance;
+    const pitch = -0.09 + 0.29 * bottom - 0.23 * release - 0.37 * opening - 0.09 * drive + 0.19 * cover
+      + 0.018 * balance + 0.18 * coast + 0.24 * heels * insideTurn + 0.13 * toes * insideTurn;
     out.look.copy(way(open + clamp(look - open, -1.12, 1.12))).setY(pitch).normalize();
     this.sight.lerp(out.look, first ? 1 : 1 - Math.exp(-32 * dt)).normalize();
     out.look.copy(this.sight);
@@ -189,11 +206,15 @@ export class SurferFigure extends RiderFigure {
     // the chest, keeping the pelvis between the feet and softening both knees.
     const ahead = clamp(legs.dot(nose), -0.24, 0.28);
     const acrossDeck = clamp(legs.dot(side), -0.45, 0.35);
-    const along = -0.092 + 0.32 * ahead + 0.06 * drive - 0.105 * stall - 0.068 * release + 0.085 * tuck;
-    const lateral = -0.11 + 0.42 * acrossDeck + 0.1 * hipTurn + 0.014 * balance;
-    const sink = 0.2 * bottom + 0.225 * cover + 0.19 * impact + 0.12 * tuck + 0.09 * stall + 0.07 * wrap - 0.16 * unwind;
+    const weighted = -0.055 + 0.038 * coast + 0.26 * ahead + 0.06 * drive - 0.105 * stall - 0.068 * release;
+    const along = weighted * (1 - opening) + 0.06 * opening + 0.015 * tuck;
+    const lateral = -0.09 + 0.24 * acrossDeck + 0.028 * hipTurn - 0.1 * leadingHeel * (1 - high) * (1 - opening) + 0.014 * balance - 0.092 * tuck;
+    const sink = 0.18 * bottom + 0.024 * insideTurn - 0.035 * bottom * heels + 0.225 * cover + 0.19 * impact
+      + 0.12 * tuck + 0.09 * stall + 0.07 * wrap - 0.16 * unwind;
     const rise = 0.11 * push + 0.04 * drive + 0.048 * release + 0.075 * throwArm + 0.015 * shift;
-    const up = clamp(0.713 - bend + 0.61 * (reach - 0.87) - sink + rise - 0.026 * load, 0.42 + 0.06 * roll, 0.8);
+    const stance = 0.713 - bend + 0.61 * (reach - 0.87) - sink + rise - 0.026 * load + 0.058 * adjust;
+    // Bring both knees up in flight and reach down as the board descends.
+    const up = clamp(stance * (1 - opening) + 0.8 * opening - 0.3 * tuck, 0.42 + 0.06 * roll, 0.8);
     out.hips.copy(nose).multiplyScalar(along).addScaledVector(top, up).addScaledVector(side, lateral);
     if (!first) out.hips.lerp(this.previousHips, Math.exp(-24 * dt));
     const acrossHips = out.hips.dot(side);
@@ -207,17 +228,18 @@ export class SurferFigure extends RiderFigure {
     const height = skeleton.joints.shoulderR.y - skeleton.joints.hipR.y;
     const shoulders = out.hips.clone().addScaledVector(spine.clone().add(out.hipsUp).normalize(), height);
     const stroke = sweep * (0.18 * extension * (1 - opening) - 0.13 * push);
-    const inside = toes * bottom;
+    const inside = toes * (0.55 * bottom + 0.45 * insideTurn);
     const backhand = heels * bottom;
-    const front = -0.31 + stroke + sweep * (0.72 * throwArm + 0.055 * inside - 0.17 * low * turn * (1 - opening) - 0.27 * backhand + 0.032 * balance);
-    const rear = -0.34 + 0.12 * drive - 0.5 * stroke + sweep * (0.38 * backhand - 0.39 * inside + 0.12 * release + 0.034 * shift);
-    out.hands[0].copy(shoulders).addScaledVector(right, -0.39 - spread - 0.17 * heels - 0.15 * inside + 0.15 * wrap + 0.09 * throwArm)
-      .addScaledVector(facing, 0.24 + 0.16 * inside - 0.09 * throwArm + 0.18 * stall + 0.035 * shift)
+    const front = -0.31 + stroke + sweep * (0.28 * throwArm - 0.24 * high * leadingHeel + 0.055 * inside
+      - 0.17 * low * turn * (1 - opening) - 0.27 * backhand + 0.032 * balance);
+    const rear = -0.34 + 0.12 * drive - 0.5 * stroke + sweep * (0.38 * backhand - 0.51 * inside + 0.12 * release + 0.034 * shift);
+    out.hands[0].copy(shoulders).addScaledVector(right, -0.39 - spread - 0.17 * heels - 0.15 * inside + 0.12 * wrap - 0.04 * throwArm - 0.12 * opening)
+      .addScaledVector(facing, 0.24 + 0.16 * inside + 0.06 * throwArm + 0.18 * stall + 0.035 * shift)
       .addScaledVector(forward, 0.19 * pressing + 0.07 * cover)
-      .addScaledVector(UP, front + 0.4 * stall * (1 - wrap) + 0.4 * spreadArms - 0.31 * impact + 0.18 * cover);
-    out.hands[1].copy(shoulders).addScaledVector(right, 0.5 + spread + 0.17 * drive + 0.08 * rising + 0.27 * opening - 0.17 * inside + 0.14 * wrap + 0.16 * cover)
-      .addScaledVector(facing, 0.25 + 0.12 * inside + 0.21 * backhand - 0.035 * balance)
-      .addScaledVector(UP, rear + 0.74 * spreadArms - 0.23 * impact + 0.18 * wrap)
+      .addScaledVector(UP, front + 0.23 * stall * (1 - wrap) * (1 - turn) + 0.28 * spreadArms - 0.31 * impact + 0.18 * cover);
+    out.hands[1].copy(shoulders).addScaledVector(right, 0.5 - 0.12 * coast + spread + 0.17 * drive + 0.08 * rising + 0.27 * opening - 0.21 * inside + 0.14 * wrap + 0.16 * cover)
+      .addScaledVector(facing, 0.25 + 0.06 * coast + 0.04 * inside + 0.21 * backhand - 0.035 * balance)
+      .addScaledVector(UP, rear + 0.86 * spreadArms - 0.1 * (opening - spreadArms) - 0.23 * impact + 0.18 * wrap)
       .addScaledVector(forward, -0.18 * drive - 0.16 * cover + 0.18 * backhand).addScaledVector(across, cover * (wave?.side ?? 1) * 0.32);
     // Sweep the low hand past the rising rail. Let the elbow trail the roll.
     this.rail = ease(this.rail, out.chestFacing.clone().cross(spine).dot(top), 18);
@@ -233,7 +255,6 @@ export class SurferFigure extends RiderFigure {
     }
     // At low speed balance over the pressure point. At speed the bank
     // and the load let the hips come inside the arc.
-    const planing = Math.max(smoothstep(1, 5, pose.speed), opening);
     if (planing < 1) {
       const points = [out.hips, ...out.hands, ...out.feet];
       for (const point of points) point.sub(middle);
@@ -242,11 +263,11 @@ export class SurferFigure extends RiderFigure {
     }
     limitLegs(out, skeleton, false, planing * (0.035 + 0.045 * turn));
     out.hands.forEach((hand, i) => {
-      hand.sub(middle);
+      hand.sub(between);
       const last = this.previousHands[i];
       if (!first) hand.sub(last).clampLength(0, HAND_SPEED * dt).add(last);
       last.copy(hand);
-      hand.add(middle);
+      hand.add(between);
     });
   }
 }
