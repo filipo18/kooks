@@ -222,9 +222,9 @@ export class SurfSpray {
     }
   }
 
-  /** Size and how solid: mostly small bright drops, with some wide faint puffs between them. */
+  /** Size and how solid: mostly tiny bright drops and a few big ones, with some wide faint puffs between them. */
   private dropOrMist(): [number, number] {
-    return Math.random() < 0.7 ? [0.018 + 0.03 * Math.random(), 0.85] : [0.2 + 0.4 * Math.random(), 0.1];
+    return Math.random() < 0.7 ? [0.005 + 0.043 * Math.random() ** 3, 0.85] : [0.2 + 0.4 * Math.random(), 0.1];
   }
 
   /** Off the tip of the lip, up from where it lands, and off the front of the whitewater. */
@@ -247,7 +247,7 @@ export class SurfSpray {
       if (tip >= 0) {
         const [x, y] = [crest + sheet.read(row, tip, 0), sheet.read(row, tip, 1)];
         if (y < 0.35) this.throwDrop(x + 0.3 * spread(), 0.05, z, c * (0.85 + 0.5 * Math.random()), 0.6 + 3.2 * Math.random(), 1.8 * spread(), 0.35 + 0.5 * Math.random(), ...this.dropOrMist());
-        else this.throwDrop(x + 0.1 * spread(), y + 0.1 * spread(), z, c + 1.5 * Math.random(), 0.4 + 1.2 * spread(), 0.8 * spread(), 0.25 + 0.3 * Math.random(), 0.02 + 0.03 * Math.random(), 0.8);
+        else this.throwDrop(x + 0.1 * spread(), y + 0.1 * spread(), z, c + 1.5 * Math.random(), 0.4 + 1.2 * spread(), 0.8 * spread(), 0.25 + 0.3 * Math.random(), 0.005 + 0.045 * Math.random() ** 3, 0.8);
         continue;
       }
       const front = sheet.fronts[Math.round(row)];

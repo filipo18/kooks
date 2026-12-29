@@ -86,6 +86,8 @@ The skin bake adds colour variation, sun spots and creases to the 2048-pixel bod
 
 With the same wave 0 setup, the objects pass took 0.459 ms before the skin changes and 0.485 ms after (median of 16 runs each, four per surfer). The largest increase in any surfer's median was 0.029 ms for Sal. Other Chromium sessions were drawing at the same time, so whole-frame timings varied widely. In a separate pair of runs with the GPU otherwise idle, Maya took 7.58 ms for the whole picture in both builds. The mean frame interval after the changes was 16.67 ms.
 
+Water beads, seams and folds share the existing body maps. In full detail, spray from turns, falls and barrel cover leaves a moving sheen that drains away. Light from below takes on the colour of the water. The simple ride skips the moving layer. Maya’s and Sal’s locks follow the shape of the head from hairline to crown. The beard moves with the face on the same mesh as the lashes. Maya's ponytail gathers into nine locks that bend at different points and separate at the tips.
+
 ## Spray and the board's track
 
 A thin wash climbs the low rail and spills round the fins into the track. Each row of the spray sheet leaves the wet rail with the local current and a push from the turn. The sheet and the drops follow the same paths under gravity and air drag. The foam texture opens gaps between strands as they spread. Where the larger drops hit the moving face they leave a short ripple and flecks of foam. Sunlight through the wave and the share of open sky above the rider colour the spray.

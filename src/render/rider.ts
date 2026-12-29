@@ -155,6 +155,7 @@ export class RiderFigure {
       model.gaze.value.set(eyes.x * 0.33 - 6 * pose.edge, eyes.y * 0.33).multiplyScalar(0.07 / 180);
       model.move(eyes.blink, false, this.face.react(pose, this.covered, this.fresh, dt));
     } else model.move(0);
+    model.soak(pose, this.covered, this.fresh, dt);
     model.shorts?.follow(pose, ground.board, this.fresh, dt);
     model.hair.follow(model.head, ground.middle, pose.riderPos, this.fresh, dt);
     if (this.leashed) model.leash.follow(skeleton, ground, pose, this.fresh, dt);
