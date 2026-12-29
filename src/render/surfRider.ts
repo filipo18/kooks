@@ -3,8 +3,8 @@ import type { BoardShape } from '../sim/boardShape.ts';
 import { clamp, DEG, smoothstep } from '../sim/math.ts';
 import { STANCE_CENTRE } from '../sim/world.ts';
 import { footingAt } from './boardMesh.ts';
-import { limitLegs, middleOf, settle } from './body/settle.ts';
-import type { Skeleton } from './body/skeleton.ts';
+import { hipJoints, limitLegs, middleOf, settle } from './body/settle.ts';
+import { joint, type Skeleton } from './body/skeleton.ts';
 import type { Stance } from './body/stance.ts';
 import { SurfMoves } from './body/surfMoves.ts';
 import { Sway } from './body/sway.ts';
@@ -88,8 +88,9 @@ export class SurferFigure extends RiderFigure {
     const lateral = out.hips.dot(side);
     // When folded keep the seat back of the ankles, leaving room for the drop knee.
     const tuck = 1 - smoothstep(0.47, 0.65, out.hips.dot(top));
-    const over = clamp(lateral + lag.dot(side) * 0.65, -0.29, -(0.12 + 0.014 * bend) * tuck);
-    out.hips.addScaledVector(side, over - lateral).add(between);
+    const slip = lag.dot(side) * 0.65;
+    const back = clamp(lateral + slip, -0.29, -(0.12 + 0.014 * bend) * tuck);
+    out.hips.addScaledVector(side, back - lateral).add(between);
 
     // Keep a level reference for the chest and eyes when the rail rolls under the feet.
     const forward = nose.clone().setY(0).normalize();
@@ -103,6 +104,26 @@ export class SurferFigure extends RiderFigure {
     const ribs = this.ribs.follow(goal.ribs, dt);
     orient(belt, out.hipsUp, out.hipsFacing);
     out.hipsUp.lerp(top, 0.48 * smoothstep(0.6, 1.3, out.hipsUp.angleTo(top))).normalize();
+
+    // When the board tips quickly the hips stay up over the weight instead, as far as the knees stay clear of the deck.
+    const spare = clamp(lateral + slip - back, 0, 0.14);
+    if (spare > 0) {
+      const seat = out.hips.clone();
+      let least = 0, most = 1;
+      for (let pass = 0; pass < 7; pass++) {
+        const share = pass ? (least + most) / 2 : 1;
+        out.hips.copy(seat).addScaledVector(side, share * spare);
+        const clear = hipJoints(out, skeleton).every((hip, i) => {
+          const knee = joint(hip, out.feet[i], skeleton.thigh, skeleton.shin, out.knees[i]);
+          return knee.sub(out.feet[i]).dot(top) > 0.06;
+        });
+        if (clear) least = share;
+        else most = share;
+        if (least === most) break;
+      }
+      out.hips.copy(seat).addScaledVector(side, least * spare);
+    }
+
     const heading = ribs.z * 0.73 + goal.ribs.z * 0.27;
     orient(ribs.clone().setZ(heading), out.chestUp, out.chestFacing);
     const look = level(90 - 59 * pose.edge).setY(0.08 + 0.02 * shift - 0.12 * Math.abs(pose.edge) - 0.35 * smoothstep(0, 0.4, pose.clearance)).normalize();
