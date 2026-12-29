@@ -1,9 +1,11 @@
 import { HANDS } from './hands.ts';
 import { CLOTH } from './cloth.ts';
+import { COMPLEXION } from './complexion.ts';
 import { BUMPS } from './bumps.ts';
 
 /** Draws the body's picture: each point of the body lands where its picture has it, and carries where it is on the standing body. */
 export const SUIT_VERTEX = /* glsl */ `
+  uniform vec3 windowUV;
   in vec2 kind;
   in float shade;
   out float vShade;
@@ -21,7 +23,7 @@ export const SUIT_VERTEX = /* glsl */ `
     vEye = max(0.0, kind.y);
     vNail = max(0.0, -kind.y / 127.0);
     vAt = uv;
-    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+    gl_Position = vec4((uv - windowUV.xy) * windowUV.z * 2.0 - 1.0, 0.0, 1.0);
   }`;
 
 /**
@@ -53,6 +55,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
 
   ${CLOTH}
   ${HANDS}
+  ${COMPLEXION}
 
   float height(vec3 p, float inside) {
     vec3 q = body(p);
@@ -69,6 +72,12 @@ export const SUIT_FRAGMENT = /* glsl */ `
   }
 
   void main() {
+    // The inside of the mouth has its own patch. Direct sunlight barely reaches it.
+    if (vAt.x > 0.75 && vAt.y < 0.14 && vPlace.y > neck.y && vPlace.x > head.x) {
+      outLook = vec4(vec3(0.43, 0.235, 0.21) * vShade, 0.95);
+      outSlopes = vec4(0.5);
+      return;
+    }
     if (vAt.x > 0.975 && vAt.y > 0.946 && vAt.y < 0.97) {
       float light = 0.85 - 0.44 * smoothstep(0.95, 0.965, vAt.y) - 0.14 * smoothstep(0.005, 0.009, abs(vAt.x - 0.9865));
       outLook = vec4(vec3(0.82, 0.78, 0.69) * light, 0.6);
@@ -109,7 +118,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
     vec2 fold = -vec2(folds(p + px, inside + ix) - f, folds(p + py, inside + iy) - f) / size;
 
     vec3 colour;
-    float shine;
+    float shine, reliefHeight = 0.0;
     float runs = rough3(p * vec3(26.0, 7.0, 26.0));
     if (inside > 0.0) {
       vec4 cloth = fabric(p, inside, runs);
@@ -121,8 +130,8 @@ export const SUIT_FRAGMENT = /* glsl */ `
       vec3 average = textureLod(skinPhoto, vAt, 4.0).rgb;
       vec3 source = rider == 0 ? vec3(0.89, 0.76, 0.66) : rider == 1 ? vec3(0.85, 0.68, 0.57)
         : rider == 2 ? vec3(0.4, 0.24, 0.17) : vec3(0.9, 0.72, 0.57);
-      vec3 base = rider == 0 ? vec3(0.59, 0.295, 0.185) : rider == 1 ? vec3(0.43, 0.19, 0.099)
-        : rider == 2 ? vec3(0.185, 0.068, 0.036) : vec3(0.47, 0.21, 0.13);
+      vec3 base = rider == 0 ? vec3(0.6, 0.31, 0.209) : rider == 1 ? vec3(0.41, 0.197, 0.112)
+        : rider == 2 ? vec3(0.176, 0.07, 0.041) : vec3(0.448, 0.217, 0.147);
       float light = clamp(average.g / source.g, 0.76, 1.25);
       vec3 reflectance = max(photo / source, 0.04) / mix(1.0, light, 0.5);
       colour = base * pow(reflectance, vec3(2.2));
@@ -134,28 +143,32 @@ export const SUIT_FRAGMENT = /* glsl */ `
       slope += clamp(0.48 * relief, -0.115, 0.115);
       float grainShade = clamp((average.g - photo.g) / source.g, -0.18, 0.2);
       vec3 d = q - eye;
-      float front = smoothstep(-0.027, 0.0, d.x);
+      float front = smoothstep(-0.027, 0.0, d.x) * smoothstep(-0.14, -0.105, d.y);
+      // Keep the shadows in the source off the bridge of the nose.
+      float bridge = front * fade(0.0, 0.038, length(vec2(q.z, d.y + 0.03)));
+      colour = mix(colour, base * (0.36 + 0.64 * dot(colour / base, vec3(0.42, 0.42, 0.16))), 0.48 * bridge);
       float patches = rough3(p * 45.0);
       colour *= 0.93 + 0.14 * patches;
-      float cheek = fade(0.008, 0.042, length((d - vec3(0.018, -0.026, 0.015)) * vec3(0.8, 1.33, 1.0)));
-      colour *= mix(vec3(1.0), vec3(1.06, 0.95, 0.94), cheek);
       // Retain the fine changes in brightness without the red cast in the photographs.
       float socket = fade(0.015, 0.031, length((d.yz + vec2(0.004, 0.0)) * vec2(1.28, 1.0))) * front;
       float ear = smoothstep(0.034, 0.046, d.z) * fade(-0.049, -0.025, d.x)
         * fade(0.03, 0.051, abs(d.y + 0.014));
       float kneecap = fade(0.047, 0.109, abs(q.y - knee.y));
-      float flush = max(max(0.68 * socket, 0.65 * ear), 0.75 * kneecap);
+      float flush = max(max(0.55 * socket, 0.48 * ear), 0.75 * kneecap);
       float tone = dot(colour / base, vec3(0.52, 0.35, 0.13));
       colour = mix(colour, base * (0.18 + 0.82 * tone), flush);
-      colour *= 1.0 - 0.22 * fade(0.009, 0.029, length(d * vec3(0.5, 1.4, 0.95)));
+      colour *= 1.0 - (rider == 0 ? 0.09 : 0.2) * fade(0.009, 0.029, length(d * vec3(0.5, 1.4, 0.95)));
       float u = q.z / corner.z;
       float dy = q.y - mix(lip.y, corner.y, min(1.0, u * u));
       float lips = fade(0.75, 1.15, length(vec2(u, dy / 0.0085))) * front;
       // The upper lip shades a narrow strip at the corner where the lips meet.
       float foldAtCorner = smoothstep(0.48, 0.83, u) * fade(1.0, 1.15, u)
-        * fade(0.0016, 0.004, abs(dy - 0.0005)) * front * smoothstep(0.18, 0.67, vOut.y);
-      float crease = line(dy, 0.0021) * lips;
-      colour *= 1.0 - 0.76 * max(crease, foldAtCorner);
+        * fade(0.0018, 0.004, abs(dy - 0.0008)) * front * smoothstep(0.28, 0.8, vOut.y);
+      float crease = line(dy, 0.0023) * lips;
+      // Fade the photographed lip colour into the skin near the corners.
+      float cornerBlend = line(u - 0.91, 0.24) * line(dy, 0.006) * front;
+      colour = mix(colour, base * vec3(0.75, 0.46, 0.45), 0.58 * cornerBlend);
+      colour = mix(colour, colour * vec3(0.16, 0.24, 0.26), max(0.56 * crease, 0.49 * foldAtCorner));
       vec3 browColour = rider == 0 ? vec3(0.104, 0.049, 0.021) : rider == 3 ? vec3(0.085, 0.069, 0.055) : vec3(0.025, 0.01, 0.005);
       // Diffuse shadow below the individual strands on the brow ridge.
       float t = clamp((d.z + 0.021) / 0.048, 0.0, 1.0);
@@ -179,27 +192,24 @@ export const SUIT_FRAGMENT = /* glsl */ `
         stubble = beard * (rider == 1 ? min(0.9, density * 0.94) : 0.14 + 0.32 * grain);
         colour = mix(colour, browColour * (0.31 + 1.9 * grain), stubble);
       }
-      float hairline = eye.y - 0.045 + 0.064 * smoothstep(-0.116, -0.064, d.x) + 0.056 * smoothstep(-0.048, 0.006, d.x);
-      if (rider == 3) hairline += 0.008 * smoothstep(-0.04, 0.01, d.x);
+      float hairline = eye.y - 0.045 + 0.064 * smoothstep(-0.116, -0.064, d.x) + 0.056 * smoothstep(-0.043, 0.017, d.x);
+      if (rider == 3) hairline += 0.013 * smoothstep(-0.049, -0.014, d.x);
       float temple = line(d.x + 0.042 + d.y * 0.15, 0.013) * smoothstep(0.058, 0.072, q.z) * smoothstep(-0.012, 0.016, d.y);
-      float scalp = smoothstep(-0.012, 0.009, q.y - hairline + 0.011 * (noise(p * 280.0) - 0.5));
+      float sweep = p.z + sign(p.z) * 0.53 * d.y * smoothstep(0.01, 0.07, q.z);
+      float strands = noise(vec3(sweep * 940.0, d.y * 70.0, 4.1));
+      float scalp = smoothstep(-0.014, 0.012, q.y - hairline + 0.012 * (strands - 0.5) + 0.009 * (patches - 0.5));
       scalp *= 1.0 - smoothstep(0.077, 0.085, q.z) * fade(eye.y + 0.005, eye.y + 0.024, q.y);
       vec3 roots = rider == 3 ? vec3(0.1, 0.085, 0.08) : browColour;
       colour = mix(colour, roots, 0.94 * max(temple * (0.6 + 0.4 * noise(p * 700.0)), scalp));
-      // A few sun spots sit on top of the smaller freckles in the colour map.
-      float spots = smoothstep(0.74, 0.98, noise(p * 635.0) + 0.16 * (patches - 0.5));
-      float exposed = fade(0.015, 0.034, abs(d.y + 0.028)) * front * (1.0 - lips);
-      float strength = rider == 0 ? 0.31 : rider == 3 ? 0.28 : 0.14;
-      colour *= 1.0 - vec3(0.63, 0.92, 1.0) * spots * strength * exposed;
       float tZone = fade(0.01, 0.04, q.z) * front * fade(0.044, 0.075, abs(d.y));
-      float lipArea = fade(0.8, 1.18, length(vec2(u, dy / 0.015))) * front;
       shine = 0.555 + 0.47 * grainShade - 0.056 * tZone + 0.28 * stubble - 0.04 * runs;
-      shine += rider == 2 ? 0.21 * lipArea : -0.02 * lips;
+      if (d.y > -0.14) complexion(p, d, front, ear, socket, lips, dy, colour, shine, reliefHeight);
       shine = mix(shine, 1.0, max(crease, foldAtCorner));
-      float underHair = max(scalp, smoothstep(-0.022, 0.0, q.y - hairline) * smoothstep(-0.05, 0.0, d.x));
-      colour *= 1.0 - 0.36 * underHair;
+      float underHair = max(scalp, smoothstep(-0.025, 0.001, q.y - hairline + 0.009 * (patches - 0.5)) * smoothstep(-0.059, -0.013, d.x));
+      colour *= 1.0 - 0.42 * underHair;
       shine = mix(shine, 0.98, underHair);
     }
+    slope -= vec2(dFdx(reliefHeight), dFdy(reliefHeight)) / size;
     vec3 detail = handDetail(q);
     colour *= vec3(1.0) + vec3(0.044, -0.084, -0.088) * detail.x - 0.23 * detail.y;
     float nail = smoothstep(0.19, 0.56, vNail);

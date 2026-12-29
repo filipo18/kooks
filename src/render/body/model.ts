@@ -1,6 +1,6 @@
 import {
   Bone, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial,
-  Skeleton as Bones, SkinnedMesh, Vector2, type Texture, type WebGLRenderer,
+  Skeleton as Bones, SkinnedMesh, Vector2, type WebGLRenderer,
 } from 'three';
 import type { RiderId } from '../../sim/surf/gear.ts';
 import { Leash } from '../leash.ts';
@@ -13,7 +13,7 @@ import { Hair } from './hair.ts';
 import { TIE } from './ponytail.ts';
 import { Shorts } from './shorts.ts';
 import { Skeleton } from './skeleton.ts';
-import { prepareSkin, suitMaterial } from './skin.ts';
+import { disposeSkin, prepareSkin, type Skin, suitMaterial } from './skin.ts';
 
 const HEAD = BONES.indexOf('head');
 
@@ -35,7 +35,7 @@ export class Model {
   private readonly tie?: Mesh;
   private readonly bones: Bone[];
 
-  constructor(body: BodyFile, pictures: Texture[]) {
+  constructor(body: BodyFile, pictures: Skin) {
     this.body = body;
     this.bones = (body.rider === 'teo' ? WITH_SHORTS : BONES).map(() => new Bone());
     if (body.rider === 'teo') this.shorts = new Shorts(this.bones);
@@ -72,7 +72,8 @@ export class Model {
     const [effort, wide, wince, grin] = feeling;
     const amount = { maya: 0.82, teo: 0.71, noa: 1, sal: 0.39 }[this.body.rider];
     const squint = Math.min(1, amount * (0.32 * effort + 0.48 * wince + 0.15 * grin));
-    const closed = 0.04 + 0.96 * (blink + (1 - blink) * squint);
+    const rest = 0.04 + 0.05 * (1 - wide);
+    const closed = rest + (1 - rest) * (blink + (1 - blink) * squint);
     // At riding distance both lids fit in a pixel. Leave the close-up meshes off the rider.
     if (beach && !this.lashes.parent) this.group.add(this.lashes);
     if (!beach) this.lashes.removeFromParent();
@@ -142,7 +143,7 @@ export class Wardrobe {
     const { signal } = controller;
     // Whoever was there stays until the next one has arrived. If that fails it is tried again, less and less often.
     const fetchBody = (tries: number): Promise<void> => theBody(rider, signal).then(async (body) => {
-      let pictures: Texture[] = [];
+      let pictures: Skin | undefined;
       let next: Model | undefined;
       let worn = false;
       try {
@@ -165,7 +166,7 @@ export class Wardrobe {
         // Called off or broken halfway. Nobody else knows about these yet.
         if (next && !worn) next.dispose();
         else if (!next) {
-          pictures[0]?.renderTarget?.dispose();
+          if (pictures) disposeSkin(pictures);
           body.full.dispose();
           body.simple.dispose();
         }
