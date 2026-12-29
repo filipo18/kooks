@@ -56,7 +56,7 @@ function locks(body: BodyFile) {
   const close = new Uint32Array(locks * (knots - 1) * 6);
   const far = new Uint16Array(BODY_END * (count - 1) * 6);
   let vertex = 0, quad = 0;
-  const { path, tones } = groom(body);
+  const { path, tones, surface } = groom(body);
   const flat = rider === 'maya' || rider === 'sal';
   const edge = new Vector3();
   const axis = new Vector3();
@@ -72,6 +72,9 @@ function locks(body: BodyFile) {
         // Fade the short cut into the neck and sideburns before the cards meet the ears.
         const side = MathUtils.smoothstep(edge.x - middle.x, -0.048, 0.012);
         alpha *= MathUtils.smoothstep(edge.y - middle.y + 0.068 - 0.064 * side, -0.009, 0.012);
+      } else if (rider === 'noa') {
+        // Fade the bottom curls before they stick out beyond the ear.
+        alpha *= 1 - MathUtils.smoothstep(middle.y - edge.y, 0.008, 0.031) * MathUtils.smoothstep(Math.abs(edge.z), 0.073, 0.083);
       }
       edge.copy(out).addScaledVector(across, 0.24 * sign).normalize();
       normal.setXYZ(vertex, edge.x, edge.y, edge.z);
@@ -108,11 +111,13 @@ function locks(body: BodyFile) {
     const tile = temple ? 2 : escaped ? 3 : picture(l, extra, coil, tail, single);
     const width = tail ? 0.94 : flat ? 0.64 : coil ? 0.85 : 0.8;
     const scale = single ? 1.22 : temple ? 0.105 : escaped ? 0.49 : width;
-    const wide = WIDTH[tile] * scale * (0.51 + random() * 0.86);
+    const base = !extra && !tail && l < BASE_END;
+    const wide = WIDTH[tile] * scale * (base ? 0.98 + random() * 0.48 : 0.51 + random() * 0.86);
     const light = random();
-    const brightness = (rider === 'sal' ? 0.53 + 1.12 * light : 0.67 + light * 0.65) * tones[l];
+    // Let a few silver hairs catch the light without brightening a whole lock.
+    const brightness = (single && rider === 'sal' ? 0.43 + 1.62 * light : 0.79 + light * 0.42) * tones[l];
     const layer = extra ? 0.91 : tail ? 0.82 : l < BASE_END ? 0.54 : l < BODY_END ? 0.81 : 1;
-    const exposure = (!wisp ? layer : escaped ? 0.74 : 0.66) * (coil ? 0.6 : 1);
+    const exposure = (!wisp ? layer : escaped ? 0.74 : 0.66) * (coil ? 0.75 : 1);
     const start = l * count;
     const tip = path[start + count - 1].clone().sub(middle).normalize();
     const near = PARTS.map(([way], i) => [Math.max(0.01, way.clone().normalize().dot(tip)), i] as const).sort((a, b) => b[0] - a[0]);
@@ -125,6 +130,16 @@ function locks(body: BodyFile) {
       if (k % 2) return p.lerp(path[j + 1], 0.5);
       return p.multiplyScalar(0.75).addScaledVector(path[j - 1], 0.125).addScaledVector(path[j + 1], 0.125);
     });
+    // Rounding can pull a lock through the skull at the crown. Seat the
+    // underlayer on the actual triangles again before laying wisps over it.
+    if (base) {
+      for (let k = 1; k < knots; k++) {
+        const p = curve[k];
+        if (p.y < middle.y) continue;
+        const floor = surface(p.clone().sub(middle).normalize(), 0.003 * Math.min(1, k / 4));
+        if (p.distanceToSquared(middle) < floor.distanceToSquared(middle)) p.copy(floor);
+      }
+    }
     const roll = random() * Math.PI;
     if (extra) {
       const root = curve[0];
@@ -140,7 +155,7 @@ function locks(body: BodyFile) {
           point.addScaledVector(away, (0.001 + 0.003 * Math.sin(5 * t + roll * 2)) * bow);
           continue;
         }
-        if (coil) point.sub(root).applyAxisAngle(outward, 1.76).multiplyScalar(0.94).add(root);
+        if (coil) point.sub(root).applyAxisAngle(outward, 1.76).add(root);
         else point.addScaledVector(side, Math.sin(4 * t + roll * 2) * (0.002 + 0.004 * t));
         point.addScaledVector(outward, Math.sin(2.6 * t) * (tail ? 0.008 : 0.0015));
       }
@@ -197,9 +212,9 @@ function locks(body: BodyFile) {
   }
 
   const portrait = new BufferGeometry().setIndex(new BufferAttribute(close, 1));
-  // Blend the sparse outer layer over the solid locks. This avoids stippled edges
-  // on subpixel strands without sorting the whole hairstyle every frame.
-  const dense = (rider === 'noa' ? BREAK_END : BODY_END) * (knots - 1) * 6;
+  // Keep the underlayer solid. Blend the wisps and outer curls over it so
+  // their coverage can drop below a single multisample at the silhouette.
+  const dense = (rider === 'noa' ? BODY_END : BASE_END) * (knots - 1) * 6;
   portrait.addGroup(0, dense, 0);
   portrait.addGroup(dense, close.length - dense, 1);
   portrait.setAttribute('position', position);
@@ -229,7 +244,7 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
   material.addEventListener('dispose', () => map.dispose());
   material.onBeforeCompile = (shader) => {
     shader.uniforms.wet = wet;
-    shader.uniforms.gloss = { value: { maya: 0.165, noa: 0.057, teo: 0.095, sal: 0.115 }[body.rider] };
+    shader.uniforms.gloss = { value: { maya: 0.115, noa: 0.08, teo: 0.066, sal: 0.088 }[body.rider] };
     shader.vertexShader = 'attribute vec3 along; attribute vec3 shade; varying vec3 vAlong; varying vec3 vShade;\n' + shader.vertexShader
       .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
         vAlong = normalMatrix * mat3(skinMatrix) * along;
@@ -239,7 +254,8 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
         vec4 fibre = texture2D(map, vMapUv);
         fibre.rgb /= max(fibre.a, 0.02);
         // When a wet lock is only a pixel across, shade the whole clump.
-        float distant = wet * smoothstep(0.19, 0.83, fwidth(vMapUv.x) * ${TILES}.0);
+        float pixel = fwidth(vMapUv.x) * ${TILES}.0;
+        float distant = wet * smoothstep(0.19, 0.83, pixel);
         fibre.rgb = mix(fibre.rgb, vec3(0.67, 0.5, 0.53), distant);
         float depth = fibre.r;
         float pigment = fibre.b;
@@ -256,7 +272,7 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
           if (diffuseColor.a < mix(0.072, 0.19, wet)) discard;
           diffuseColor.a = smoothstep(0.045, 0.91, diffuseColor.a);
         #else
-          diffuseColor.a *= 0.59;
+          diffuseColor.a *= mix(0.73, 0.44, smoothstep(0.17, 0.81, pixel));
         #endif`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -279,8 +295,9 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
           vec3 up = viewMatrix[1].xyz;
           vec3 skyHalf = normalize(up + geometryViewDir);
           float scattered = pow(max(0.0, 1.0 - pow2(dot(second, skyHalf))), 9.0);
-          float reflection = ao * (0.19 + 0.81 * root) * (1.0 - 0.21 * distant);
-          reflectedLight.indirectSpecular = skyFill * vec3(0.063, 0.071, 0.094) * scattered * reflection * max(0.0, sky);
+          vec3 tint = min(vec3(1.0), 0.58 + 3.5 * diffuse);
+          float reflection = (0.37 + 0.85 * pigment) * ao * (0.19 + 0.81 * root) * (1.0 - 0.21 * distant);
+          reflectedLight.indirectSpecular = skyFill * vec3(0.059, 0.062, 0.074) * tint * scattered * reflection * max(0.0, sky);
           // Light passes through the thin outer hairs, particularly at the silhouette.
           float grazing = pow2(1.0 - abs(dot(normal, geometryViewDir)));
           reflectedLight.directDiffuse += directLight.color * grazing * through * ao * (0.034 + 0.42 * diffuseColor.rgb);
@@ -290,7 +307,7 @@ function hairMaterial(body: BodyFile, wet: { value: number }) {
             reflectedLight.indirectSpecular += 0.20 * skyFill * rim * wet;
           #endif
           reflectedLight.directSpecular = directLight.color * reflection * wrap
-            * (glint * gloss * (1.0 + wet) + sheen * diffuseColor.rgb * 0.18);
+            * (glint * gloss * (1.0 + wet) * tint + sheen * diffuseColor.rgb * 0.18);
         #endif`);
   };
   return material;

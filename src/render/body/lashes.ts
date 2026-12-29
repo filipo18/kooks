@@ -147,6 +147,16 @@ export function eyelashes(body: BodyFile) {
     const up = temple ? (stray ? -0.2 : 0.1) : stray ? -0.054 : 0.18;
     tuft(angle, latitude, across, up, stray ? 0.31 : 0.48, stray);
   }
+  if (rider === 'maya' || rider === 'sal') {
+    // Short, damp hairs lead back over the ear, then turn up into the nape.
+    for (let l = 0; l < 116; l++) {
+      const sign = l % 2 ? 1 : -1;
+      const a = 1.32 + random() * 1.14;
+      const h = hairline(sign * a, rider) + random() * 0.23 - 0.03;
+      const stray = random() < 0.18;
+      tuft(sign * a, h, sign * (0.19 + random() * 0.09), stray ? -0.05 : 0.055 + 0.12 * (a - 1.32), 0.62, stray);
+    }
+  }
   if (rider === 'teo') {
     for (let l = 0; l < 48; l++) {
       const sign = l % 2 ? 1 : -1;
