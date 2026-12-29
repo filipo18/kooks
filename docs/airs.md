@@ -16,7 +16,7 @@ On the opening Jetty wave, ride Maya's Shortboard with W for 1.2 s, then D + Spa
 
 At release the board is 1.3 m ahead of the crest. The water there is moving up at 1.7 m/s. The wave already supplies this through the hull samples. The rider is climbing at 1.5 m/s. The estimate of room to stop climbing has already unloaded the uphill rail. Releasing the keys hands the turn back to trim, and the normal release steers down. Near the break, the lip also steers along the crest. Previously, only a rider already turning down hard could extend fully. By the time the hull cleared the water the rider was rising at only 0.69 m/s.
 
-Now a full crouch, upward travel and enough speed along the wall let the rider set the shoreward rail on release. Changing rails early still works with less speed along the wall. W or S at release keeps the weight shift for a pump. The nose comes up by at most 10° extra so the tail can push against the rising water. The legs extend at their normal loaded rate, with pressure building over 0.06 s of a 0.16 s push. They act equally on board and rider, only adding launch pressure while supported. Tucking then pulls the board clear. The hull still has to clear the water by 5 mm. There is no velocity change at detachment.
+Now a full crouch, upward travel and enough speed along the wall let the rider set the shoreward rail on release. Changing rails early still works with less speed along the wall. W or S at release keeps the weight on the chosen foot. The nose comes up by at most 10° extra so the tail can push against the rising water. The legs extend at their normal loaded rate, with pressure building over 0.06 s of a 0.16 s push. They act equally on board and rider, only adding launch pressure while supported. Tucking then pulls the board clear. The hull still has to clear the water by 5 mm. There is no velocity change at detachment.
 
 In that Jetty run the solved leg force peaks at 3.40 kN during extension. The linear part of the leg work is 564 J and the foot torques add 441 J in the model. In the old timed air, peak force fell from 5.65 to 3.89 kN and linear work from 902 to 610 J, sampled at 480 Hz. These are model loads, including turning. The feet and hips are simplified and the torque work is substantial. The model has no measured human muscle power curve. On the natural release the rider leaves at 9.16 m/s, rising at 3.15 m/s (20°), and the board reaches 0.71 m above the crest. Touchdown is 0.96 m in front of it with 5.64 m/s along the wave.
 
@@ -55,7 +55,7 @@ A release at 0.75 s or later still carries the rider off the back of the wave af
 
 ### What does not fly
 
-W or S held at the release always means a pump, even in the instant the weight crosses the middle. A push uses up the load, and the board has to ride for 0.25 s after a landing before a new climb counts. An air is credited after 0.35 s on the water. A hop of more than 5 cm starts that time again.
+W or S held at the release always rules out a launch, even in the instant the weight crosses the middle. A push uses up the load, and the board has to ride for 0.25 s after a landing before a new climb counts. An air is credited after 0.35 s on the water. A hop of more than 5 cm starts that time again.
 
 ### Other timings
 
@@ -70,3 +70,27 @@ A wider sweep of the early rail change is still demanding. On waves 0 to 2, coas
 The judge still requires 0.30 s of flight, 0.10 m of rise and 0.35 s to ride out. Minimum clearance went from 0.25 to 0.30 m to exclude a 0.28 m bounce on Widow wave 18. Full height credit went from 1.10 to 1.30 m to leave room for bigger airs. Before the legs kept their load, Maya met the Jetty 0.8 m goal on 34 of the 96 hands-off attempts, using the session's displayed height rounded to one decimal place.
 
 Use the [plain and scripted rides](breaks.md) to check the heats. The plain player scored no airs in 150 rides. Only Widow wave 18 changed, from 4.8 to 1.8. For a difficulty check, take every combination of five of the 30 Widow scores and compare the best two against Mo, counting ties as losses. With the old 6.9 total, wins fell from 67.4% to 59.1%. With Mo at 6.6 they came back to 66.7%. This is a comparison on the same sample, not a prediction for every set in the season. The other four rivals kept their scores.
+
+## Steering back toward shore
+
+On the Widow all 55 falls when turning down at take-off were sideways landings. The launch already turns the rail toward shore. The turn key used to add the full twist again and the spin in the rider's body kept turning the board even after the key came up. On wave 0 after a 0.8 s drop and release at 85%, the nose was 22° across the flow 0.23 s after release, 35° across at 0.43 s and 46° across on landing. A straight-legged landing catches at 45°.
+
+When the player steers toward shore in flight, the rider now shortens that twist as the angle across the flow grows. The feet still apply torque and the body takes the opposite moment. The landing test is unchanged. Letting go after 0.3 s gives 74 credited airs and eight falls on the Widow. Keeping the key down can still catch a rail.
+
+This helps at every break when the key stays down a little too long. Before, half a second of it nearly always caught a rail. Maya on the Shortboard, waves 0 to 3, W for 0.8, 1.2 or 1.6 s, release at 60, 70, 80 or 90% height, 48 attempts each. Credited airs / falls:
+
+| Break | 0.3 s before | 0.3 s now | 0.5 s before | 0.5 s now | 0.75 s before | 0.75 s now |
+|---|---:|---:|---:|---:|---:|---:|
+| Nursery | 25 / 0 | 25 / 0 | 0 / 32 | 25 / 0 | 0 / 32 | 24 / 1 |
+| Point | 36 / 0 | 36 / 0 | 0 / 44 | 36 / 0 | 0 / 44 | 19 / 17 |
+| Jetty | 36 / 0 | 36 / 0 | 0 / 41 | 36 / 0 | 0 / 41 | 25 / 11 |
+| Shelf | 33 / 3 | 36 / 0 | 0 / 44 | 33 / 3 | 0 / 44 | 20 / 16 |
+| Widow | 3 / 33 | 33 / 3 | 0 / 48 | 15 / 21 | 0 / 48 | 1 / 35 |
+
+Same 96 attempts per row as above, counting credited airs.
+
+| Break | Let go, before / after | Keep turning up | Turn down |
+|---|---:|---:|---:|
+| Jetty | 82 / 82 | 30 / 30 | 80 / 80 |
+| Point | 74 / 74 | 50 / 50 | 77 / 78 |
+| Widow | 76 / 76 | 65 / 65 | 35 / 74 |

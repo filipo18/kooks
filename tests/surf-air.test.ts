@@ -143,20 +143,99 @@ const riding = (id: BreakId, number: number, rider: RiderId, board: BoardId, key
   return new World({ switches: { surf: true }, wave, tuning: { ...geared(defaultTuning(), rider, board), ...keys } });
 };
 
-test('a weight shift at release stays a pump, even as the weight crosses the middle', () => {
-  const pump = riding('jetty', 0, 'maya', 'shortboard');
+test('only releasing Space on a deliberate climb reports air timing', () => {
+  for (const [hold, timing] of [[0.3, 'early'], [0.55, 'good'], [1, 'late']] as const) {
+    const { w } = pop('jetty', 1.2, 9, 'release', 0, undefined, 1.2 + hold);
+    const timed = w.surfer!.timed;
+    expect(timed).toMatchObject({ move: 'air', timing });
+    expect(timed!.at).toBeCloseTo(1.2 + hold + STEP);
+    expect(timed!.worth > 0).toBe(timing === 'good');
+  }
+  const w = riding('jetty', 0, 'maya', 'shortboard');
+  script(w, 240, (i) => ({ edge: i < 50 ? -1 : 0, crouch: i < 50 }));
+  expect(w.surfer!.timed).toBeNull();
+});
+
+/** Speed, a climb with Space, and a turn back toward shore for a while after letting go. */
+function turnBack(id: BreakId, number: number, drop: number, height: number, seconds: number) {
+  const w = riding(id, number, 'maya', 'shortboard');
+  const { side } = w.wave!;
+  const judge = new Judge();
+  const top = drop * 120;
+  let release = Infinity;
+  let nose = 0;
+  script(w, 600, (i) => {
+    if (i > top + 36 && w.boardPos[1] > height * w.wave!.height && w.riderVel[1] > 0) release = Math.min(release, i);
+    return {
+      trim: i < top ? 1 : 0,
+      crouch: i >= top && i < release,
+      edge: i < top ? 0 : i < release ? side : i < release + seconds * 120 ? -side : 0,
+    };
+  }, (i) => {
+    judge.look(w, null);
+    if (i === release + 48) nose = w.surfer!.f[0];
+  });
+  return { w, nose, landed: judge.moves.some((m) => m.name === 'air'), crash: w.crashCause };
+}
+
+test('a short turn toward shore at take-off still lands on the Widow', () => {
+  let landed = 0;
+  for (const number of [0, 1, 2]) {
+    for (const drop of [0.8, 1.6]) for (const height of [0.7, 0.8, 0.9]) landed += +turnBack('widow', number, drop, height, 0.3).landed;
+  }
+  expect(landed).toBeGreaterThanOrEqual(14);
+  expect(turnBack('widow', 0, 1.2, 0.85, 0.3).nose).toBeGreaterThan(turnBack('widow', 0, 1.2, 0.85, 0).nose + 0.08);
+  expect(turnBack('widow', 0, 1.2, 0.85, 0.75).crash).toBe('hard landing');
+});
+
+test('W after a fall is not timed', () => {
+  const { w } = turnBack('widow', 0, 1.2, 0.85, 0.75);
+  expect(w.mode).toBe('crashed');
+  const before = w.surfer!.timed;
+  script(w, 72, (i) => ({ trim: i < 24 || i >= 48 ? 1 : 0 }));
+  expect(w.mode).toBe('crashed');
+  expect(w.surfer!.timed).toBe(before);
+});
+
+test('driving up the face with the turn still held is not a missed air', () => {
+  for (const id of ['point', 'jetty', 'widow'] as const) {
+    for (const hold of [40, 50, 60]) {
+      const w = riding(id, 0, 'maya', 'shortboard');
+      const { side } = w.wave!;
+      script(w, 300, (i) => ({ edge: i >= 180 && i < 204 + hold ? side : 0, crouch: i >= 180 && i < 180 + hold }));
+      expect(w.surfer!.timed, `${id} ${hold}`).toBeNull();
+    }
+  }
+});
+
+test('a push too low on the face to fly is early', () => {
+  for (const id of ['point', 'jetty', 'shelf', 'widow'] as const) {
+    const w = riding(id, 0, 'maya', 'shortboard');
+    let release = Infinity;
+    script(w, 400, (i) => {
+      if (i > 180 && w.boardPos[1] > 0.6 * w.wave!.height && w.riderVel[1] > 0) release = Math.min(release, i);
+      const up = i >= 144 && i < release;
+      return { trim: i < 144 ? 1 : 0, crouch: up, edge: up ? w.wave!.side : 0 };
+    });
+    expect(w.surfer!.timed).toMatchObject({ move: 'air', timing: 'early' });
+  }
+});
+
+test('shifting weight at release rules out a launch, even as the weight crosses the middle', () => {
+  const shift = riding('jetty', 0, 'maya', 'shortboard');
   let pushed = false;
   let clear = 0;
-  script(pump, 360, (i) => ({
+  script(shift, 360, (i) => ({
     trim: i < 144 ? 1 : i < 175 ? 0 : i < 205 ? -1 : 1,
-    edge: i >= 144 && i < 216 ? pump.wave!.side : 0,
+    edge: i >= 144 && i < 216 ? shift.wave!.side : 0,
     crouch: i >= 144 && i < 216,
   }), (i) => {
-    pushed ||= pump.surfer!.pushingOff;
-    if (i > 216) clear = Math.max(clear, pump.telemetry.clearance);
+    pushed ||= shift.surfer!.pushingOff;
+    if (i > 216) clear = Math.max(clear, shift.telemetry.clearance);
   });
   expect(pushed).toBe(false);
   expect(clear).toBeLessThan(0.1);
+  expect(shift.surfer!.timed).toBeNull();
 
   const slow = riding('jetty', 0, 'maya', 'shortboard', { surfKeys: 4 });
   pushed = false;
@@ -183,7 +262,7 @@ test('a landing has to climb again before the next air', () => {
   expect(pushes).toEqual([198]);
 });
 
-test('pumping between turns never pushes off', () => {
+test('compressing between turns never pushes off', () => {
   for (const id of ['jetty', 'widow'] as const) {
     const w = new World({ switches: { surf: true }, seed: waveSeed(id, 0) });
     const player = new KeySurfer({ pump: true });

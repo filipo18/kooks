@@ -1,5 +1,6 @@
 import { BREAK_IDS, type BreakId } from '../../sim/surf/breaks.ts';
 import { BOARD_IDS, RIDER_IDS, type BoardId, type RiderId } from '../../sim/surf/gear.ts';
+import { PRACTICE_IDS, type PracticeId } from './practice.ts';
 import type { Result } from './run.ts';
 import { SESSIONS, sessionCalled, sessionsAt, type Session } from './sessions.ts';
 
@@ -34,6 +35,8 @@ export class Progress {
   private readonly met = new Map<string, number>();
   /** The best single wave at each break, sessions and free surf together. */
   readonly records = new Map<BreakId, number>();
+  /** What was practised until it worked. */
+  readonly practised = new Set<PracticeId>();
   rider: RiderId = 'maya';
   board: BoardId = 'shortboard';
   /** Who was the first to win on the Widow. That name is on the wall for good. */
@@ -66,6 +69,7 @@ export class Progress {
         if (typeof best === 'number' && best > 0 && best <= 10) progress.records.set(place, best);
       }
     }
+    if (Array.isArray(saved.practised)) for (const id of PRACTICE_IDS) if (saved.practised.includes(id)) progress.practised.add(id);
     progress.begun = saved.begun === true;
     if (progress.finished) progress.winner = isOneOf(RIDER_IDS, saved.winner) ? saved.winner : null;
     if (isOneOf(progress.riders, saved.rider)) progress.rider = saved.rider;
@@ -75,7 +79,7 @@ export class Progress {
 
   save(): string {
     const { rider, board, begun, winner } = this;
-    return JSON.stringify({ version: 1, begun, rider, board, winner, met: Object.fromEntries(this.met), records: Object.fromEntries(this.records) });
+    return JSON.stringify({ version: 1, begun, rider, board, winner, practised: [...this.practised], met: Object.fromEntries(this.met), records: Object.fromEntries(this.records) });
   }
 
   /** Which goals of a session were ever met. */

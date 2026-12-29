@@ -27,7 +27,11 @@ On a wave that breaks right, **D** takes you up the face toward the curling lip 
 - **Snap** by holding S as you turn. The tail slides out and you lose speed.
 - **Stall** with S alone to let the breaking wave catch up.
 
-For speed on a straight run, hold **W** to lean forward. High on the face, a pump can recover more speed than W alone. Shift back with **S** for about a quarter second, then forward with **W** for about 0.8 seconds. Give the board time to accelerate before repeating.
+## Pump for speed
+
+Try it on a clean stretch at the Nursery. Press **W** for about half a second, then let go. The rider gets light and the board comes back up the face. Press **W** again as the rise flattens out. Watch the board drop, let go and wait for the next rise. Aim for a little over a second from one press to the next. If you miss a push, give the legs time to bend again.
+
+Holding **W** gives you a quick start and settles into a small forward lean. Tapping as fast as you can gives the legs no time to bend. Keep **S** for stalls and snaps. You can steer out of a pump at any time. The judge counts turns you steer with **A** or **D**. Pumping alone earns no turns.
 
 ## Ride the lip
 
@@ -37,7 +41,7 @@ Try each move from a fresh start. Times are approximate seconds from a standing 
 
 **Air.** Build speed with W. Switch to D + Space to drive up the face. Let go of both about three quarters of the way up, while the board is still climbing fast. Leave some speed along the wave. Going straight up can send you over the back.
 
-In the air, tap A or D to line the nose up with your path. Press Space or S again as you come down to bend your knees. Landing sideways catches a rail. The Jetty goal measures the gap under the board above the local water.
+In the air, tap A or D to line the nose up with your path. Try a short press toward shore as you leave the lip, then let go before the top of the flight. Press Space or S again as you come down to bend your knees. Landing sideways catches a rail. The Jetty goal measures the gap under the board above the local water.
 
 For a bigger air, try changing rails just before you release Space. This example starts hands off.
 

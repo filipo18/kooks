@@ -31,6 +31,8 @@ export interface Trip {
   session?: boolean;
   /** Begins with any wave of that size, and not with the friendliest. */
   any?: boolean;
+  /** Only waves that break right. */
+  rights?: boolean;
 }
 
 /** One visit to the beach: which waves come, how big, and how it has been going. */
@@ -127,9 +129,9 @@ export class Visit {
 
   /** A session spreads its lefts evenly, so nobody waits all day for one. Elsewhere they come by chance. */
   private pick(height: number, lefts: boolean, wave: number): number {
-    const { place, session } = this.trip;
+    const { place, session, rights } = this.trip;
     const share = place ? BREAKS[place].lefts : LEFTS;
-    const left = session ? Math.floor(wave * share + 1e-9) > Math.floor((wave - 1) * share + 1e-9) : lefts && this.chance() < share;
+    const left = rights ? false : session ? Math.floor(wave * share + 1e-9) > Math.floor((wave - 1) * share + 1e-9) : lefts && this.chance() < share;
     const side = left ? -1 : 1;
     let seed = 1;
     for (let i = 0; i < TRIES; i++) {

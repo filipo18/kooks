@@ -55,6 +55,10 @@ body:has(#panel[hidden]) #meter { visibility: hidden; }
 #move, #hint { position: fixed; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); text-align: center; pointer-events: none; }
 #move { bottom: 92px; font-size: 22px; font-weight: 600; text-shadow: 0 1px 6px rgb(0 40 50 / 0.7); opacity: 0; transition: opacity 0.5s; }
 #move.shown { opacity: 1; transition-duration: 0.12s; }
+/* Beside the surfer, for a moment after each push. */
+#timing { position: fixed; left: 0; top: 0; margin: 0; font-size: 22px; font-weight: 800; color: rgb(243 239 228 / 0.86); text-shadow: 0 1px 6px rgb(0 40 50 / 0.85); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
+#timing.shown { opacity: 1; transition-duration: 0.06s; }
+#timing.good { color: var(--flag); }
 #hint { bottom: 32px; padding: 7px 14px; border-radius: 8px; background: var(--glass); font-size: 16px; font-weight: 600; }
 #hint:empty { visibility: hidden; }
 
@@ -172,7 +176,7 @@ tr + tr > * { border-top: 1px solid rgb(243 239 228 / 0.22); }
 #star.shown { opacity: 1; translate: -50% 0; transition-duration: 0.15s; }
 #broken { position: fixed; inset: 0; display: grid; place-content: center; padding: 32px; font-size: 20px; font-weight: 600; background: var(--deep); max-width: none; }
 
-body:not([data-state='playing']) :is(#readout, #meter, #message, #move, #hint, #kite-marker, #session, #star, #pause-button, #waves-button) { visibility: hidden; }
+body:not([data-state='playing']) :is(#readout, #meter, #message, #timing, #move, #hint, #kite-marker, #session, #star, #pause-button, #waves-button) { visibility: hidden; }
 [data-state='broken'] :is(#corner, #panel) { display: none; }
 body:has(#menu.coast:not([hidden]), #menu.wall:not([hidden])) #corner { visibility: hidden; }
 
@@ -223,6 +227,12 @@ textarea { width: 100%; resize: vertical; color: inherit; background: rgb(0 0 0 
   .pin .tag { font-size: 14px; }
   .side { position: relative; padding: 20px; background: var(--deep); }
   .card, .foot { padding-right: 0; }
+}
+
+/* A phone on its side: the words go beside the speed and leave the wave free. */
+@media (max-width: 860px) and (max-height: 480px) {
+  #hint { bottom: 16px; left: auto; right: 16px; transform: none; max-width: calc(100vw - 200px); font-size: 14px; }
+  #move { bottom: 84px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

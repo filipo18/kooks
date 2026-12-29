@@ -42,6 +42,16 @@ The renderer starts at full resolution, capped at 1080p worth of pixels. Sustain
 
 Reduced motion turns off velocity blur at any quality. The temporal filter keeps an unblurred history, reset on restarts, size changes and time discontinuities. The shutter integrates up to 5 ms of motion and rejects samples across depth changes.
 
+## The surfers
+
+The full body has six relative shapes for a blink, effort, surprise, a wince, a grin and raised eyelids. A blink can close the eyes without changing the mouth. Each file stores only the points that move. Bone weights take less space because the last weight is whatever is left of 255. The teeth come last in the full mesh. A grin or a gasp brings them down from behind the upper lip. With the mouth closed the draw stops before the teeth, so a gap smaller than a pixel cannot show a white speck.
+
+The face reacts to the ride in `body/face.ts`. A push down the line can dip the nose as fast as a drop, so the eyes take more speed to widen during a pump. A smile follows a steady landing or an exit from the barrel. The picture uses the judge's limits but samples the board and cover once per frame, so the two can disagree right at a threshold. A fall cuts the smile short. Changing waves, restarting or putting on a different body clears the face's memory. On the beach only the blink and gaze move.
+
+The full body casts shadows and reflects with the same shapes. At riding distance the eyes and mouth move by a fraction of a pixel per frame, so the velocity pass follows the head bone. The lightest picture leaves out the face shapes. Teo's hems and calves use bones in both levels of detail, including for shadows, reflections and motion. The two hems swing relative to the board. The cut leaves room for the lining and the back of each hem rises when the knee folds.
+
+On the GTX 1050 Ti at 1080p, the open face on wave 0 took 7.49 to 7.51 ms before these changes and 7.55 to 7.62 ms after, across the four surfers. Each run used the Shortboard, neutral controls, 48 warmup frames and 96 measured frames. These are sums of median GPU times per pass. The mean frame interval stayed at 16.67 ms. The renderer reported 50 textures after each surfer took a turn on the beach and then on the wave.
+
 ## Limits of the lighting model
 
 The photographed [HDR sky](../src/render/sky/LICENCE.md) supplies the environment lighting. The water uses a local planar reflection of the rider and board, distorted by the ripples. The curved wave's self-reflection uses the baked directions of the open sky and a colour estimate for the wall. The board and wetsuit reflect a prefiltered environment. These approximations can miss reflections beneath a curling lip. The shore is a distant part of the sky backdrop.

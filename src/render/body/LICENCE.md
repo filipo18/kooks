@@ -12,9 +12,11 @@ Run `node scripts/makeSurfer.ts /path/to/makehuman/data` to make `maya.bin`,
 - `targets/macrodetails` and its `proportions` folder for the female young,
   male young and male old shapes, with average or maximum muscle and minimum
   or average weight
-- `targets/asym`, `cheek`, `chin`, `eyebrows`, `eyes`, `head`, `mouth`, `nose`
-  and `expression/units` for the faces, including lid closure. The exact names and amounts are in
-  `portrait` and `make` in the script.
+- `targets/asym`, `cheek`, `chin`, `eyebrows`, `eyes`, `head`, `mouth` and `nose` for the faces
+- `targets/expression/units/african` and `targets/expression/units/caucasian`
+  for the eyelids, brows, nose and mouth. The individual target files record
+  their September 2020 CC0 release. The blends are in `portrait` and `make`.
+  The teeth are drawn in code.
 
 The shoulders, hands and feet are shaped from the same mesh and joints in
 `scripts/shape.ts`. The cloth panels, linings and hems are cut from that mesh

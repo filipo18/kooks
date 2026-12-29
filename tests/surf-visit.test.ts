@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { Hints, type Hint } from '../src/app/hints.ts';
+import type { Timed } from '../src/sim/surf/surfer.ts';
 import { SET, Visit } from '../src/app/visit.ts';
 import { drawWave, partsOf, revive } from '../src/app/waves.ts';
 import { neutralControls, type Controls } from '../src/sim/controls.ts';
@@ -104,6 +105,12 @@ function say(hints: Hints, judge: Judge, seconds: number, { keys = {} as Partial
   return [...shown];
 }
 
+/** Tells the hints about some pumps in a row. */
+function pump(hints: Hints, judge: Judge, timing: Timed['timing'], times = 1) {
+  const world = { wave: { height: 2, speed: 9, side: 1, crestX: () => 0 }, mode: 'riding', restarts: 0, time: 0, boardPos: [1, 1.2, 0], boardVel: [9, 0, 7], telemetry: { speed: 8 } };
+  for (let i = 0; i < times; i++) hints.look(world as unknown as World, neutralControls(), judge, { move: 'pump', timing, at: i, worth: 1 });
+}
+
 test('hints come one at a time when they help, and are gone for good once done', () => {
   let saved: Hint[] = [];
   const hints = new Hints([], () => (saved = [...hints.done]));
@@ -117,6 +124,13 @@ test('hints come one at a time when they help, and are gone for good once done',
   expect(saved).toEqual(['speed']);
   // A moment of quiet, then the next thing that helps.
   expect(say(hints, judge, 4)).toEqual([]);
+  expect(say(hints, judge, 2)).toEqual(['pump']);
+  pump(hints, judge, 'late');
+  pump(hints, judge, 'good', 2);
+  expect(hints.now).toBe('pump');
+  pump(hints, judge, 'good');
+  expect(hints.now).toBeNull();
+  say(hints, judge, 4);
   expect(say(hints, judge, 4, { height: 0.2 })).toEqual(['bottom turn']);
   judge.moves.push({ name: 'bottom turn' } as Move);
   say(hints, judge, 0.1);
@@ -127,7 +141,7 @@ test('hints come one at a time when they help, and are gone for good once done',
     say(hints, judge, 0.15, { keys: { edge: 1 } });
     say(hints, judge, 0.3);
   }
-  expect(saved).toEqual(['speed', 'bottom turn', 'tap']);
+  expect(saved).toEqual(['speed', 'pump', 'bottom turn', 'tap']);
   expect(say(hints, judge, 7, { height: 0.7, up: 2 })).toEqual(['tight']);
   say(hints, judge, 0.5, { keys: { edge: -1, trim: -1 } });
   judge.moves.push({ name: 'top turn' } as Move);
@@ -135,7 +149,7 @@ test('hints come one at a time when they help, and are gone for good once done',
   expect(say(hints, judge, 7, { height: 0.2 })).toEqual(['push']);
   say(hints, judge, 0.4, { keys: { crouch: true } });
   say(hints, judge, 0.1);
-  expect(saved).toHaveLength(5);
+  expect(saved).toHaveLength(6);
 
   const later = new Hints(saved);
   later.on = true;
@@ -143,12 +157,12 @@ test('hints come one at a time when they help, and are gone for good once done',
   // Nobody has to look at the same words for ever.
   const stubborn = new Hints();
   stubborn.on = true;
-  say(stubborn, new Judge(), 70);
+  say(stubborn, new Judge(), 140);
   expect(say(stubborn, new Judge(), 20)).toEqual([]);
 });
 
 test('a fast crouched climb prompts an air until one is landed', () => {
-  const hints = new Hints(['speed', 'bottom turn', 'tap', 'tight', 'push']);
+  const hints = new Hints(['speed', 'pump', 'bottom turn', 'tap', 'tight', 'push']);
   hints.on = true;
   const judge = new Judge();
   const climb = { keys: { edge: 1, crouch: true }, height: 0.6, up: 2 };

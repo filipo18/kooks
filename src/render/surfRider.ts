@@ -87,6 +87,7 @@ export class SurferFigure extends RiderFigure {
     const high = wave ? smoothstep(0.35, 0.8, p[1] / wave.height) : 0;
     const head = (i: number) => p[i] + 1.55 * (m[i] - p[i]);
     const covered = wave?.barrelAt(head(0), head(1), head(2), pose.time) ?? 0;
+    this.covered = covered;
     this.cover = ease(this.cover, smoothstep(0, 0.55, covered), 9);
 
     // Look into the turn on the first input. The shoulders wind up against the board
@@ -99,9 +100,9 @@ export class SurferFigure extends RiderFigure {
     this.over = ease(this.over, clamp(0.6 * pose.lean + 0.72 * this.hipTurn, -1, 1), 12 * pace);
     this.tail = ease(this.tail, clamp(-body.dot(nose) - Math.min(0, pose.pressure[0]), 0, 1), 9);
     this.trim = ease(this.trim, pose.trim, 18 * pace);
-    this.pump = ease(this.pump, this.trim, 4 * pace);
-    const push = this.trim - this.pump;
     const drive = Math.max(0, this.trim);
+    this.pump = ease(this.pump, drive, 4 * pace);
+    const push = drive - this.pump;
     const stall = Math.max(0, -this.trim);
     // World marks the board airborne when the lowest point is 5 mm clear.
     const flight = smoothstep(0.005, 0.27, pose.clearance);
@@ -125,15 +126,19 @@ export class SurferFigure extends RiderFigure {
     const load = clamp(pose.load - 1, -0.6, 1.4);
     this.low = ease(this.low, clamp((TALL - reach) / (TALL - FOLDED) + 0.1 * load + 0.24 * bottom + bend, 0, 1), 13 * pace);
     const low = this.low;
+    // Reach down the line just before the dip. The back elbow opens as the
+    // front leg extends, then both hands come in on the unweighted climb.
+    const pressing = Math.max(0, push) * (1 - opening);
+    const rising = drive * Math.max(0, extension) * (1 - opening);
     const toes = Math.max(0, over);
     const heels = Math.max(0, -over);
 
     // Both feet turn about the ball. Dropping the trailing knee lifts that heel.
     const spread = Math.max(0, skeleton.joints.shoulderR.z - 0.176);
-    this.plant(out, 0, ground, STANCE_CENTRE + FRONT_FOOT + spread * 0.55, side.clone().multiplyScalar(0.8).addScaledVector(nose, 0.6), (0.18 + 0.12 * drive) * low * low, skeleton);
+    this.plant(out, 0, ground, STANCE_CENTRE + FRONT_FOOT + spread * 0.55, side.clone().multiplyScalar(0.8).addScaledVector(nose, 0.6), (0.18 + 0.12 * (drive - pressing)) * low * low, skeleton);
     const lift = (0.1 + 0.32 * low + 0.19 * drive + 0.02 * shift) * (1 - 0.34 * opening - 0.31 * wrap) * (1 - 0.37 * heels) * (1 - 0.48 * stall);
     this.plant(out, 1, ground, STANCE_CENTRE + BACK_FOOT - spread * 0.35, side.clone().addScaledVector(nose, 0.1), Math.max(0.055, lift), skeleton);
-    out.knees[0].copy(side).multiplyScalar(0.78).addScaledVector(nose, 0.66 + 0.29 * drive - 0.18 * hipTurn).addScaledVector(top, 0.18);
+    out.knees[0].copy(side).multiplyScalar(0.78).addScaledVector(nose, 0.66 + 0.29 * drive + 0.18 * pressing - 0.18 * hipTurn).addScaledVector(top, 0.18);
     out.knees[1].copy(side).multiplyScalar(0.68).addScaledVector(nose, 0.59 - 0.08 * low + 0.18 * tuck + 0.04 * balance).addScaledVector(top, 0.08);
 
     // Use the horizon for the upper body, even when the board rolls onto the opposite rail.
@@ -147,7 +152,7 @@ export class SurferFigure extends RiderFigure {
     const spine = out.chestUp.copy(UP).addScaledVector(body, 0.36)
       .addScaledVector(across, lean * (0.42 * over + 0.28 * bottom * hipTurn) + 0.024 * balance)
       .addScaledVector(facing, lean * (0.14 + fold))
-      .addScaledVector(forward, 0.11 + 0.35 * bottom + 0.5 * tail + 0.56 * drive - 0.25 * stall + 0.17 * push + 0.63 * impact - 0.18 * extension).normalize();
+      .addScaledVector(forward, 0.11 + 0.35 * bottom + 0.5 * tail + 0.56 * drive - 0.25 * stall + 0.27 * push + 0.63 * impact - 0.18 * extension).normalize();
     const tilt = new Vector3(...pose.bodyTilt);
     if (tilt.lengthSq() > 1e-8) spine.applyAxisAngle(tilt.clone().normalize(), tilt.length());
     out.chestFacing.copy(facing).applyQuaternion(new Quaternion().setFromUnitVectors(UP, spine));
@@ -168,13 +173,14 @@ export class SurferFigure extends RiderFigure {
     const height = skeleton.joints.shoulderR.y - skeleton.joints.hipR.y;
     out.hips.copy(middle).addScaledVector(spine, -0.1);
     const shoulders = out.hips.clone().addScaledVector(spine.clone().add(out.hipsUp).normalize(), height);
-    const stroke = sweep * (0.13 * extension * (1 - opening) - 0.105 * push);
+    const stroke = sweep * (0.13 * extension * (1 - opening) - 0.13 * push);
     const front = -0.31 + 0.37 * release * smoothstep(-0.18, 0.38, extension) - 0.1 * drive + 0.16 * stall + stroke + sweep * (0.15 * toes - 0.16 * heels + 0.04 * balance);
     const rear = -0.29 - 0.2 * bottom + 0.11 * drive - stroke * 0.5 - 0.13 * stall * turn + sweep * (0.18 * heels - 0.24 * toes + 0.044 * shift);
     out.hands[0].copy(shoulders).addScaledVector(right, -0.34 - spread - 0.17 * heels - 0.21 * opening + 0.09 * wrap)
       .addScaledVector(facing, 0.21 + 0.11 * stall * turn + 0.1 * toes + 0.09 * drive + 0.035 * shift)
+      .addScaledVector(forward, 0.14 * pressing)
       .addScaledVector(UP, front - 0.38 * wrap + 0.33 * spreadArms - 0.38 * impact + 0.14 * cover);
-    out.hands[1].copy(shoulders).addScaledVector(right, 0.42 + spread + 0.145 * drive + 0.055 * turn - 0.095 * stall * turn + 0.34 * opening - 0.31 * wrap)
+    out.hands[1].copy(shoulders).addScaledVector(right, 0.42 + spread + 0.145 * drive + 0.08 * rising + 0.055 * turn - 0.095 * stall * turn + 0.34 * opening - 0.31 * wrap)
       .addScaledVector(facing, 0.11 + 0.09 * toes - 0.035 * balance)
       .addScaledVector(UP, rear - 0.23 * wrap + 0.54 * spreadArms - 0.23 * impact)
       .addScaledVector(forward, -0.115 - 0.18 * drive).addScaledVector(across, cover * (wave?.side ?? 1) * 0.32);
@@ -184,7 +190,7 @@ export class SurferFigure extends RiderFigure {
       const away = i === 0 ? -1 : 1;
       const liftHand = smoothstep(0.38, 0.95, -away * this.rail);
       out.hands[i].addScaledVector(spine, 0.27 * liftHand).addScaledVector(UP, pose.flail * (0.18 + 0.08 * Math.sin(t * 11 + 2 * i)));
-      out.elbows[i].copy(UP).multiplyScalar(-0.49 + 0.4 * spreadArms + 0.27 * drive).addScaledVector(right, 0.38 * away).addScaledVector(facing, -0.85).normalize();
+      out.elbows[i].copy(UP).multiplyScalar(-0.49 + 0.4 * spreadArms + 0.27 * drive + (i ? 0.42 * rising : 0)).addScaledVector(right, 0.38 * away).addScaledVector(facing, -0.85).normalize();
       out.fingers[i].copy(out.hands[i]).sub(shoulders).normalize();
       out.palms[i].copy(UP).negate().addScaledVector(right, -0.74 * away).normalize();
       out.grip[i] = (i ? 0.12 : 0.065) + 0.024 * shift;
@@ -192,7 +198,7 @@ export class SurferFigure extends RiderFigure {
     // Take the shock in the knees first, keeping the planted feet fixed.
     const places = [out.hips, ...out.hands, ...out.feet];
     for (const point of places) point.sub(middle);
-    const sink = bend + 0.041 * bottom + 0.21 * impact + 0.092 * tuck - 0.008 * balance - 0.102 * push + 0.12 * wrap;
+    const sink = bend + 0.041 * bottom + 0.21 * impact + 0.092 * tuck - 0.008 * balance - 0.065 * push + 0.12 * wrap;
     const weight = body.clone().multiplyScalar(-sink);
     settle(out, weight, skeleton, false, 0.025 * turn + 0.075 * turn * stall);
     if (!first) {

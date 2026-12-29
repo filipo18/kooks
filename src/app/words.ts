@@ -1,6 +1,7 @@
 import type { CrashCause, World } from '../sim/world.ts';
 import type { Ending } from '../sim/surf/rideWatch.ts';
 import { LIMITS, type Move, type Ride } from '../sim/surf/score.ts';
+import type { Timed } from '../sim/surf/surfer.ts';
 import type { Hint } from './hints.ts';
 import type { Run } from './season/run.ts';
 import { PLACES } from './season/cast.ts';
@@ -101,11 +102,16 @@ export function earned({ moves, lost }: Ride): string {
   return `${what[0].toUpperCase()}${what.slice(1)}${cost ? `. ${cost}` : ''}`;
 }
 
+/** What is written by the surfer about a push, with how many good ones that makes in a row. */
+export const timing = ({ timing: when }: Timed, row: number) =>
+  when === 'short' ? 'Too short' : `${when[0].toUpperCase()}${when.slice(1)}${when === 'good' && row > 1 ? ` ×${row}` : ''}`;
+
 /** The hint to give. On a left the turning keys are the other way round. */
 export function hinted(hint: Hint, { wave }: World): string {
   const up = wave?.side === -1 ? 'A' : 'D';
   if (hint === 'air') return 'Let go near the lip to fly. Press Space again to land';
-  if (hint === 'speed') return 'Lean forward with W. To pump, press S briefly, then W';
+  if (hint === 'speed') return 'Press W to lean forward for speed';
+  if (hint === 'pump') return 'Pump: W as you come over the top, let go to float back up, then W again';
   if (hint === 'bottom turn') return `Low on the wave, turn back up with ${up}`;
   if (hint === 'tap') return 'Tap A or D for small turns. Holding takes you all the way round';
   if (hint === 'tight') return 'Turn with S to snap or with Space to drive';

@@ -7,6 +7,8 @@ export interface BodyFile {
   rider: RiderId;
   photo?: ImageBitmap;
   lashes: number[];
+  /** Indices up to the teeth, which come last in full detail. */
+  beforeTeeth: number;
   joints: Record<string, Vector3>;
   full: BufferGeometry;
   simple: BufferGeometry;
@@ -18,7 +20,7 @@ export interface BodyFile {
 export function readBody(file: ArrayBuffer): BodyFile {
   const size = new DataView(file).getUint32(0, true);
   const about = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))) as {
-    rider: RiderId; lashes: number[]; lids: number; points: number; triangles: number; simple: number; locks: number; knots: number; joints: Record<string, [number, number, number]>;
+    rider: RiderId; lashes: number[]; beforeTeeth: number; shapes: number[]; bones: number; points: number; triangles: number; simple: number; locks: number; knots: number; joints: Record<string, [number, number, number]>;
   };
   let at = 4 + size;
   const take = <T extends ArrayBufferView>(kind: { new (buffer: ArrayBuffer, offset: number, length: number): T; BYTES_PER_ELEMENT: number }, length: number): T => {
@@ -28,11 +30,23 @@ export function readBody(file: ArrayBuffer): BodyFile {
   };
   const n = about.points;
   const place = Float32Array.from(take(Int16Array, n * 3), (x) => x / 16000);
+  const uv = take(Uint16Array, n * 2);
+  const bones = take(Uint8Array, about.bones);
+  const indices = new Uint8Array(n * 4), weights = new Uint8Array(n * 4);
+  for (let i = 0, k = 0; i < n; i++) {
+    let left = 255;
+    for (let j = 0; j < 4; j++) {
+      const bone = bones[k++];
+      indices[i * 4 + j] = bone & 127;
+      left -= weights[i * 4 + j] = bone & 128 ? left : bones[k++];
+      if (bone & 128) break;
+    }
+  }
   const attributes = {
     position: new BufferAttribute(place, 3),
-    uv: new BufferAttribute(take(Uint16Array, n * 2), 2, true),
-    skinIndex: new BufferAttribute(take(Uint8Array, n * 4), 4),
-    skinWeight: new BufferAttribute(take(Uint8Array, n * 4), 4, true),
+    uv: new BufferAttribute(uv, 2, true),
+    skinIndex: new BufferAttribute(indices, 4),
+    skinWeight: new BufferAttribute(weights, 4, true),
     // x is signed distance inside the suit in half millimetres. y is 1 for an eye, 0 for skin or cloth, -127..-1 for nails.
     kind: new BufferAttribute(take(Int8Array, n * 2), 2),
   };
@@ -45,15 +59,17 @@ export function readBody(file: ArrayBuffer): BodyFile {
   const simple = shape(take(Uint16Array, about.simple * 3));
   const hair = { knots: about.knots, places: Float32Array.from(take(Int16Array, about.locks * about.knots * 3), (x) => x / 16000) };
   full.setAttribute('shade', new BufferAttribute(take(Uint8Array, n), 1, true));
-  const lids = take(Int16Array, about.lids);
-  const closed = new BufferAttribute(new Float32Array(n * 3), 3);
-  for (let k = 0; k < lids.length; k += 4) closed.setXYZ(lids[k], lids[k + 1] / 100000, lids[k + 2] / 100000, lids[k + 3] / 100000);
-  full.morphAttributes.position = [closed];
+  full.morphAttributes.position = about.shapes.map((length) => {
+    const deltas = take(Int16Array, length);
+    const target = new BufferAttribute(new Float32Array(n * 3), 3);
+    for (let k = 0; k < length; k += 4) target.setXYZ(deltas[k], deltas[k + 1] / 100000, deltas[k + 2] / 100000, deltas[k + 3] / 100000);
+    return target;
+  });
   full.morphTargetsRelative = true;
   full.computeVertexNormals();
   joinSeams(full);
   simple.setAttribute('normal', full.getAttribute('normal'));
-  return { rider: about.rider, lashes: about.lashes, joints: Object.fromEntries(Object.entries(about.joints).map(([name, p]) => [name, new Vector3(...p)])), full, simple, hair };
+  return { rider: about.rider, lashes: about.lashes, beforeTeeth: about.beforeTeeth, joints: Object.fromEntries(Object.entries(about.joints).map(([name, p]) => [name, new Vector3(...p)])), full, simple, hair };
 }
 
 /** The body's picture is cut open down the back. Points on both sides of a cut need the same normal, or it shows. */

@@ -128,7 +128,45 @@ The arm crosses the chest about two samples before the board flattens. Extension
 | 108.31 | Legs longer under hips | Chest upright | Front out, rear wrist lags below elbow |
 | 108.42 | Both knees soft again | Head steady above hips | Both come in, rear by waist |
 
-The reach leads the dip by two or three frames. The rear elbow opens as the hips start up. The full down and up motion takes about 0.7 seconds here. The game uses the change in foot pressure, so holding one input does not keep playing a pump.
+The reach leads the dip by two or three frames. The rear elbow opens as the hips start up. The full down and up motion takes about 0.7 seconds here. The game follows the change in front foot pressure and the actual extension of the legs. Letting go of W bends the knees and brings the hands in. On the next press the front knee moves toward the nose, the front heel stays low and the leading hand reaches. The back elbow opens as the hips rise.
+
+Checked at 60 pictures a second against the sequence above. At the Nursery, coast for 2 s, hold W for 0.5 s, wait 0.6 s and press again. In the first 0.1 s of the second push Maya's front hand moves 13 cm toward the nose, her hips rise 9 cm and her rear elbow stays low. By 0.2 s her hips have risen 18 cm. By 0.25 s the elbow has risen 17 cm. These are joint positions relative to the deck.
+
+### How much speed comes back
+
+The hips start moving back across the board while the legs are still extending. That gives the rail time to come round. On release the knees bend and the nose comes up. The board turns uphill in time to complete the climb before the next push. Far out on the flatter shoulder the rider aims lower.
+
+The legs need time to take the weight, bend and push again. The timing depends on how far the board has risen since the low point and how much height it has lost since the top. The same measure sets the strength of the push and how much spray drag the rider saves by gliding flat. The rails, fins and skin friction still act. All the work comes through the usual leg and foot forces and the moving water. The judge ignores changes of rail made entirely by pumping. Steering into or out of a pump still counts toward a turn.
+
+A push is called short when W was held for less than about a third of a second before letting go. The timing may be right, but the front foot never took enough weight. A press more than 2.4 s after letting go starts a new run and is not timed. When A, D, S or Space takes over, the rail, hips and nose come back from the pump over about a tenth of a second.
+
+Coast for 2 s and measure metres along the wave over the next 6 s. Take Maya on the Shortboard on waves 0 to 9 and use the upper middle distance. The [keyboard player](../tests/surf-moves.test.ts) sees the board 0.2 s late, waits for the rise to flatten and pushes for 0.5 s. The uneven player waits up to another 0.3 s and varies each hold by up to 0.15 s either way. For the fixed beats, hold for 0.12 s when tapping, 0.4 s at 0.8 s and 0.5 s otherwise.
+
+| Break | Coast | Hold W | Tap every 0.25 s | 0.8 s | 1 s | 1.5 s | 2 s | Watch the rise | Uneven |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Nursery | 20.6 | 24.3 | 20.7 | 26.4 | 32.5 | 30.5 | 24.8 | 31.9 | 31.0 |
+| Point | 19.7 | 26.2 | 20.3 | 26.8 | 35.9 | 34.1 | 26.4 | 34.6 | 33.3 |
+| Jetty | 25.5 | 28.7 | 25.8 | 29.3 | 38.2 | 36.5 | 29.1 | 37.0 | 36.2 |
+| Shelf | 22.6 | 27.9 | 22.8 | 27.7 | 39.2 | 38.0 | 28.1 | 38.1 | 36.3 |
+| Widow | 24.3 | 26.9 | 24.4 | 26.3 | 41.1 | 40.1 | 27.7 | 39.8 | 39.9 |
+
+Over 8 s the player watching the rise got every repeat press right. The uneven player got 86 to 98% right across the five breaks. Every tap and every 0.8 s repeat was early. Waiting 2 s gave only late presses. Top speed was 11.7 m/s at the Widow.
+
+### How far the board rises
+
+Hold W for half a second on each beat. For every release until the next press, measure the climb from the lowest point on the face. The numbers below are percentages of wave height, taking the upper middle of the same ten waves at each press over 9 s. The first rise starts with the board low on the wave. From the second release on, the typical delay to the low point was 0.03 to 0.07 s.
+
+| Break | Every 1 s | Every 1.15 s | Every 1.3 s |
+|---|---|---|---|
+| Nursery | 24, 17, 17, 17, 18, 17, 16, 16 | 25, 15, 17, 18, 17, 17, 17 | 26, 15, 18, 17, 17, 17 |
+| Point | 23, 17, 17, 17, 16, 15, 14, 14 | 25, 15, 17, 16, 16, 15, 14 | 27, 14, 17, 16, 15, 14 |
+| Jetty | 25, 17, 19, 19, 19, 19, 18, 18 | 27, 15, 19, 19, 19, 19, 18 | 29, 14, 19, 19, 19, 19 |
+| Shelf | 23, 16, 18, 18, 17, 16, 16, 15 | 25, 15, 18, 17, 16, 16, 15 | 28, 14, 18, 17, 16, 15 |
+| Widow | 18, 14, 14, 14, 16, 15, 15, 14 | 20, 14, 14, 14, 14, 14, 14 | 22, 13, 15, 15, 15, 14 |
+
+Individual rises can fall below 12%. The last climb at 1.15 s on Widow wave 3 was 11.9%. Shortening or lengthening the hold by a tenth can make a bigger difference. On a long ride the shoulder flattens out and the climb gets smaller. At the Widow after 18 s on a one-second beat it was about 10%. All 125 runs over 20 s stayed up on waves 0 to 4, using both reacting players and fixed beats of 1, 1.3 and 1.5 s.
+
+On waves 0 to 4, the full height range including the initial drop on a one-second beat was typically 33 to 44% of the wave. At 480 samples a second the largest solved leg force was 2.26 kN. Over 6 s the median effort at each break averaged 86 to 270 W of linear leg work and another 599 to 708 W from foot torques. That is a hard sprint in this model. As for [airs](airs.md), the feet and hips are simplified and the torque work is large. There is no model of fatigue.
 
 ## Pocket and cover
 
@@ -209,7 +247,7 @@ For the comparison sheets all four bodies ride the same path so differences in t
 | Bottom turn | The back stayed tall while the board banked. | Fold through the hips, let the inside hand fall and turn the chin up before rising. The hand can still pass higher than in the pool shot. |
 | Top turn | Both hands lifted with the deck. | Lift the leading arm on extension. The other elbow follows the rail. The board turns faster in some game runs. |
 | Air | The wrist stayed up beside the head until contact. | Reach out on the climb, hold the rear arm higher and lower both wrists on descent. The rear leg stays more tightly attached to the board than in the spray. |
-| Pump | From the side one arm disappeared behind the other. | Open the trailing elbow and separate the hands as the front foot loads. The length of the push now depends on how long the key stays down. |
+| Pump | From the side one arm disappeared behind the other. | Open the trailing elbow and separate the hands as the front foot loads. The reach follows the press and the elbow follows the legs. |
 | Snap and cutback | The arms spread like wings during a sliding hop. Pulling the rear arm in on every slide then put the fingers through the thigh. | Fold and draw in the arm only when the tail slides clear of the water. Keep room for the knee under a rising rail. Extreme banks still give a sharper silhouette change than the distant shot. |
 | Cover | Both hands were aimed along the nose. | Keep the chin clear and leave the rear hand towards the wall. The degree of compression under a full lip is an estimate. |
 | Fall | Both arms rose in step and the legs stayed long. | One hand reaches low, one guards the head and the legs fold separately. A slow slide off a rail still has more arm action than the Dingle fall. |

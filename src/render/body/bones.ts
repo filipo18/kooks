@@ -10,3 +10,6 @@ export const SIDE = [
 ];
 /** Left first. The rider's left side is their front one. */
 export const BONES: readonly string[] = [...MIDDLE, ...SIDE.map((name) => `${name}L`), ...SIDE.map((name) => `${name}R`)];
+
+/** Teo's hems move independently. The calf flattens where it meets the cloth. */
+export const WITH_SHORTS = [...BONES, 'hemL', 'hemR', 'calfL', 'calfR'];

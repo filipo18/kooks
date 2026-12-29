@@ -268,8 +268,17 @@ export class View {
 
   /** Where the kite is on screen, from -1 to 1 each way, and whether it's in the picture. */
   findKite(pose: Pose): { x: number; y: number; seen: boolean } {
+    return this.find(pose, pose.kitePos);
+  }
+
+  /** The same for the surfer. */
+  findRider(pose: Pose): { x: number; y: number; seen: boolean } {
+    return this.find(pose, pose.riderPos);
+  }
+
+  private find(pose: Pose, [x, y, z]: Pose['riderPos']): { x: number; y: number; seen: boolean } {
     const { camera } = this.chase;
-    const at = new Vector3(pose.kitePos[0] - Math.round(pose.boardPos[0] / 200) * 200, pose.kitePos[1], pose.kitePos[2]);
+    const at = new Vector3(x - Math.round(pose.boardPos[0] / 200) * 200, y, z);
     at.applyMatrix4(camera.matrixWorldInverse);
     const tall = Math.tan((camera.fov * Math.PI) / 360);
     const [across, up, away] = [at.x / (tall * camera.aspect), at.y / tall, -at.z];
