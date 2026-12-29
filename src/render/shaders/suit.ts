@@ -1,4 +1,5 @@
 import { HANDS } from './hands.ts';
+import { ANATOMY } from './anatomy.ts';
 import { CLOTH } from './cloth.ts';
 import { COMPLEXION } from './complexion.ts';
 import { BUMPS } from './bumps.ts';
@@ -53,6 +54,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
   float fade(float start, float stop, float d) { return 1.0 - smoothstep(start, stop, d); }
   float line(float d, float wide) { return 1.0 - smoothstep(0.0, wide, abs(d)); }
 
+  ${ANATOMY}
   ${CLOTH}
   ${HANDS}
   ${COMPLEXION}
@@ -121,7 +123,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
     float shine, reliefHeight = 0.0;
     float runs = rough3(p * vec3(26.0, 7.0, 26.0));
     if (inside > 0.0) {
-      vec4 cloth = fabric(p, inside, runs);
+      vec4 cloth = fabric(p, inside, runs, f);
       colour = cloth.rgb;
       shine = cloth.a;
     } else {
@@ -223,6 +225,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
       colour *= 1.0 - 0.42 * underHair;
       shine = mix(shine, 0.98, underHair);
     }
+    if (inside <= 0.0) limbsAndTrunk(p, inside, colour, shine, reliefHeight);
     // Tiny drops collect around stitches and below the collar. Some join and run.
     float pool = smoothstep(0.37, 0.68, runs) * 0.56 + 0.23 * line(p.y - shoulder.y, 0.14);
     if (inside > 0.0) pool += 0.62 * line(seam(q).x, 0.014) + 0.45 * line(inside - 0.027, 0.019);

@@ -88,6 +88,8 @@ With the same wave 0 setup, the objects pass took 0.459 ms before the skin chang
 
 Water beads, seams and folds share the existing body maps. In full detail, spray from turns, falls and barrel cover leaves a moving sheen that drains away. Light from below takes on the colour of the water. The simple ride skips the moving layer. Maya’s and Sal’s locks follow the shape of the head from hairline to crown. The beard moves with the face on the same mesh as the lashes. Maya's ponytail gathers into nine locks that bend at different points and separate at the tips.
 
+For the full figure, eleven tapered capsules on the skeleton estimate how much sky reaches the skin and clothing. The sun still casts a shadow from the mesh. The board and tail pad shade under the heels and toes. Folds and muscle relief share the existing maps and deepen with joint bends. The light from the wave is an estimate based on direction and cover. It cannot pick up the exact colour of nearby foam.
+
 ## Spray and the board's track
 
 A thin wash climbs the low rail and spills round the fins into the track. Each row of the spray sheet leaves the wet rail with the local current and a push from the turn. The sheet and the drops follow the same paths under gravity and air drag. The foam texture opens gaps between strands as they spread. Where the larger drops hit the moving face they leave a short ripple and flecks of foam. Sunlight through the wave and the share of open sky above the rider colour the spray.

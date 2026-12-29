@@ -10,6 +10,7 @@ import { BONES, WITH_SHORTS } from './bones.ts';
 import { CALM, type Feeling } from './face.ts';
 import { eyes } from './eyes.ts';
 import { eyelashes } from './lashes.ts';
+import { Contact } from './contact.ts';
 import { Hair } from './hair.ts';
 import { TIE } from './ponytail.ts';
 import { Shorts } from './shorts.ts';
@@ -21,6 +22,7 @@ const HEAD = BONES.indexOf('head');
 /** One set of geometry, textures and bones moves between the beach, surf and rope scenes. */
 export class Model {
   readonly body: BodyFile;
+  readonly contact: Contact;
   readonly skeleton: Skeleton;
   readonly mesh: SkinnedMesh;
   readonly hair: Hair;
@@ -37,12 +39,13 @@ export class Model {
   private readonly tie?: Mesh;
   private readonly bones: Bone[];
 
-  constructor(body: BodyFile, pictures: Skin) {
+  constructor(body: BodyFile, pictures: Skin, contact: Contact) {
+    this.contact = contact;
     this.body = body;
     this.bones = (body.rider === 'teo' ? WITH_SHORTS : BONES).map(() => new Bone());
     if (body.rider === 'teo') this.shorts = new Shorts(this.bones);
     this.skeleton = new Skeleton(body.joints);
-    this.mesh = new SkinnedMesh(body.full, suitMaterial(body, pictures, this.bends, this.gaze, this.dry, this.wash));
+    this.mesh = new SkinnedMesh(body.full, suitMaterial(body, pictures, this.bends, this.gaze, this.dry, this.wash, contact));
     this.mesh.bind(new Bones(this.bones, this.bones.map(() => new Matrix4())), new Matrix4());
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
@@ -75,6 +78,7 @@ export class Model {
     if (beach) this.wash.value.set(0, 0, 0);
     this.dry.value = beach ? 0.235 : 0;
     this.skeleton.move(this.bones, this.bends.value);
+    this.contact.follow(this.skeleton);
     this.head.copy(this.bones[HEAD].matrixWorld);
     if (this.tie) {
       this.tie.matrix.copy(this.head);
@@ -131,6 +135,7 @@ const nextFrame = () => new Promise<void>((ready) => requestAnimationFrame(() =>
 const active = new WeakMap<WebGLRenderer, Wardrobe>();
 
 export class Wardrobe {
+  readonly contact = new Contact();
   model?: Model;
   private readonly ready = Promise.resolve();
   private request?: { rider: RiderId; controller: AbortController; ready: Promise<void> };
@@ -166,7 +171,7 @@ export class Wardrobe {
         const stagger = previous && typeof requestAnimationFrame === 'function';
         if (stagger) await nextFrame();
         if (signal.aborted) return;
-        next = new Model(body, pictures);
+        next = new Model(body, pictures, this.contact);
         if (stagger) await nextFrame();
         if (signal.aborted) return;
         previous?.group.removeFromParent();
