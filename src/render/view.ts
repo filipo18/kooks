@@ -80,7 +80,7 @@ export class View {
     this.water = new WaterSurface(this.waterLook, this.wakes);
     this.surfWave = new SurfWaveSurface(this.waterLook);
     this.sky.underLights(this.surfWave.mesh.material);
-    this.spray = new SurfSpray(this.sky, motion, this.film);
+    this.spray = new SurfSpray(this.sky, motion, this.film, this.waterLook);
     this.streaks = new WindStreaks(motion, this.film);
 
     sun.color.setRGB(...SUNLIGHT);
@@ -103,7 +103,7 @@ export class View {
     this.board = boardMesh(shape, tuning.boardLength, this.renderer, this.dressed.board);
     things.add(this.board, this.rider.group, this.surfer.group, this.tow.group, this.kite.group);
     nature.add(this.surfWave.mesh, this.water.mesh, this.sky.dome);
-    flying.add(this.spray.drops, this.streaks.lines);
+    flying.add(this.spray.wash, this.spray.fan.mesh, this.spray.drops, this.streaks.lines);
     this.sizeBoard(tuning);
     this.showroom = new Showroom(this.renderer, this.sky);
     this.resize();
@@ -254,7 +254,7 @@ export class View {
     this.waterLook.uniforms.fine.value = fine ? 1 : 0;
     this.surfWave.heap(whitewater, !!this.sky.backdrop);
     this.waterLook.look(camera, this.board, pose.time);
-    this.spray.look(camera.position);
+    this.spray.look(camera.position, this.sunHere, this.open, this.film.blur, this.sky.night ? 1 : this.dressed.place === 'lofoten' ? 0.52 : 0);
     const curtains = this.sky.shine(dt, this.chase.calm, fine, this.film.things, this.board.position);
     this.film.things.environment = this.sky.light;
     this.film.shoot(camera, surfing ? this.surfWave.cloud : null, { rider: hips, ...this.waterBy(pose, originX) }, pose.time, originX, curtains);

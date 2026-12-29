@@ -276,7 +276,7 @@ void main() {
   float room = underBoard();
 
   vec4 marks = texture(surfTrack, (vWater.yx - trackFrom) / trackSize);
-  float slick = 0.85 * marks.r * marks.r * marks.r;
+  float slick = 0.94 * marks.r * marks.r;
   pull(vWater.xy, vPlace.z * (1.0 + 1.6 * steep));
   vec4 r = ripples(vWater.xy, steep, far) * vec4(vec2(1.0 - 0.8 * slick), 1.0 - 0.9 * slick, 1.0 - 0.8 * slick);
   r.xy *= chopSize;
@@ -303,8 +303,8 @@ void main() {
   // Old foam lies where whitewater has been through, and round the break. A clean wave only has a few threads on its face.
   float been = smoothstep(6.0, -1.5, s + 0.5 * max(0.0, ahead));
   float old = mix(0.13 * steep, 0.42, been) * (1.0 - 0.6 * (1.0 - been) * smoothstep(-0.2, -3.0, ahead));
-  // Bubbles from the fins disperse sooner than the wake from the rails.
-  float trail = max(0.95 * marks.g, 0.24 * slick * slick);
+  // Loose bubbles spread into the smooth strip as the surface roughens again.
+  float trail = max(marks.g, slick * (0.38 - 0.35 * slick));
   Foam foam = foamAt(vWater.xy, max(vWater.z, shut), old, steep, far, slick, trail);
   // Where the lip has fallen into the whitewater it turns white, and further down the whitewater takes over.
   float landed = baked * smoothstep(turns.y + 0.4, turns.y - 2.4, s) * smoothstep(0.02, 0.35, vWater.w);
