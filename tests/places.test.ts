@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { Mesh, Raycaster, Texture, Vector3, type WebGLRenderer } from 'three';
 import { afterEach, expect, test, vi } from 'vitest';
-import { BREAK_IDS, waveSeed } from '../src/sim/surf/breaks.ts';
+import { SEASON_IDS, waveSeed } from '../src/sim/surf/breaks.ts';
 import { Motion } from '../src/render/motion.ts';
 import { Sky } from '../src/render/sky.ts';
 import { daylight, SUN, SUNLIGHT, TURNED } from '../src/render/sun.ts';
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 test('each packed pair fits, and the sun stays behind the lip', () => {
-  for (const id of BREAK_IDS) {
+  for (const id of SEASON_IDS) {
     const folder = 'src/render/sky/' + (id === 'jetty' ? '' : id + '/');
     expect(statSync(folder + 'sky.webp').size + statSync(folder + 'light.png').size).toBeLessThan(450000);
     const [x, y, z] = daylight(id).sun;

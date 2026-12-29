@@ -63,6 +63,8 @@ const COAST: Record<BreakId, { first: number; length: number; reach: number; pee
   jetty: { first: 1.85, length: 0.92, reach: 1.02, peel: 4.2, swing: 0.2, seconds: 32, runs: 7 },
   shelf: { first: 2.25, length: 0.94, reach: 1.19, peel: 3.85, swing: 0.18, seconds: 45, runs: 7 },
   widow: { first: 2.6, length: 0.97, reach: 1.13, peel: 4.45, swing: 0.25, seconds: 53, runs: 8 },
+  lofoten: { first: 2, length: 1, reach: 1, peel: 3.95, swing: 0.22, seconds: 55, runs: 8 },
+  aurora: { first: 1.8, length: 1.08, reach: 0.94, peel: 3.7, swing: 0.16, seconds: 70, runs: 8 },
 };
 
 function atBreak(id: BreakId, seed: number, next: () => number) {

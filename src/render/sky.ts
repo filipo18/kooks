@@ -21,6 +21,9 @@ const photos = {
   point: [new URL('./sky/point/sky.webp', import.meta.url).href, new URL('./sky/point/light.png?no-inline', import.meta.url).href],
   shelf: [new URL('./sky/shelf/sky.webp', import.meta.url).href, new URL('./sky/shelf/light.png?no-inline', import.meta.url).href],
   widow: [new URL('./sky/widow/sky.webp', import.meta.url).href, new URL('./sky/widow/light.png?no-inline', import.meta.url).href],
+  // Stand-ins until these two have their own.
+  lofoten: [new URL('./sky/shelf/sky.webp', import.meta.url).href, new URL('./sky/shelf/light.png?no-inline', import.meta.url).href],
+  aurora: [new URL('./sky/widow/sky.webp', import.meta.url).href, new URL('./sky/widow/light.png?no-inline', import.meta.url).href],
 };
 
 async function load(url: string, colours: boolean, signal: AbortSignal): Promise<Texture> {
