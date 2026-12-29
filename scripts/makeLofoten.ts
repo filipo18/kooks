@@ -28,12 +28,18 @@ function mountains(line: number[], layer: number) {
   const index = (x: number, z: number) => z * width + x;
   const offset = layer * 1371 - 10 * scale;
   const from = (line[0] + 190) * scale, to = (line.at(-2)! + 190) * scale;
+  const outline = Float32Array.from({ length: width }, (_, x) => skyline(line, x / scale - 190) * scale);
+  const round = outline.map((_, x) => {
+    let sum = 0;
+    for (let i = -30; i <= 30; i++) sum += (31 - Math.abs(i)) * (outline[x + i] ?? 0);
+    return sum / 961;
+  });
 
   // Section through the granite, from the back of the crest towards the viewer. The near side
   // breaks into long buttresses. Talus spreads across the bottom and buries their feet.
   for (let x = from; x < to; x++) {
     const u = x + offset;
-    const top = skyline(line, x / scale - 190) * scale;
+    const top = outline[x];
     const slope = 1.03 + 0.85 * n(u / 210, 8);
     const foot = layer === 2 ? Math.min(top * 0.39, 78 + 48 * n(u / 147, 6)) : 0;
     const crest = 125 + 74 * n(u / 211, 3) + 18 * n(u / 45, 7);
@@ -42,13 +48,18 @@ function mountains(line: number[], layer: number) {
       if (d > top * 1.6 + 110) break;
       const v = z + layer * 1371;
       const s = u + d * (1.15 * n(u / 380, 9) + 0.23) + 33 * n(u / 95, v / 140) + 6 * n(u / 27, v / 31);
+      // Away from the crest each arete wanders and rounds off, or it would fall as a ruled line.
+      const away = smooth(Math.abs(d) / 130);
+      const bend = away * (190 * n(u / 260, v / 105) + 70 * n(u / 90, v / 41) + 22 * n(u / 30, v / 15));
+      const at = Math.min(to, Math.max(from, Math.round(x + bend)));
+      const body = top + (round[at] - top) * away;
       let cut = 0;
       for (let size = 85; size > 1; size *= 0.49) {
         const fracture = n(s / size, v / (2.1 * size));
         cut += (0.16 - Math.abs(fracture)) * size * 1.13;
       }
-      const crag = top - Math.abs(d) * slope + cut + 24 * n(s / 84, v / 55) + 8 * n(u / 16, v / 13) + 3 * n(u / 4, v / 5);
-      const fan = top * 0.47 - Math.abs(d) * 0.41 + cut * 0.32 + 11 * n(s / 70, v / 58) + 2 * n(s / 5, v / 4);
+      const crag = body - Math.abs(d) * slope + cut + 24 * n(s / 84, v / 55) + 8 * n(u / 16, v / 13) + 3 * n(u / 4, v / 5);
+      const fan = body * 0.47 - Math.abs(d) * 0.41 + cut * 0.32 + 11 * n(s / 70, v / 58) + 2 * n(s / 5, v / 4);
       const scree = foot - Math.abs(d) * 0.26 + cut * 0.18 + 7 * n(s / 44, v / 71);
       field[index(x, z)] = Math.max(crag, fan, scree) * smooth(top / 83) * smooth((top * 1.6 + 110 - d) / 80);
     }
