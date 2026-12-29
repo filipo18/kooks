@@ -81,7 +81,7 @@ const pigment = /* glsl */ `
 export function eyes(body: BodyFile, gaze: { value: Vector2 }, opening: { value: number }) {
   const pair = new Group();
   const lowerLid = 0.55 * (body.joints.lid.y - body.joints.lower.y) * 1000;
-  const tint = new Color(({ maya: 0x717e7a, teo: 0x6a5848, noa: 0x5c4c40, sal: 0x6e776d })[body.rider]);
+  const tint = new Color(({ maya: 0x717e7a, teo: 0x7a4c2a, noa: 0x5f3820, sal: 0x6e776d })[body.rider]);
   for (const clear of [false, true]) {
     const material = new MeshStandardMaterial({ roughness: clear ? 0.115 : 0.87, transparent: clear, depthWrite: !clear });
     material.customProgramCacheKey = () => clear ? 'cornea' : 'iris';

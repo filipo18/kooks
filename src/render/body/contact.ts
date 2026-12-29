@@ -125,9 +125,9 @@ const FILL = /* glsl */ `
       // Keep the shaded side cool even when the horizon in the panorama is gold.
       vec3 sun = inverseTransformDirection(L, viewMatrix);
       float low = (1.0 - smoothstep(0.16, 0.43, sun.y)) * wet;
-      float shade = 1.0 - smoothstep(-0.15, 0.22, broad);
+      float turned = 1.0 - smoothstep(-0.15, 0.22, broad);
       reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.53, 0.73, 0.95), low);
-      reflectedLight.directDiffuse *= 1.0 - 0.69 * low * shade * vSkin;
+      reflectedLight.directDiffuse *= 1.0 - 0.69 * low * turned * vSkin;
       float sunEdge = edge * smoothstep(-0.02, 0.44, NL);
       reflectedLight.directSpecular += directLight.color * sunEdge * wet
         * (vSkin * (0.025 + 0.25 * low) + rubber * 0.059 * soaked);
