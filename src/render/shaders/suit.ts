@@ -222,7 +222,12 @@ export const SUIT_FRAGMENT = /* glsl */ `
       roots *= 0.61 + 0.75 * strands;
       colour = mix(colour, roots, 0.94 * max(temple * (0.3 + 0.5 * noise(p * vec3(960.0, 110.0, 320.0))), scalp));
       float tZone = fade(0.01, 0.04, q.z) * front * fade(0.044, 0.075, abs(d.y));
-      shine = 0.555 + 0.47 * grainShade - 0.056 * tZone + 0.28 * stubble - 0.04 * runs;
+      shine = 0.69 + 0.43 * grainShade - 0.045 * tZone + 0.24 * stubble - 0.055 * runs;
+      // The collar and cuffs keep skylight off the skin immediately inside.
+      float contact = fade(0.0, 0.014, -inside);
+      colour *= 1.0 - vec3(0.48, 0.61, 0.65) * contact;
+      float jaw = line(d.y + 0.126, 0.057) * fade(-0.081, 0.023, d.x) * fade(0.035, 0.087, q.z);
+      colour *= 1.0 - vec3(0.13, 0.31, 0.39) * jaw;
       if (d.y > -0.14) complexion(p, d, front, ear, socket, lips, dy, colour, shine, reliefHeight);
       shine = mix(shine, 1.0, max(crease, foldAtCorner));
       float underHair = max(scalp, smoothstep(-0.025, 0.001, q.y - hairline + 0.009 * (patches - 0.5)) * smoothstep(-0.059, -0.013, d.x));
@@ -230,16 +235,14 @@ export const SUIT_FRAGMENT = /* glsl */ `
       shine = mix(shine, 0.98, underHair);
     }
     if (inside <= 0.0) limbsAndTrunk(p, inside, colour, shine, reliefHeight);
-    // Tiny drops collect around stitches and below the collar. Some join and run.
-    float pool = smoothstep(0.37, 0.68, runs) * 0.56 + 0.23 * line(p.y - shoulder.y, 0.14);
-    if (inside > 0.0) pool += 0.62 * line(seam(q).x, 0.014) + 0.45 * line(inside - 0.027, 0.019);
-    pool *= 1.0 - 0.82 * smoothstep(eye.y, eye.y + 0.034, p.y);
-    float fine = drops(p + 1.36, 0.0042, 0.12 + pool);
-    float bead = drops(p * vec3(1.0, 0.69, 1.0), 0.009, 0.68 * pool);
-    float trail = drops(p * vec3(1.0, 0.12, 1.0) + 0.074, 0.008, 0.21 * pool);
-    reliefHeight += 0.27 * fine + 0.31 * bead + 0.066 * trail;
-    shine = mix(shine, 0.17, smoothstep(0.0, 0.00065, fine + bead + trail));
-    colour *= 1.0 - 0.12 * smoothstep(0.0, 0.00052, trail);
+    // Water clings in thin tracks. Darken the material under the film and
+    // break the reflection into small glints without raising the surface.
+    float strand = noise(p * vec3(172.0, 17.0, 172.0) + 1.4 * runs);
+    float trail = smoothstep(0.65, 0.88, strand) * smoothstep(0.37, 0.64, runs);
+    float fleck = smoothstep(0.79, 0.96, noise(p * 580.0)) * trail;
+    float damp = inside > 0.0 ? 1.0 : 1.0 - 0.6 * smoothstep(shoulder.y, eye.y, p.y);
+    colour *= 1.0 - 0.18 * damp * trail;
+    shine = mix(shine, 0.23, damp * (0.36 * trail + 0.64 * fleck));
     slope -= vec2(dFdx(reliefHeight), dFdy(reliefHeight)) / size;
     vec3 detail = handDetail(q);
     colour *= vec3(1.0) + vec3(0.044, -0.084, -0.088) * detail.x - 0.23 * detail.y;
@@ -247,6 +250,7 @@ export const SUIT_FRAGMENT = /* glsl */ `
     colour = mix(colour, colour * vec3(1.06, 0.82, 0.84) + vec3(0.13, 0.09, 0.094), nail);
     shine = mix(shine, 0.34, nail);
     colour *= vShade;
+    if (inside < 0.0) colour.r *= 1.0 + 0.48 * (1.0 - vShade);
     outLook = vec4(pow(max(colour, 0.0), vec3(1.0 / 2.2)), clamp(shine, 0.04, 1.0));
     outSlopes = vec4(clamp(slope, -1.0, 1.0), clamp(fold, -1.0, 1.0)) * 0.5 + 0.5;
   }`;
