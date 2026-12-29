@@ -36,6 +36,14 @@ The sky sizes include the brightness maps. The Jetty shares the original beach p
 
 Changing the sky every 14 frames while riding kept the renderer at 40 textures. The longest frame intervals in three runs were 33.4, 16.8 and 33.4 ms. Other rendering jobs can push both timings beyond budget. With other Chromium sessions drawing at once, one Point barrel run reached 18.46 ms and one sky change took 133 ms between frames.
 
+### Lofoten Islands at night
+
+The night sky is made in code. The moon lights the same wave tables and shadow map as the sun at other breaks, from 8° above the horizon at a bearing of 166°. The 4096 × 1024 panorama holds its halo, the stars and the distant shore. The moon itself is only six texels wide there, so the dome draws its half-degree disc at screen resolution. The stars stay fixed in the panorama as the camera moves.
+
+Four overlapping sheets trace folds in bearing and elevation. A fifth makes a fainter curtain further off. The rays brighten and run along them, with a much slower change in the light of the whole sky. One draw adds the sheets into a 2048 × 384 half-float texture, or 1024 × 192 without fine ripples. The dome reads the fine rays and a soft glow from the smaller levels. Water reads the same texture at a level chosen by its roughness. The shore masks the lights. The wash on the menu beach reflects them too.
+
+The prefiltered environment is made once per facing. The current strength of the lights tints spray and foam and drives a green side light on the surfer and board. Reduced motion advances the same clock at 22% speed. The simulation has no access to that clock. Leaving the break releases the moving texture and lights. Day shaders compile without the extra lookups.
+
 ## What changes with quality
 
 The renderer starts at full resolution, capped at 1080p worth of pixels. Sustained late frames reduce scene resolution to 85%, then 70% per axis. The next step removes fine ripple detail and motion blur. The lowest setting draws at 60% per axis with simplified figures and surface foam in place of volumetric foam. Bloom is disabled there. Temporal reconstruction still runs at the output resolution. **Lighter picture** selects the lowest setting directly.

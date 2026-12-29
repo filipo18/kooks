@@ -13,3 +13,7 @@ Poly Haven releases [its assets](https://polyhaven.com/license) under [CC0 1.0](
 Download the 4K Radiance HDR file outside the repository. Run `node scripts/makeSky.ts /path/to/photo.hdr nursery 0.91` from the repository root, substituting the folder name. The original beach uses the 8K HDR and `node scripts/makeSky.ts /path/to/photo.hdr`.
 
 The script turns the photo to the sun at that break, softens the photographed sun, adds the coast drawn by [shore.ts](shore.ts), and packs each sky into a detail map and a small brightness map. The original beach and the Jetty share both files. Their coast and the timber jetty are drawn in [the sky shader](../shaders/sky.ts).
+
+## Lofoten Islands at night
+
+The moon, stars and aurora are drawn by [the night shaders](../shaders/aurora.ts) and [the dome](../shaders/sky.ts). No photographs, video frames or external sky textures are included for these lights.

@@ -1,8 +1,9 @@
 import {
-  BackSide, Color, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Mesh, PMREMGenerator, RepeatWrapping, RGBAFormat, Scene,
+  BackSide, Color, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Mesh, type MeshStandardMaterial, PMREMGenerator, RepeatWrapping, RGBAFormat, Scene,
   ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { BreakId } from '../sim/surf/breaks.ts';
+import type { Aurora } from './sky/aurora.ts';
 import type { Motion } from './motion.ts';
 import { fullscreen, paint } from './passes.ts';
 import { COMMON } from './shaders/common.ts';
@@ -21,9 +22,7 @@ const photos = {
   point: [new URL('./sky/point/sky.webp', import.meta.url).href, new URL('./sky/point/light.png?no-inline', import.meta.url).href],
   shelf: [new URL('./sky/shelf/sky.webp', import.meta.url).href, new URL('./sky/shelf/light.png?no-inline', import.meta.url).href],
   widow: [new URL('./sky/widow/sky.webp', import.meta.url).href, new URL('./sky/widow/light.png?no-inline', import.meta.url).href],
-  // Stand-ins until these two have their own.
   lofoten: [new URL('./sky/shelf/sky.webp', import.meta.url).href, new URL('./sky/shelf/light.png?no-inline', import.meta.url).href],
-  aurora: [new URL('./sky/widow/sky.webp', import.meta.url).href, new URL('./sky/widow/light.png?no-inline', import.meta.url).href],
 };
 
 async function load(url: string, colours: boolean, signal: AbortSignal): Promise<Texture> {
@@ -46,6 +45,7 @@ async function load(url: string, colours: boolean, signal: AbortSignal): Promise
 export class Sky {
   /** The sun and the sky as every shader reads them. */
   readonly uniforms = {
+    curtains: { value: null as Texture | null },
     skyMap: { value: null as Texture | null },
     skySide: { value: 1 },
     skyTurn: { value: 0 },
@@ -54,7 +54,21 @@ export class Sky {
     hazeScale: { value: 1 },
     sunDisc: { value: 1 },
   };
-  readonly dome: Mesh;
+  readonly dome: Mesh<SphereGeometry, ShaderMaterial>;
+  private readonly skies: (ShaderMaterial | MeshStandardMaterial)[] = [];
+  private lights?: Aurora;
+
+  /** Only the materials that see the curtains need the extra texture lookup. */
+  underLights(material: ShaderMaterial | MeshStandardMaterial) {
+    this.skies.push(material);
+  }
+
+  get night() { return !!this.lights; }
+
+  shine(dt: number, calm: boolean, fine = true, things?: Scene, rider?: Vector3) {
+    this.lights?.update(this.renderer, dt, calm, this.uniforms.sunlight.value, fine, things, rider, this.uniforms.skySide.value);
+  }
+
   /** Done when the photograph is up, or when it turns out there is none to be had. */
   ready: Promise<void> = Promise.resolve();
   private request?: { place: BreakId | null; controller: AbortController };
@@ -89,6 +103,7 @@ export class Sky {
     this.dome = new Mesh(new SphereGeometry(1, 32, 24), new ShaderMaterial({
       glslVersion: GLSL3, vertexShader: SKY_VERTEX, fragmentShader: COMMON + SKY_LOOKUP + SKY_FRAGMENT, uniforms: { ...uniforms, ...motion.uniforms }, side: BackSide, depthWrite: false,
     }));
+    this.underLights(this.dome.material);
     this.dome.frustumCulled = false;
     // After the water, so the card only draws the part that shows.
     this.dome.renderOrder = 1;
@@ -105,7 +120,11 @@ export class Sky {
     u.jetty.value = this.place === 'jetty';
     paint(renderer, panorama, this.map);
     u.detail.value = u.brightness.value = null;
-    renderer.setRenderTarget(null);
+    this.refresh();
+  }
+
+  private refresh() {
+    this.renderer.setRenderTarget(null);
     for (const map of this.around.values()) map.dispose();
     this.around.clear();
   }
@@ -123,9 +142,14 @@ export class Sky {
         void main() {
           vec3 d = normalize(vWay);
           outColour = vec4(d.y > 0.0 ? sky(d, 2.0) : mix(sky(vec3(d.x, 0.0, d.z), 6.0) * 0.5, vec3(0.03, 0.085, 0.085), smoothstep(0.0, -0.35, d.y)), 1.0);
+          #ifdef AURORA
+          outColour.rgb *= mix(vec3(0.18, 0.19, 0.31), vec3(1.0), smoothstep(-0.25, 0.10, d.y));
+          outColour.rgb += vec3(0.026, 0.044, 0.085) * max(0.0, d.y);
+          #endif
           outColour.rgb *= fill;
         }`,
     }));
+    this.underLights(around.material);
     return new Scene().add(around);
   }
 
@@ -140,7 +164,15 @@ export class Sky {
 
   private async replace(place: BreakId | null, signal: AbortSignal): Promise<void> {
     // Keep the old panorama until both halves are decoded. Even an aborted fetch can finish decoding.
-    const pair = await Promise.allSettled(photos[place ?? 'jetty'].map((url, i) => load(url, i === 0, signal)));
+    const night = place === 'aurora' ? await import('./sky/aurora.ts').catch(() => null) : null;
+    if (place === 'aurora' && !night) {
+      if (!signal.aborted) {
+        this.request = undefined;
+        console.warn('The northern lights did not load');
+      }
+      return;
+    }
+    const pair = place === 'aurora' ? [] : await Promise.allSettled(photos[place ?? 'jetty'].map((url, i) => load(url, i === 0, signal)));
     try {
       if (signal.aborted) return;
       this.place = place;
@@ -150,6 +182,18 @@ export class Sky {
       this.uniforms.hazeScale.value = light.haze;
       this.uniforms.sunDisc.value = light.disc;
       this.fill.value = light.fill;
+      if (this.lights || night) {
+        this.lights?.dispose();
+        this.lights = night ? new night.Aurora(this.renderer, this.map) : undefined;
+        this.uniforms.curtains.value = this.lights?.texture ?? null;
+        for (const material of this.skies) {
+          const defines = material.defines ??= {};
+          if (night) defines.AURORA = 1;
+          else delete defines.AURORA;
+          material.needsUpdate = true;
+        }
+        if (night) return this.refresh();
+      }
       const [detail, brightness] = pair;
       if (detail.status === 'fulfilled' && brightness.status === 'fulfilled') {
         this.draw(detail.value, brightness.value);

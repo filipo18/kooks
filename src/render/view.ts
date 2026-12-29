@@ -79,6 +79,7 @@ export class View {
     this.waterLook = new WaterLook(this.renderer, this.sky, motion, this.mirror, sun);
     this.water = new WaterSurface(this.waterLook, this.wakes);
     this.surfWave = new SurfWaveSurface(this.waterLook);
+    this.sky.underLights(this.surfWave.mesh.material);
     this.spray = new SurfSpray(this.sky, motion, this.film);
     this.streaks = new WindStreaks(motion, this.film);
 
@@ -118,6 +119,7 @@ export class View {
 
   /** Draws a surfer and a board on the beach instead of the ride. */
   show(showing: Showing, dt: number): void {
+    this.sky.shine(dt, this.chase.calm);
     this.showroom.render(showing, dt);
   }
 
@@ -187,6 +189,11 @@ export class View {
     this.rider.group.visible = this.water.mesh.visible = !surfing;
     this.surfer.group.visible = surfing;
     this.sky.face(pose.wave?.side ?? 0);
+    if (this.sky.night) {
+      const shine = () => this.sky.shine(dt, this.chase.calm, this.quality.step.fine, this.film.things, this.board.position);
+      if (this.film.timer) this.film.timer.run('aurora', shine);
+      else shine();
+    }
     this.film.things.environment = this.sky.light;
     (surfing ? this.surfer : this.rider).update(pose, originX, top, dt);
     const hips = new Vector3(pose.riderPos[0] - originX, pose.riderPos[1], pose.riderPos[2]);
@@ -235,6 +242,10 @@ export class View {
     // An eye gets used to the dark of the tube, but slowly.
     this.film.opened += (this.sky.exposure * (1 + 0.45 * (1 - lit.open)) - this.film.opened) * (restarted ? 1 : 1 - Math.exp(-1.2 * dt));
     this.film.things.environmentIntensity = 0.25 + 0.75 * this.open;
+    if (this.sky.night) {
+      this.film.things.environmentIntensity = 0.39 + 0.21 * this.open;
+      this.sun.color.setRGB(0.64, 1.24, 2.15).multiply(this.sunHere);
+    }
     this.quality.look(dt);
     const { pixels, fine, whitewater } = this.quality.step;
     this.film.scale = pixels;
