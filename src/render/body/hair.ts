@@ -40,7 +40,10 @@ function locks(body: BodyFile) {
   const guides = places.length / (3 * count);
   const fine = rider === 'noa' ? BREAK_END - BASE_END : BODY_END;
   // The wisps on the forehead share the translucent lashes mesh.
-  const cards = rider === 'noa' ? guides : rider === 'maya' ? TEMPLE_END + ESCAPES : FLY_END;
+  // Some of the loose locks fall in front of the ears, all along the same line. They would look like a painted stroke.
+  const stacked = (l: number) => rider === 'maya' && l >= guides - ESCAPES && places[l * count * 3] > middle.x + 0.01;
+  const loose = Array.from({ length: ESCAPES }, (_, i) => guides - ESCAPES + i).filter((l) => !stacked(l)).length;
+  const cards = rider === 'noa' ? guides : rider === 'maya' ? TEMPLE_END + loose : FLY_END;
   const locks = cards + fine;
   const vertices = locks * knots * 2;
   const position = new BufferAttribute(new Float32Array(vertices * 3), 3);
@@ -100,6 +103,7 @@ function locks(body: BodyFile) {
     const temple = rider === 'maya' && l >= FLY_END && l < TEMPLE_END;
     const escaped = rider === 'maya' && l >= guides - ESCAPES;
     if (wisp && !temple && !escaped && !coil) continue;
+    if (stacked(l)) continue;
     const single = l >= BREAK_END && !wisp;
     const tile = temple ? 2 : escaped ? 3 : picture(l, extra, coil, tail, single);
     const width = tail ? 0.94 : flat ? 0.64 : coil ? 0.85 : 0.8;
