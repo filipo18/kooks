@@ -47,7 +47,7 @@ const socket = /* glsl */ `
   // The moving upper lid shades the iris. Distances are measured from the gaze axis.
   float shade() {
     float gap = opening - lidAt.y - 0.023 * lidAt.x * lidAt.x;
-    return 0.15 + 0.85 * smoothstep(0.4, 6.4, gap);
+    return 0.17 + 0.83 * smoothstep(0.4, 5.9, gap);
   }
 `;
 
@@ -68,7 +68,7 @@ const pigment = /* glsl */ `
 export function eyes(body: BodyFile, gaze: { value: Vector2 }, opening: { value: number }) {
   const pair = new Group();
   const lowerLid = 0.55 * (body.joints.lid.y - body.joints.lower.y) * 1000;
-  const tint = new Color(({ maya: 0x62847b, teo: 0x824924, noa: 0x64371e, sal: 0x64786b })[body.rider]);
+  const tint = new Color(({ maya: 0x72857e, teo: 0x824924, noa: 0x64371e, sal: 0x64786b })[body.rider]);
   for (const clear of [false, true]) {
     const material = new MeshStandardMaterial({ roughness: clear ? 0.115 : 0.87, transparent: clear, depthWrite: !clear });
     material.customProgramCacheKey = () => clear ? 'cornea' : 'iris';
@@ -95,7 +95,7 @@ export function eyes(body: BodyFile, gaze: { value: Vector2 }, opening: { value:
           vec3 reflected = reflect(-geometryViewDir, geometryNormal);
           vec3 sky = inverseTransformDirection(reflected, viewMatrix);
           float sheen = smoothstep(-0.03, 0.09, sky.y) * (1.0 - smoothstep(0.34, 0.74, sky.y));
-          vec3 reflection = totalSpecular + iblIrradiance * (0.043 * sheen + 0.12 * wetLine);
+          vec3 reflection = totalSpecular + iblIrradiance * (0.065 * sheen + 0.14 * wetLine);
           #if NUM_DIR_LIGHTS == 1
             vec3 bright = normalize(geometryViewDir + 0.58 * directLight.direction);
             float glint = pow(saturate(dot(reflected, bright)), 221.0);

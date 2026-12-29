@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { shiftsAt } from './facialHair.ts';
-import { ESCAPES, FLY_END, LOCKS } from './ponytail.ts';
+import { ESCAPES, FLY_END, LOCKS, TIE } from './ponytail.ts';
 import type { BodyFile } from './bodyFile.ts';
 
 /** Sample the brow ridge at three heights, so each hair can follow the forehead. */
@@ -86,7 +86,7 @@ export function eyelashes(body: BodyFile) {
     for (const lower of [false, true]) {
       const start = (sign < 0 ? 22 : 0) + (lower ? 11 : 0);
       const rim = body.lashes.slice(start, start + 11);
-      const count = lower ? 42 : 86;
+      const count = lower ? 42 : 142;
       for (let k = 0; k < count; k++) {
         const t = 0.05 + 0.9 * (k + random()) / count;
         const at = (rim.length - 1) * t;
@@ -97,7 +97,7 @@ export function eyelashes(body: BodyFile) {
         const length = (long ? 0.008 : 0.0055) * (lower ? 0.48 : 1) * (0.66 + 0.46 * random()) * Math.sin(Math.PI * t) ** 0.43;
         const dx = (t - 0.24 + 0.18 * (random() - 0.5)) * sign;
         const curl = 0.47 + random() * 0.4;
-        const width = new Vector3(0, 0.00009, lower ? 0.00009 : 0.00015);
+        const width = new Vector3(0, lower ? 0.00009 : 0.00022, lower ? 0.00009 : 0.0002);
         strand(new Color(0x291913), width, (f, shape) => {
           const root = rimShapes[shape].clone();
           if (!shape) root.addScaledVector(new Vector3(1, lower ? -0.75 : curl * f - 0.22, dx), f * length);
@@ -116,15 +116,16 @@ export function eyelashes(body: BodyFile) {
     const root = new Vector3().fromArray(hair.places, l * hair.knots * 3);
     if (root.x < joints.eyeR.x - 0.049) continue;
     const out = root.clone().sub(joints.scalp).normalize();
-    const up = new Vector3(-0.65, 1, 0).projectOnPlane(out).normalize();
+    const back = rider === 'maya' ? new Vector3(...TIE).sub(root) : new Vector3(-0.65, 1, 0.25);
+    const up = back.projectOnPlane(out).normalize();
     const side = new Vector3().crossVectors(up, out);
-    for (let i = 0; i < 9; i++) {
-      const length = 0.006 + 0.011 * random();
-      const arc = (random() - 0.5) * (rider === 'noa' ? 0.013 : 0.006);
-      const start = root.clone().addScaledVector(side, (random() - 0.5) * 0.009).addScaledVector(up, -0.009 * random() ** 2);
-      const width = side.clone().multiplyScalar(0.00007 + 0.000115 * random());
+    for (let i = 0; i < 21; i++) {
+      const length = 0.01 + 0.014 * random();
+      const arc = (random() - 0.5) * (rider === 'noa' ? 0.013 : 0.0045);
+      const start = root.clone().addScaledVector(side, (random() - 0.5) * 0.012).addScaledVector(up, 0.003 - 0.012 * random() ** 1.7);
+      const width = side.clone().multiplyScalar(0.00009 + 0.000145 * random());
       strand(roots, width, (t, shape) => shape ? still : start.clone().addScaledVector(up, length * t)
-        .addScaledVector(side, arc * Math.sin(t * 3.1)).addScaledVector(out, 0.0024 * Math.sin(t * 2.8) - 0.0004));
+        .addScaledVector(side, arc * Math.sin(t * 3.1)).addScaledVector(out, 0.0014 * Math.sin(t * 2.7) - 0.00032));
     }
   }
   const geometry = new BufferGeometry();
