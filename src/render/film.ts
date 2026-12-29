@@ -59,8 +59,8 @@ interface Rolls {
 }
 
 /**
- * Takes the picture, always in this order: things with ordinary materials, how they moved, water and sky, whitewater,
- * what flies, then everything laid over the pictures before it, and last what a camera and film do.
+ * Takes the picture, always in this order: things with ordinary materials, how they moved, water and sky, what flies,
+ * whitewater, then everything laid over the pictures before it, and last what a camera and film do.
  */
 export class Film {
   /** Boards, riders and boats: ordinary meshes, solid or with holes, lit by the scene's lights. */
@@ -188,6 +188,11 @@ export class Film {
     });
     behind.depthMap.value = depth;
     if (this.shades) this.timed('shade', () => this.shadeRound(camera, about.rider, rolls.over));
+    // The broken wave hides the trail of drops behind it.
+    this.timed('flying', () => {
+      renderer.setRenderTarget(rolls.over);
+      renderer.render(this.flying, camera);
+    });
     if (cloud) {
       this.timed('whitewater', () => {
         cloud.paint(renderer, rolls.cloud, depth, camera);
@@ -198,10 +203,6 @@ export class Film {
         paint(renderer, layOver, rolls.over);
       });
     }
-    this.timed('flying', () => {
-      renderer.setRenderTarget(rolls.over);
-      renderer.render(this.flying, camera);
-    });
     this.timed('resolve', () => {
       rolls.kept.reverse();
       const { uniforms } = resolve;

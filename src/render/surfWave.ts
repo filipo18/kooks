@@ -201,8 +201,8 @@ export class SurfWaveSurface implements Cloud {
     const broken = wave.breakZ(time);
     uniforms.waveAt.value.set(crest - originX, broken, wave.side, Math.abs(z - broken) < OUT_OF_SIGHT ? broken : Math.round(z / COARSE) * COARSE);
     uniforms.crestAt.value = crest;
-    // Broken water falls back through the wave, and boils up a little. The whitewater's shader moves its lumps like this.
-    this.rolls.set(0.65 * wave.speed, 0.35 * uniforms.unit.value, 0);
+    // Match the front rolling down and forward in inFoam.
+    this.rolls.set(wave.speed + 0.92 * 0.94 * uniforms.unit.value, -0.94 * uniforms.unit.value, 0);
     uniforms.pace.value.set(wave.speed, wave.peelSpeed(time));
   }
 

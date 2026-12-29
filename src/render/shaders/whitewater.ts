@@ -26,6 +26,7 @@ uniform sampler2D roofMap;
 /** the back and the front of the roof map, and how far it reaches along the wave from the break */
 uniform vec4 roofSpan;
 uniform sampler3D heapTile;
+uniform sampler2D foamTile;
 uniform sampler2D depthMap;
 uniform mat4 unproject;
 /** Where the lip throws, where it lands, and where the tube has shut, from the break. */
@@ -45,9 +46,12 @@ const vec3 HIGHEST = vec3(6.8, 3.9, 6.0);
 vec4 roofAt(vec3 p) {
   return textureLod(roofMap, vec2((p.x - roofSpan.x) / (roofSpan.y - roofSpan.x), (p.z - roofSpan.z) / (roofSpan.w - roofSpan.z)), 0.0);
 }
-/** The foam moves on slower than the wave does, so it falls back through it, and keeps turning over. */
-vec3 inFoam(vec3 p) { return vec3(p.x + crestAt / unit * 0.35, p.y - time * 0.35, p.z * waveAt.z + waveAt.y / unit); }
-/** Foam per metre here, how far under the lumpy top this is, and 0 down in a crease to 1 out on a lump. detail 0 leaves out the small lumps. */
+/** Follow the front down and out towards the flat. The outer strands fan out near the foot. */
+vec3 inFoam(vec3 p) {
+  float along = p.z * waveAt.z + waveAt.y / unit;
+  return vec3(p.x + p.y * 0.92, p.y + time * 0.94, along + 0.14 * p.y * (p.x - 1.7));
+}
+/** Foam per metre here, how far under the lumpy top this is, and 0 down in a crease to 1 out on a lump. Distant shadows leave out the small lumps. */
 vec3 foamHere(vec3 p, bool fine, float grainy) {
   vec4 roof = roofAt(p);
   // Counted straight out from the surface, not straight up.
@@ -58,28 +62,29 @@ vec3 foamHere(vec3 p, bool fine, float grainy) {
   if (clear > 0.02 || p.y < -0.2) return vec3(0.0, -max(clear, 0.05), 0.0);
   if (over < -0.6 && roof.w < 0.02) return vec3(0.0, -0.05, 0.0);
   vec3 q = inFoam(p);
-  // The foot rolls forward and the tops of the jets shear out of it.
-  q.x -= 0.37 * p.y;
-  vec4 big = textureLod(heapTile, q * vec3(0.5, 0.44, 0.56), 0.0);
-  float lump = (big.r - 0.30) * 1.55;
-  float small = fine ? textureLod(heapTile, q * vec3(2.2, 1.35, 2.2) + big.b * 0.58, 0.0).r : 0.5;
+  vec4 big = textureLod(heapTile, vec3(q.x - 0.63 * p.y, q.y, q.z) * vec3(0.61, 0.59, 0.74), 0.0);
+  float lump = 1.25 * (big.b - 0.32) + 0.65 * (big.r - 0.44);
+  // Bend narrow ropes around the larger surges. The last shred is small across the flow and long down it.
+  q.xz += 0.29 * (big.ba - 0.5);
+  vec4 ropes = fine ? textureLod(heapTile, q * vec3(1.53, 0.60, 3.4), 0.0) : vec4(0.5);
+  float small = 0.55 * ropes.r + 0.45 * ropes.a;
   float tiny = 0.45;
-  if (fine && grainy > 0.0) tiny = mix(0.45, textureLod(heapTile, q * vec3(4.7, 3.2, 4.7), 0.0).g, grainy);
-  float rise = 0.42 * roof.y * lump + (small - 0.42) * 0.36 * roof.y + (tiny - 0.45) * 0.21;
+  if (fine && grainy > 0.0) tiny = mix(0.45, textureLod(heapTile, q * vec3(3.9, 2.6, 5.3) + ropes.b * 0.31, 0.0).g, grainy);
+  float rise = (0.38 * lump + (small - 0.45) * 0.68 + (tiny - 0.45) * 0.21) * roof.y;
   float body = (rise - over) * (1.0 - smoothstep(0.4, 0.6, -over));
-  float dense = smoothstep(0.0, 0.03, body) * smoothstep(0.45, 0.8, roof.y) * 90.0;
+  float dense = smoothstep(0.0, 0.03, body) * smoothstep(0.22, 0.83, roof.y + 0.25 * (big.a - 0.5)) * 76.0;
   // The splash is torn, with air in it: thick at the foot, threads at the top.
   if (roof.w > 0.02) {
     // Each bit of it jumps to its own height.
-    float plume = textureLod(heapTile, vec3((p.x - 0.28 * p.y) * 0.38, time * 0.16, q.z * 0.45), 0.0).r;
-    float jumped = roof.w * clamp(0.42 + 3.6 * (plume - 0.33), 0.26, 1.75);
+    float plume = textureLod(heapTile, vec3((p.x - 0.31 * p.y) * 0.38, time * 0.23, q.z * 0.47), 0.0).a;
+    float jumped = roof.w * clamp(0.89 + 3.3 * (plume - 0.5), 0.26, 1.75);
     float share = max(p.y, 0.0) / (jumped + 0.02);
-    float torn = lump * 0.48 + (small - 0.35) * 1.3 + (tiny - 0.4) * 0.96 + 0.48 - share;
-    torn *= smoothstep(0.02, 0.25, roof.w);
+    float torn = lump * 0.48 + (small - 0.45) * 2.3 + (tiny - 0.4) * 0.84 + 0.56 - share;
+    torn *= smoothstep(0.05, 0.32, roof.w + 0.42 * (big.a - 0.5));
     dense = max(dense, smoothstep(0.0, 0.25, torn) * mix(38.0, 6.0, sat(share)));
     body = max(body, torn * 0.3);
   }
-  return vec3(dense, body, clamp(0.24 + 0.82 * lump + 1.5 * (small - 0.42) + 0.91 * (tiny - 0.45), 0.0, 1.0));
+  return vec3(dense, body, clamp(0.38 + 0.52 * lump + 2.6 * (small - 0.45) + 1.3 * (tiny - 0.45), 0.0, 1.0));
 }
 /** 0 in clear air to 1 well inside. Soft, because a hard edge here would speckle every shadow. */
 float deepIn(float body) { return smoothstep(-0.04, 0.22, body); }
@@ -186,9 +191,14 @@ void main() {
       float edge = exp(-max(foam.y, 0.0) * 7.0);
       vec3 colour = direct * (whiteness + 0.24 * edge * phase(toSun, 0.5) * 4.0) + skylight(vec3(0.0, 1.0, 0.0)) * vec3(1.0, 0.94, 0.82) * (0.06 + 0.24 * edge) + sunlight * vec3(0.018, 0.026, 0.022);
       // Less light finds its way into the creases. In the shade that is all there is to see of the lumps.
-      colour *= mix(vec3(0.26, 0.35, 0.45), vec3(1.25), foam.z);
+      colour *= mix(vec3(0.11, 0.18, 0.22), vec3(1.42), foam.z);
       // Deep in the cracks light has gone through water too.
       colour *= mix(vec3(0.84, 0.95, 0.96), vec3(1.0), edge);
+      // Long wet gaps between rafts of bubbles stay dark even when the sun catches the spray.
+      vec3 flow = inFoam(p);
+      vec4 froth = textureLod(foamTile, flow.zy * vec2(0.84, 0.44) + flow.x * vec2(0.075, -0.13), max(0.0, log2(pixelAngle * t * 490.0)));
+      float net = smoothstep(0.44, 0.94, froth.r + 0.41 * (froth.g - 0.65));
+      colour *= mix(vec3(0.38, 0.46, 0.54), vec3(1.46), net);
       float gone = 1.0 - exp(-foam.x * step);
       light += left * gone * colour;
       sumFar += left * gone * t;

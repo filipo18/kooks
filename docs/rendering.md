@@ -62,9 +62,9 @@ At 1920 × 1080 on the GTX 1050 Ti, the median GPU times for the face and barrel
 
 ### Wave face and lip
 
-Fine lines of air follow the water up the face. As the lip rolls over they run forward and down the sheet, breaking into strands at the edge. The camera sees through the gaps to the wave below. At Razor Shelf the refracted view of the reef stays fixed to the seabed as the wave passes. The whitewater now takes longer steps through the mist inside the barrel at every break.
+Fine lines of air follow the water up the face. As the lip rolls over they run forward and down the sheet, breaking into strands at the edge. The camera sees through the gaps to the wave below. At Razor Shelf the refracted view of the reef stays fixed to the seabed as the wave passes. The whitewater takes longer steps through the mist inside the barrel at every break. Ropes of foam roll down the front and spread out over the flat as a thin net of bubbles. The dense part of the breaker hides spray behind it.
 
-On the GTX 1050 Ti at 1080p, three alternating runs of the face and barrel scenes gave median GPU times of 7.64 and 12.08 ms before this change and 7.62 and 10.85 ms after. At the lowest setting they went from 3.57 and 4.37 ms to 3.53 and 4.13 ms. Other jobs shared the card, so small differences are within the noise.
+Across nine pairs of runs on the GTX 1050 Ti at 1080p, the median water and sky pass went from 4.38 to 4.51 ms on the face and from 5.88 to 5.71 ms in the barrel. At the lowest setting it went from 1.75 to 1.76 ms and from 2.56 to 2.36 ms. Other jobs shared the card and interrupted the separate whitewater pass, so these runs cannot establish the frame rate in isolation.
 
 ## What changes with quality
 

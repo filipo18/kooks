@@ -211,6 +211,8 @@ uniform float baked;
 uniform vec3 foamTint;
 uniform bool reef;
 uniform float horizonLift;
+uniform sampler2D roofMap;
+uniform vec4 roofSpan;
 /** Where the lip throws, lands and has shut the tube, in half wave heights from the break. */
 uniform vec3 turns;
 ${COMMON}
@@ -272,13 +274,19 @@ void main() {
   // On the face the lines follow the drift. Over the lip they run forward and fall, keeping their place along the crest.
   vec4 lines = vec4(0.47, 0.44, 0.0, 0.5);
   if (fine > 0.5) {
-    vec2 face = vWater.xy * vec2(0.49, 0.036);
+    vec4 patchy = texture(foamTile, vWater.xy * vec2(0.13, 0.086));
+    vec2 face = vWater.xy * vec2(0.57, 0.055);
+    face.x += 0.086 * patchy.a;
+    vec4 pulledLines = texture(ribTile, face);
+    pulledLines.b *= smoothstep(0.34, 0.67, patchy.a + 0.32 * (patchy.b - 0.5)) * (0.44 + 0.21 * sunDisc);
+    pulledLines.rg = mix(lines.rg, pulledLines.rg, 0.42 + 0.41 * patchy.a);
     vec2 fall = vec2(vRoll.x, unit * (ahead - high) - ${FALL} * time) * vec2(0.63, 0.087);
-    lines = mix(texture(ribTile, face), texture(ribTile, fall), vCurtain);
+    lines = mix(pulledLines, texture(ribTile, fall), vCurtain);
   }
   float folds = lines.r - 0.47, ribs = lines.g - 0.44;
   float tear = sat(lines.r + 0.84 * ribs + 0.42 * (lines.a - 0.5));
   // A covered rider shows through the water between them and the camera.
+  float feather = 0.0;
   if (veil > 0.0 && high > 0.52) {
     vec3 rider = veilAt - eye;
     float gap = length(rider);
@@ -288,7 +296,9 @@ void main() {
     // It opens like a tear in the water, along the streaks of the falling lip.
     float torn = 0.44 * texture(foamTile, vRoll * vec2(0.42, 0.11)).b + 0.56 * tear;
     clear *= smoothstep(0.52, 0.86, high);
-    if (smoothstep(0.12, 0.86, torn) * 0.78 + 0.12 < clear) discard;
+    float edge = 0.32 + 0.36 * smoothstep(0.12, 0.86, torn) - clear;
+    if (edge < 0.0) discard;
+    feather = (1.0 - smoothstep(0.0, 0.33, edge)) * mix(1.0, 0.26, vCurtain);
   }
   vec3 alongZ = vec3(0.0, 0.0, 1.0);
   vec3 upFlow = normalize(cross(plain, alongZ));
@@ -339,6 +349,17 @@ void main() {
     lace = mix(lace, smoothstep(0.45, 0.82, bubbles.g), 0.75 * smoothstep(19.0, 9.0, far));
   }
   foam.cover *= mix(0.08 + 0.9 * lace, 1.0, max(smoothstep(0.0, 0.15, trail), vWater.z));
+  // Water pushed out in front of the breaker thins to a net of small bubbles.
+  if (fine > 0.5 && s < -1.0 && high < 0.8 && ahead > 1.0 && ahead < 7.0) {
+    vec4 froth = textureGrad(foamTile, vWater.xy * 0.73, waterX * 0.73, waterY * 0.73);
+    vec2 behind = vec2(ahead - 0.41 - froth.a * 1.43, s - 0.6);
+    vec4 roof = textureLod(roofMap, (behind - roofSpan.xz) / (roofSpan.yw - roofSpan.xz), 0.0);
+    float push = smoothstep(0.02, 0.65, max(roof.w, roof.y)) * smoothstep(0.8, 0.2, high) * smoothstep(1.0, 2.4, ahead);
+    float raft = push * smoothstep(0.64, 0.94, froth.r + 0.36 * (foam.net - 0.45) + 0.23 * (froth.g - 0.5));
+    foam.cover = max(foam.cover, raft);
+    foam.milk = max(foam.milk, 0.24 * push);
+    foam.thick = max(foam.thick, 0.55 * raft);
+  }
   foam.cover = mix(foam.cover, filaments + 0.24 * smoothstep(0.54, 0.95, tear), glass);
   foam.cover = max(sat(foam.cover), lines.b * drawn * (1.0 - slick));
   foam.milk = mix(foam.milk, 0.32 * filaments, glass);
@@ -468,6 +489,7 @@ void main() {
   // In the thick of it light comes from every side, as it does in the whitewater around it.
   froth = mix(froth, (sunlight * vec3(0.075, 0.084, 0.095) + skylight(vec3(0.0, 1.0, 0.0)) * 0.2) * (0.7 + 0.5 * tone), white);
   colour = mix(colour, froth * foamTint, foam.cover * (0.72 + 0.28 * foam.thick));
+  colour = mix(colour, (sunlight * 0.15 + skyHere * 0.29) * foamTint, feather);
   outColour = vec4(clamp(haze(colour, -toEye, far), 0.0, 60.0), 1.0);
   outMoved = vec4(moved(), 0.0, 1.0);
 }
