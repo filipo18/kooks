@@ -11,6 +11,7 @@ import { SurferFigure } from '../src/render/surfRider.ts';
 import { buildBoard, surfBoard } from '../src/sim/boardShape.ts';
 import { neutralControls } from '../src/sim/controls.ts';
 import { BOARD_IDS, geared, RIDER_IDS, type RiderId } from '../src/sim/surf/gear.ts';
+import { taken } from '../src/sim/surf/catch.ts';
 import { waveSeed } from '../src/sim/surf/breaks.ts';
 import { makeWave } from '../src/sim/surf/wave.ts';
 import { defaultTuning } from '../src/sim/tuning.ts';
@@ -137,6 +138,74 @@ test.each(RIDER_IDS)('%s keeps feet planted, joints bent and hands clear on each
       expect(worst['elbow' + side], board).toBeLessThan(0.15);
       expect(worst['wrist' + side], board).toBeLessThan(0.17);
     }
+  }
+});
+
+test.each(RIDER_IDS)('%s compresses on either rail and returns to a flat-footed trim', async (id) => {
+  const { figure, skeleton } = await surfer(id);
+  const pose = emptyPose();
+  for (const place of ['jetty', 'shelf'] as const) {
+    const world = new World({ switches: { surf: true }, seed: waveSeed(place, 0) });
+    const up = world.wave!.side;
+    const planted: Vector3[] = [];
+    let slip = 0, nearest = Infinity, bend = Infinity, heel = 0;
+    for (let frame = 0; frame < 360; frame++) {
+      const t = frame * dt;
+      const edge = t < 0.5 ? 0 : t < 1.1 ? -up : t < 1.4 ? 0 : t < 2.6 ? up : t < 2.8 ? 0 : t < 3.8 ? -up : 0;
+      const keys = { ...neutralControls(), edge };
+      world.step(keys);
+      world.step(keys);
+      readPose(world, pose);
+      figure.update(pose, 0, tow, dt);
+      const inverse = new Quaternion(...pose.boardRot).invert();
+      const local = (v: Vector3) => v.sub(new Vector3(...pose.boardPos)).applyQuaternion(inverse);
+      for (const [i, side] of ['L', 'R'].entries()) {
+        const joint = (bone: string, name: string) => local(skeleton.at(bone + side, name + side));
+        const ball = joint('foot', 'toes');
+        planted[i] ??= ball;
+        slip = Math.max(slip, ball.distanceTo(planted[i]));
+        const knee = joint('shin1', 'knee'), ankle = joint('foot', 'foot');
+        nearest = Math.min(nearest, knee.y - ankle.y);
+        if (t >= 1.9 && t <= 2.4) {
+          const hip = joint('thigh1', 'hip');
+          bend = Math.min(bend, hip.sub(knee).angleTo(knee.sub(ankle)));
+        }
+        if (t > 5.3) heel = Math.max(heel, ankle.y - ball.y - skeleton.ankle + skeleton.joints.toesL.y);
+      }
+    }
+    expect(world.mode).toBe('riding');
+    expect(slip, place).toBeLessThan(0.001);
+    expect(nearest, place).toBeGreaterThan(0);
+    expect(bend, place).toBeGreaterThan(1.45);
+    expect(heel, place).toBeLessThan(0.01);
+  }
+});
+
+test.each(RIDER_IDS)('%s folds the front knee on take-off and sweeps the elbow through a cutback', async (id) => {
+  const { figure, skeleton } = await surfer(id);
+  const pose = emptyPose();
+  for (const paddle of [true, false]) {
+    const world = new World({ switches: { surf: true, paddle }, seed: paddle ? 0 : waveSeed('point', 0) });
+    let stand = false, bend = 0, movement = 0;
+    let last: Vector3 | undefined;
+    for (let tick = 0; tick < (paddle ? 630 : 390); tick++) {
+      const t = tick / 120;
+      if (paddle) stand ||= taken(world.wave!, world.time, world.boardPos, world.boardVel);
+      const edge = !paddle && t >= 1.5 && t < 2.45 ? 1 : 0;
+      world.step({ ...neutralControls(), edge, trim: paddle ? 1 : -edge, crouch: stand });
+      if (tick % 2 === 0) continue;
+      readPose(world, pose);
+      figure.update(pose, 0, tow, dt);
+      const knee = skeleton.at('shin1L', 'kneeL');
+      const thigh = skeleton.at('thigh1L', 'hipL').sub(knee);
+      bend = Math.max(bend, thigh.angleTo(knee.sub(skeleton.at('footL', 'footL'))));
+      const elbow = skeleton.at('fore1L', 'elbowL').sub(new Vector3(...pose.riderPos));
+      if (last) movement = Math.max(movement, elbow.distanceTo(last));
+      last = elbow;
+    }
+    expect(world.mode).toBe('riding');
+    expect(bend).toBeLessThan(2.56);
+    expect(movement).toBeLessThan(0.15);
   }
 });
 

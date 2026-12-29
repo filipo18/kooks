@@ -130,7 +130,7 @@ The arm crosses the chest about two samples before the board flattens. Extension
 
 The reach leads the dip by two or three frames. The rear elbow opens as the hips start up. The full down and up motion takes about 0.7 seconds here. The game follows the change in front foot pressure and the actual extension of the legs. Letting go of W bends the knees and brings the hands in. On the next press the front knee moves toward the nose, the front heel stays low and the leading hand reaches. The back elbow opens as the hips rise.
 
-Checked at 60 pictures a second against the sequence above. At the Nursery, coast for 2 s, hold W for 0.5 s, wait 0.6 s and press again. In the first 0.1 s of the second push Maya's front hand moves 13 cm toward the nose, her hips rise 9 cm and her rear elbow stays low. By 0.2 s her hips have risen 18 cm. By 0.25 s the elbow has risen 17 cm. These are joint positions relative to the deck.
+Checked at 60 pictures a second against the sequence above. At the Nursery, coast for 2 s, hold W for 0.5 s, wait 0.6 s and press again. In the first 0.1 s of the second push Maya's front wrist moves 14 cm toward the nose, her hips rise 3 cm and her rear elbow drops 8 cm. By 0.2 s her hips have risen 12 cm. By 0.25 s the elbow is 13 cm above where it started. These are joint positions relative to the deck.
 
 ### How much speed comes back
 
@@ -235,20 +235,37 @@ Maoileann, [Dingle Peninsula 1012624](https://commons.wikimedia.org/wiki/File:Su
 
 The hips drift for three samples before the trunk folds. The reaching hand hits the surface about two frames later, followed by the shoulders. The game leaves the direction of the fall to the simulated body and bends the two arms and legs at different rates.
 
+## Take-off
+
+In the half-second pop-up the hands press down while the hips lift and the feet come under the body. The highest push puts the hips 54 cm above the board. With the old lower push the front ankle passed so close to the hip that the knee folded through 156 degrees. On wave 0, paddling immediately and getting up as soon as the wave takes her, Maya now reaches about 142 degrees. These are measurements of the game skeleton. The footage here gives no reliable angle for this moment.
+
 ## Checking the game against the footage
 
-I compared twelve frames of each move, first in colour and then with the game body alone in black. The comparison sheets use the same 10 Hz cadence and square crops. The world runs at 120 Hz, the figure updates at 60 Hz and every sixth picture goes into the sheet. The camera follows the rider. The plain blue shape is a guide to the simulated deck angle. I also checked the actual ride and rope practice in the built game. No changes were made to board motion.
+For moves with a clear reference I compared twelve frames of the game with the corresponding clip above. The world runs at 120 Hz, the figure updates at 60 Hz and every sixth picture goes into the sheet. The camera follows the dressed rider and the actual board. I also compared the built game before and after with key changes on the same frames. The movement changes are confined to the picture. The board and the simulated centre of mass still follow the recording.
 
-For the comparison sheets all four bodies ride the same path so differences in timing are visible. The tests separately run each combination of rider and board with its own tuning. The turn starts 1.5 seconds into wave seed 0. For the air, hold the edge and crouch, reverse the edge at 2.15, release the crouch at 2.35, change edge again at 2.45 and let go at 2.65. Keep the final edge longer to see the fall. For the cutback use the first Point wave with the weight back and the edge held from 1.5 to 2.45.
+For the longer bottom turn, use the Jetty's first wave. Hold A from 0.5 to 1.1 s, D from 1.4 to 2.6 and A again from 2.8 to 3.8. For the other rail use the Shelf's first wave and swap A and D. At 2.3 s on the Jetty the simulated mass is 37 cm ahead of the stance centre. Following that point with the whole body used to straighten the back leg. At speed the chest now carries the reach and the hips stay between the feet. At low speed the figure settles back over the simulated mass.
+
+| Maya on the Jetty at 2.3 s | Before | After |
+| --- | ---: | ---: |
+| Pelvis above board centre, measured along deck normal | 73 cm | 55 cm |
+| Front knee bend from straight | 93° | 123° |
+| Rear knee bend from straight | 33° | 103° |
+| Rear fingertips above board centre, measured vertically | 32 cm | 4 cm |
+
+The last row measures reach. The water beside the rail can be higher or lower. On the toes the rear hand drops and the front arm reaches ahead. On the heels the front hand drops while the rear shoulder comes round. I checked the arm crossing against the [backside snap lesson](https://surfhappens.com/how-to-surf/videos/how-to-do-a-backside-snap-with-lakey-peterson/) and stepped through more of Los Caracas. At 115.29 the rider starts folding. By 115.69 one hand is beside the rail and the other trails high. At 116.09 the legs are lengthening and the upper body is still low.
+
+For the comparison sheets all four bodies ride the same path so differences in timing are visible. I mirrored the paths for a second look at both rails. The cover check gradually increases the barrel reading over the first Widow wave to isolate the response under the lip. The tests separately run each combination of rider and board with its own tuning.
+
+For the top turn, steer uphill on wave seed 0 at 1.5 s, reverse at 2.15 s and let go at 2.95 s. For the snap, add weight on the tail at the reversal. For the air, hold the edge and crouch at 1.5 s, reverse the edge at 2.15, release the crouch at 2.35, change edge again at 2.45 and let go at 2.65. Keep the final edge longer to see the fall. For the cutback use the first Point wave with the weight back and the edge held from 1.5 to 2.45.
 
 | Comparison | What looked artificial | Change and remaining difference |
 | --- | --- | --- |
-| Trim | The front knee always led a lunge. Both arms held the same shape. | The rear heel and knee move inward. The hands correct independently. Long flat sections still have less variety than the drone clip. |
+| Trim | The front knee always led a lunge. Both arms held the same shape. | Both heels stay low over the curved deck, and the knees share the bend. The hands correct independently. Long flat sections still have less variety than the drone clip. |
 | Bottom turn | The back stayed tall while the board banked. | Fold through the hips, let the inside hand fall and turn the chin up before rising. The hand can still pass higher than in the pool shot. |
 | Top turn | Both hands lifted with the deck. | Lift the leading arm on extension. The other elbow follows the rail. The board turns faster in some game runs. |
 | Air | The wrist stayed up beside the head until contact. | Reach out on the climb, hold the rear arm higher and lower both wrists on descent. The rear leg stays more tightly attached to the board than in the spray. |
 | Pump | From the side one arm disappeared behind the other. | Open the trailing elbow and separate the hands as the front foot loads. The reach follows the press and the elbow follows the legs. |
-| Snap and cutback | The arms spread like wings during a sliding hop. Pulling the rear arm in on every slide then put the fingers through the thigh. | Fold and draw in the arm only when the tail slides clear of the water. Keep room for the knee under a rising rail. Extreme banks still give a sharper silhouette change than the distant shot. |
+| Snap and cutback | The arms spread like wings during a sliding hop. Pulling the rear arm in on every slide then put the fingers through the thigh. | Follow the slide under back foot pressure. Turn the elbow with the wrist as it crosses the chest, leaving space for the knee. Extreme banks still give a sharper silhouette change than the distant shot. |
 | Cover | Both hands were aimed along the nose. | Keep the chin clear and leave the rear hand towards the wall. The degree of compression under a full lip is an estimate. |
 | Fall | Both arms rose in step and the legs stayed long. | One hand reaches low, one guards the head and the legs fold separately. A slow slide off a rail still has more arm action than the Dingle fall. |
 | Beach | The folded arm and high shoulders looked held in place. | Let the collarbones slope down, keep the elbows near the ribs, rest on one leg and glance at the board or the water. |

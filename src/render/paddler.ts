@@ -14,7 +14,7 @@ const STROKE_LONG = 0.4;
 const STROKE_HIGH = 0.22;
 /** Hands and hips on the way up, with the arms straight and the knees coming in under the body. */
 const PUSH_HANDS = [0.2, 0.085, 0.23];
-const PUSH_HIPS = [-0.34, 0.42, 0];
+const PUSH_HIPS = [-0.28, 0.54, 0];
 /** How far up the rider is when the push is at its highest. */
 const PUSHED = 0.42;
 
