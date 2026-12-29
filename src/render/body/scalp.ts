@@ -5,7 +5,7 @@ import { BASE_END, BODY_END, BREAK_END, TIE } from './ponytail.ts';
 const smooth = MathUtils.smoothstep;
 
 /** Index the head triangles by the direction from the middle of the skull. */
-function scalp({ joints, full }: BodyFile) {
+export function scalp({ joints, full }: BodyFile) {
   const centre = joints.scalp;
   const point = (i: number) => new Vector3().fromBufferAttribute(full.attributes.position, full.index!.getX(i)).sub(centre);
   const band = (p: Vector3) => Math.floor((p.y / p.length() + 1) * 32);
@@ -40,39 +40,58 @@ function scalp({ joints, full }: BodyFile) {
   };
 }
 
-/** A flat sweep from the hairline, parting off centre and gathering over the crown. */
-export function sweep(body: BodyFile) {
-  const surface = scalp(body);
+/** Latitude above the ears, rising over the temples. The skin bake follows the same outline. */
+export function hairline(angle: number, rider: BodyFile['rider']) {
+  const x = Math.cos(angle), side = Math.abs(Math.sin(angle));
+  const brow = smooth(x, 0.28, 0.54);
+  const corners = smooth(x, 0.59, 0.94);
+  const recede = rider === 'sal' ? (0.11 + 0.09 * smooth(side, 0.26, 0.67)) * smooth(x, 0.3, 0.8)
+    : rider === 'maya' ? 0 : 0.21 * smooth(x, 0.47, 0.91);
+  return -0.68 + 0.52 * smooth(x, -0.78, -0.12) + 0.32 * brow + 0.18 * corners + recede
+    + 0.033 * Math.sin(15 * angle) + 0.018 * Math.sin(29 * angle) - 0.041 * Math.cos(7 * angle) * corners;
+}
+
+/** Part the front hair to either side, leaving flatter, darker roots between raised locks. */
+export function sweep(body: BodyFile, surface: ReturnType<typeof scalp>) {
   const tied = body.rider === 'maya';
-  const tie = new Vector3(...TIE).sub(body.joints.scalp).normalize();
+  const tie = new Vector3(...TIE);
   const axis = new Vector3(1, 0, 0);
-  const end = tied ? tie : new Vector3(-1, 0.22, 0.35).normalize();
+  const end = tied ? tie.clone().sub(body.joints.scalp).normalize() : new Vector3(-1, 0.26, 0.2).normalize();
   return (l: number, path: Vector3[]) => {
     const knots = body.hair.knots;
     // A golden angle keeps even the sparse set of cards spread over the head.
     const a = l * 2.399963;
     const x = Math.cos(a), z = Math.sin(a);
-    const front = smooth(x, 0.2, 0.91);
-    const clump = Math.sin(a * 31 + Math.sin(17 * a) + 1.8 * Math.cos(9 * a));
-    const edge = -0.68 + 0.52 * smooth(x, -0.78, -0.12) + 0.32 * smooth(x, 0.28, 0.54)
-      + 0.18 * smooth(x, 0.59, 0.94) + (tied ? 0 : (0.11 + 0.09 * smooth(Math.abs(z), 0.26, 0.67)) * smooth(x, 0.3, 0.8))
-      + 0.031 * Math.sin(15 * a) + 0.021 * Math.sin(29 * a) + 0.05 * Math.sin(2.71 * l);
+    const front = smooth(x, 0.36, 0.91);
+    const phase = a * 24 + 1.8 * Math.cos(9 * a) + Math.sin(5 * a);
+    const clump = Math.sin(phase);
+    const edge = hairline(a, body.rider) + 0.058 * Math.sin(2.71 * l) + (l < BASE_END ? 0.065 : 0.015);
     const root = new Vector3(x * Math.cos(edge), Math.sin(edge), z * Math.cos(edge));
     const arc = Math.acos(root.dot(end));
     const tangent = end.clone().addScaledVector(root, -root.dot(end)).normalize();
-    const layer = l < BASE_END ? 0.0019 : l < BODY_END ? 0.0039 : 0.005;
-    const lift = layer + 0.0024 * clump + 0.0007 * Math.sin(l * 43);
-    const length = l < BASE_END ? 1 : 0.79 + 0.19 * Math.sin(5.1 * l);
-    const part = tied ? -0.56 + 0.17 * Math.tanh(13 * (z + 0.22)) : 0.68;
+    const part = Math.tanh(16 * (z + (tied ? 0.23 : -0.35)));
+    const divide = front * (1 - part * part);
+    const layer = l < BASE_END ? 0.0045 : l < BODY_END ? 0.0054 : 0.0065;
+    const lift = layer * (0.83 + 0.32 * clump + 0.17 * Math.sin(l * 43)) * (1 - 0.38 * divide);
+    const length = l < BASE_END ? 1 : 0.75 + 0.24 * Math.sin(5.1 * l);
+    const turn = front * ((tied ? -0.33 : 0.39) + (l < BASE_END ? 0.012 : 0.117) * part);
     for (let k = 0; k < knots; k++) {
       const u = k / (knots - 1);
-      const t = u * (0.63 + 0.37 * u) * length;
+      const t = u * (0.49 + 0.51 * u) * length;
       const ray = root.clone().multiplyScalar(Math.cos(t * arc)).addScaledVector(tangent, Math.sin(t * arc));
-      const curl = 0.073 * Math.sin(a * 16 + 6 * t) + 0.051 * clump;
-      ray.applyAxisAngle(axis, (part * front + curl) * Math.sin(4.2 * t) * (1 - smooth(t, 0.52, 1)));
-      const rise = (lift + (l >= BREAK_END ? 0.001 : 0)) * smooth(t, 0, 0.19);
-      path[l * knots + k] = surface(ray, rise);
+      const curl = 0.067 * Math.sin(a * 12 + 6 * t) + 0.041 * clump + 0.05 * Math.sin(11 * t + l);
+      ray.applyAxisAngle(axis, (turn + curl) * Math.sin(4.2 * t) * (1 - smooth(t, 0.52, 1)));
+      const rise = (lift + 0.0016 * Math.sin(10 * t + phase) + (l >= BREAK_END ? 0.0025 : 0)) * smooth(t, 0, 0.29);
+      const p = surface(ray, rise);
+      if (tied) {
+        // Gather a bundle the width of the band. Keep the centre of it inside the elastic.
+        const gather = smooth(t, 0.74, 1);
+        p.lerp(tie, gather);
+        p.y += 0.018 * gather * x;
+        p.z += 0.018 * gather * z;
+      }
+      path[l * knots + k] = p;
     }
-    return 0.82 + 0.1 * clump + 0.06 * Math.sin(11 * a);
+    return (0.88 + 0.21 * clump + 0.14 * Math.sin(8 * a)) * (1 - 0.36 * divide);
   };
 }

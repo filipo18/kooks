@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { facialHair, shiftsAt } from './facialHair.ts';
-import { ESCAPES, FLY_END, LOCKS, TIE } from './ponytail.ts';
+import { hairline, scalp } from './scalp.ts';
 import type { BodyFile } from './bodyFile.ts';
 
 /** Sample the brow ridge at three heights, so each hair can follow the forehead. */
@@ -74,14 +74,15 @@ export function eyelashes(body: BodyFile) {
     const arch = ridge(body, sign);
     const base = new Color(({ maya: 0x68422b, teo: 0x341e15, noa: 0x231613, sal: 0x594a41 })[body.rider]);
     for (let k = 0; k < (long ? 300 : 390); k++) {
-      const t = 0.02 + 0.88 * random();
+      const t = 0.92 * random();
       const depth = (random() + random() - 1) * (long ? 0.0048 : 0.006) * (1 - 0.7 * t * t);
       const run = (0.05 + random() * 0.1) * (0.28 + 0.72 * Math.min(1, t * 5));
-      const rise = 0.0038 * Math.exp(-t * 6) - 0.43 * depth + (random() - 0.55) * 0.002;
+      const rise = 0.0042 * Math.exp(-t * 6) - 0.43 * depth + (random() - 0.55) * 0.0025;
+      const bend = 0.00062 * Math.sin(23 * t + sign);
       const colour = base.clone().multiplyScalar(0.45 + 1.18 * random());
-      if (body.rider === 'sal' && random() < 0.17) colour.setHex(0xb4a799);
+      if (body.rider === 'sal' && random() < 0.13) colour.setHex(0x9b9088);
       const width = new Vector3(0, -run * 0.048, rise * sign).setLength(0.000124 + 0.0001 * random());
-      strand(colour, width, (f, shape) => arch(t + run * f, depth + f * rise, 0.00045 + 0.00048 * Math.sin(f * 2.5), shape));
+      strand(colour, width, (f, shape) => arch(t + run * f, depth + f * rise + bend * Math.sin(f * Math.PI), 0.00045 + 0.00048 * Math.sin(f * 2.5), shape));
     }
     for (const lower of [false, true]) {
       const start = (sign < 0 ? 22 : 0) + (lower ? 11 : 0);
@@ -95,9 +96,11 @@ export function eyelashes(body: BodyFile) {
           .lerp(new Vector3().fromBufferAttribute(attribute, rim[i + 1]), at - i);
         const rimShapes = [position, ...body.full.morphAttributes.position!].map(along);
         const length = (long ? 0.008 : 0.0055) * (lower ? 0.48 : 1) * (0.66 + 0.46 * random()) * Math.sin(Math.PI * t) ** 0.43;
-        const dx = (t - 0.24 + 0.18 * (random() - 0.5)) * sign;
+        // Adjacent wet lashes meet in small fans.
+        const fan = Math.round(t * 23) / 23 - t;
+        const dx = (t - 0.24 + 2.9 * fan + 0.11 * (random() - 0.5)) * sign;
         const curl = 0.47 + random() * 0.4;
-        const width = new Vector3(0, lower ? 0.00009 : 0.00022, lower ? 0.00009 : 0.0002);
+        const width = new Vector3(0, lower ? 0.000085 : 0.00017, lower ? 0.000085 : 0.00016);
         strand(new Color(0x291913), width, (f, shape) => {
           const root = rimShapes[shape].clone();
           if (!shape) root.addScaledVector(new Vector3(1, lower ? -0.75 : curl * f - 0.22, dx), f * length);
@@ -107,34 +110,57 @@ export function eyelashes(body: BodyFile) {
       }
     }
   }
-  // Fine hairs start just below the last row of locks and curl back into them.
-  const { hair, joints, rider } = body;
-  const roots = new Color(({ maya: 0x805531, teo: 0x39251d, noa: 0x382221, sal: 0x736359 })[rider]);
+  // Lay short hairs on the same triangles as the scalp locks. Vary direction by tuft
+  // so a damp curl can cross the hairline, then disappear under its neighbours.
+  const { rider } = body;
+  const surface = scalp(body);
+  const roots = new Color(({ maya: 0x805531, teo: 0x39251d, noa: 0x382221, sal: 0x726660 })[rider]);
   const still = new Vector3();
-  const end = rider === 'maya' ? LOCKS - ESCAPES : LOCKS;
-  for (let l = FLY_END; l < end; l++) {
-    const root = new Vector3().fromArray(hair.places, l * hair.knots * 3);
-    if (root.x < joints.eyeR.x - 0.049) continue;
-    const out = root.clone().sub(joints.scalp).normalize();
-    const back = rider === 'maya' ? new Vector3(...TIE).sub(root) : new Vector3(-0.65, 1, 0.25);
-    const up = back.projectOnPlane(out).normalize();
-    if (rider === 'maya' || rider === 'sal') up.applyAxisAngle(out, rider === 'maya' ? -0.37 : 0.44);
-    const side = new Vector3().crossVectors(up, out);
-    for (let i = 0; i < 26; i++) {
-      const length = 0.01 + 0.014 * random();
-      const arc = (random() - 0.5) * (rider === 'noa' ? 0.013 : 0.0045);
-      const start = root.clone().addScaledVector(side, (random() - 0.5) * 0.012).addScaledVector(up, 0.003 - 0.012 * random() ** 1.7);
-      const width = side.clone().multiplyScalar(0.000083 + 0.000092 * random());
-      strand(roots, width, (t, shape) => shape ? still : start.clone().addScaledVector(up, length * t)
-        .addScaledVector(side, arc * Math.sin(t * 3.1)).addScaledVector(out, 0.0014 * Math.sin(t * 2.7) - 0.00032), rider === 'teo' ? 0.22 : 0.72);
+  const ray = (a: number, h: number) => new Vector3(Math.cos(a) * Math.cos(h), Math.sin(h), Math.sin(a) * Math.cos(h));
+  function tuft(angle: number, latitude: number, across: number, up: number, coverage: number, stray: boolean) {
+    const curl = (random() - 0.5) * (rider === 'noa' ? 0.21 : 0.11);
+    const count = 4 + random() * (stray ? 5 : 12);
+    for (let i = 0; i < count; i++) {
+      const a = angle + (random() - 0.5) * 0.078;
+      const h = latitude + (random() - 0.5) * 0.13;
+      const length = 0.35 + random() * 0.79;
+      const colour = roots.clone().multiplyScalar(0.45 + 1.1 * random());
+      if (rider === 'sal' && random() < 0.16) colour.setHex(0x9a8d7e);
+      const bend = curl + 0.055 * (random() - 0.5);
+      const path = (t: number) => {
+        const direction = ray(a + length * across * t + bend * Math.sin(t * 3), h + length * up * t + 0.027 * Math.sin(t * 4));
+        return surface(direction, 0.00028 + 0.0012 * Math.sin(2.7 * t));
+      };
+      const start = path(0), tip = path(1);
+      const width = tip.clone().sub(start).cross(ray(a, h)).setLength(0.00017 + 0.0001 * random());
+      strand(colour, width, (t, shape) => shape ? still : t === 0 ? start : t === 1 ? tip : path(t), coverage);
+    }
+  }
+  const alongBrow = 154;
+  for (let l = 0; l < alongBrow + 38; l++) {
+    const sign = l % 2 ? 1 : -1;
+    const temple = l >= alongBrow;
+    const angle = sign * (temple ? 1.09 + 0.14 * random() : 1.46 * (l + random()) / alongBrow);
+    const latitude = hairline(angle, rider) + (temple ? -0.14 * random() : 0.092 - 0.125 * random());
+    const across = temple ? sign * 0.08 : angle * 0.064 + (rider === 'sal' ? 0.083 : -0.042);
+    const stray = random() < 0.12;
+    const up = temple ? (stray ? -0.2 : 0.1) : stray ? -0.054 : 0.18;
+    tuft(angle, latitude, across, up, stray ? 0.31 : 0.48, stray);
+  }
+  if (rider === 'teo') {
+    for (let l = 0; l < 48; l++) {
+      const sign = l % 2 ? 1 : -1;
+      tuft(sign * (1.18 + 0.16 * random()), -0.285 + 0.36 * random(), 0.008 * sign, -0.13, 0.68, false);
     }
   }
   // Share the lashes' coverage and expression shapes so short whiskers soften into the jaw.
   for (const { root, end, out, width, shifts } of facialHair(body)) {
     const across = end.clone().sub(root).cross(out).setLength(width);
-    const tint = rider === 'sal' ? (random() < 0.46 ? 0x7f6e5d : 0x43332a) : 0x362319;
+    const tint = rider === 'sal' ? (random() < 0.46 ? 0x7f6e5d : 0x43332a) : random() < 0.15 ? 0x60402a : 0x321f18;
     const colour = new Color(tint).multiplyScalar(0.59 + random());
-    strand(colour, across, (t, shape) => shape ? shifts[shape - 1] : root.clone().lerp(end, t));
+    const arch = 0.19 * root.distanceTo(end);
+    strand(colour, across, (t, shape) => shape ? shifts[shape - 1]
+      : root.clone().lerp(end, t).addScaledVector(out, arch * Math.sin(t * Math.PI)));
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));

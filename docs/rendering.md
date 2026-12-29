@@ -90,6 +90,8 @@ Water beads, seams and folds share the existing body maps. In full detail, spray
 
 For the full figure, eleven tapered capsules on the skeleton estimate how much sky reaches the skin and clothing. The sun still casts a shadow from the mesh. The board and tail pad shade under the heels and toes. Folds and muscle relief share the existing maps and deepen with joint bends. The light from the wave is an estimate based on direction and cover. It cannot pick up the exact colour of nearby foam.
 
+On the beach, short hairs follow the scalp triangles at the hairline. A second draw blends loose strands over the denser locks. The strands share a texture and draw in a fixed order, so overlapping curls can still look flat. On the wave, one draw keeps the larger clumps and the change in colour from root to tip.
+
 ## Spray and the board's track
 
 A thin wash climbs the low rail and spills round the fins into the track. Each row of the spray sheet leaves the wet rail with the local current and a push from the turn. The sheet and the drops follow the same paths under gravity and air drag. The foam texture opens gaps between strands as they spread. Where the larger drops hit the moving face they leave a short ripple and flecks of foam. Sunlight through the wave and the share of open sky above the rider colour the spray.
